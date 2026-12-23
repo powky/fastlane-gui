@@ -56,6 +56,9 @@ export async function diagnose({ only = null, projects = null } = {}) {
   const tools = wanted.map(({ id, need, apps: names }) => ({ id, label: TOOLS[id].label, what: TOOLS[id].what, need, apps: names, ...byHand(id), ...box.check(id, need) }));
   // Asked for by its name, what is handy counts as missing too.
   for (const tool of tools) tool.missing = !tool.ok && (Boolean(only) || !EXTRAS.has(tool.id));
+  // Homebrew is only for installing the rest: with everything in place, nobody misses it.
+  const brew = tools.find((tool) => tool.id === 'brew');
+  if (brew && !only) brew.missing = !brew.ok && tools.some((tool) => tool.id !== 'brew' && tool.missing);
   // Several projects can end up with the same Java.
   const seen = new Map();
   for (const tool of tools) {

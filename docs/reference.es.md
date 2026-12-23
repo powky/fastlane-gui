@@ -89,9 +89,18 @@ arrancar: `fastlane-gui agent restart`.
 | --- | --- |
 | `language` | `en` o `es`. También `fastlane-gui language es` |
 | `projects` | Las carpetas donde busca proyectos. También `fastlane-gui projects add ~/code` |
-| `server`, `jump`, `port`, `lan`, `hosts`, `docker` | Lo que le dijiste a `install.sh` |
+| `server`, `jump`, `port`, `lan`, `hosts`, `docker`, `headless` | Lo que le dijiste a `install.sh` |
 | `reconnect` | Un comando que abre el camino al server cuando no se llega, como `["tailscale", "up"]` |
 | `queue` | Tu propia cola |
+
+### Sin la página
+
+Con `--headless` nada se queda corriendo porque sí. El primer comando arranca un programa de fondo, que lleva la cola, la
+base y las compilaciones, y solo contesta en un archivo de `~/.fastlane-gui` que nadie más puede abrir. Tras media hora sin
+nada que hacer se cierra, y el próximo comando lo arranca otra vez. Una compilación no lo necesita para seguir.
+
+Las compilaciones reciben el entorno del comando que lo arrancó. Si después cambias una variable de tu terminal o de tu
+runner de CI, `fastlane-gui agent restart`.
 
 ### Tu propia cola
 

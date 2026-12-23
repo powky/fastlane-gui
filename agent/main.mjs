@@ -33,7 +33,7 @@ const KEEP_BACKUPS = 7;
 const FACTS_EVERY = 60_000;
 const CLAIM_EVERY = 20_000;
 
-const QUIET = { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', FORCE_COLOR: '1', FASTLANE_HIDE_CHANGELOG: '1', FASTLANE_SKIP_UPDATE_CHECK: '1', FASTLANE_OPT_OUT_USAGE: '1' };
+const QUIET = { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', FORCE_COLOR: '1', FASTLANE_HIDE_CHANGELOG: '1', FASTLANE_SKIP_UPDATE_CHECK: '1', FASTLANE_OPT_OUT_USAGE: '1', NPM_CONFIG_UPDATE_NOTIFIER: 'false' };
 
 const RUN_ID = /^\d{14}-[0-9a-f]{4}$/;
 /** What the panel can bring back to this Mac: files that run nothing when somebody opens them. */
@@ -624,8 +624,8 @@ export class Agent {
 
 const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value));
 
-/** Its own log, which macOS writes to, doesn't grow forever. */
-function trimLog(file = path.join(BASE, 'agent.log')) {
+/** Its own log, which nobody else trims, doesn't grow forever. */
+export function trimLog(file = path.join(BASE, 'agent.log')) {
   try {
     if (fs.statSync(file).size < 1_000_000) return;
     const tail = fs.readFileSync(file).subarray(-200_000);

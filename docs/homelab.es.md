@@ -36,9 +36,10 @@ curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | ba
 Copia el panel al server, lo deja corriendo y conecta la Mac. `--lan` lo abre a tu red, para entrar desde el teléfono; sin
 eso, solo entra la Mac.
 
-Después ábrelo desde la Mac y crea una contraseña en **Ajustes**, que es con la que entran los demás aparatos:
+Después crea una contraseña, que es con la que entran los demás aparatos, y ábrelo desde la Mac:
 
 ```bash
+fastlane-gui password
 fastlane-gui open
 ```
 
@@ -86,6 +87,9 @@ escribiste, contesta en una terminal de esa computadora:
 ```bash
 fastlane-gui allow
 ```
+
+Si nadie va a abrir la página, o no hay systemd, como en un contenedor o un runner de CI, instálalo con `--headless` en vez
+de `--lan`: [todo se hace con comandos](../README.es.md#solo-con-comandos).
 
 ## Tu propio dominio, con HTTPS
 

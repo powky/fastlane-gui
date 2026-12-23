@@ -42,6 +42,7 @@ Instala fastlane-gui o lo actualiza. La base, tus apps, tus cuentas y lo que est
   --lan              abre el panel a la red de donde vive, para entrar desde el teléfono
   --local            lo contrario: solo se entra desde esta máquina
   --host nombre      un nombre tuyo para el panel, detrás de un proxy inverso; varios, separados por comas; none los quita
+  --headless         solo el comando: sin página, sin puerto y sin servicio; arranca solo cuando hace falta (--page lo contrario)
   --language en|es   el idioma del comando, de la salida y con el que abre el panel
   --yes              instala lo que haga falta sin preguntar
   --uninstall        lo quita de esta máquina y deja ~/.fastlane-gui, con tus datos
@@ -60,6 +61,7 @@ Installs fastlane-gui or updates it. The database, your apps, your accounts and 
   --lan              opens the panel to the network it lives in, to get in from your phone
   --local            the opposite: only this machine gets in
   --host name        a name of your own for the panel, behind a reverse proxy; several, separated by commas; none removes them
+  --headless         only the command: no page, no port and no service; it starts by itself when needed (--page for the opposite)
   --language en|es   the language of the command, of the output, and the one the panel opens in
   --yes              installs what it takes without asking
   --uninstall        removes it from this machine and leaves ~/.fastlane-gui, with your data
@@ -71,7 +73,7 @@ TEXT
 
 # ── what it is asked ─────────────────────────────────────────────────────────
 
-SERVER='' JUMP='' PORT='' LAN='' DOCKER='' HOSTS='' YES='' YES_NODE=''
+SERVER='' JUMP='' PORT='' LAN='' DOCKER='' HOSTS='' HEADLESS='' YES='' YES_NODE=''
 value() { [ -n "${2:-}" ] || die "$1 needs a value" "A $1 le falta su valor"; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -84,6 +86,8 @@ while [ $# -gt 0 ]; do
     --no-docker) DOCKER=0; shift;;
     --lan) LAN=1; shift;;
     --local) LAN=0; shift;;
+    --headless) HEADLESS=1; shift;;
+    --page) HEADLESS=0; shift;;
     --yes) YES=1; shift;;
     --uninstall) UNINSTALL=1; shift;;
     -h|--help) usage; exit 0;;
@@ -97,6 +101,14 @@ check_values() {
   [[ "$HOSTS" != *[!A-Za-z0-9.,-]* ]] || die "A name goes as releases.example.com" "Un nombre va como publicaciones.ejemplo.com"
 }
 check_values
+# Without saying it: what needs a page brings it back, and if not, it stays as it was.
+if [ -z "$HEADLESS" ]; then
+  if [ -n "$SERVER$LAN$HOSTS$DOCKER" ]; then HEADLESS=0
+  elif [ -f "$CONFIG" ] && grep -q '"headless": *true' "$CONFIG"; then HEADLESS=1; fi
+fi
+if [ "$HEADLESS" = 1 ] && { [ -n "$SERVER$LAN$HOSTS$DOCKER" ] || { [ -f "$CONFIG" ] && grep -q '"server": *"' "$CONFIG"; }; }; then
+  die "--headless is for this machine alone, without a page to open from another place. With a server, every command works the same without it" "--headless es para esta máquina sola, sin una página que abrir desde otro sitio. Con un server, todos los comandos funcionan igual sin él"
+fi
 # What another computer says and ends up in a command here: only what looks like a path gets through.
 is_path() { [[ "$1" =~ ^/[A-Za-z0-9._/@+-]+$ ]]; }
 
@@ -104,24 +116,30 @@ is_path() { [[ "$1" =~ ^/[A-Za-z0-9._/@+-]+$ ]]; }
 
 case "$OS" in
   Darwin) ;;
-  Linux) command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1 || die "This needs systemd with user services. For only the panel, use Docker: docs/homelab.md" "Hace falta systemd con servicios de usuario. Para solo el panel, usa Docker: docs/homelab.es.md";;
+  Linux) [ "$HEADLESS" = 1 ] || { command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; } || die "The page needs systemd with user services. Here you can have everything as a command, without them: ./install.sh --headless. For only the panel, use Docker: docs/homelab.md" "La página necesita systemd con servicios de usuario. Aquí puedes tenerlo todo como comando, sin ellos: ./install.sh --headless. Para solo el panel, usa Docker: docs/homelab.es.md";;
   *) die "It installs on macOS and on Linux" "Se instala en macOS y en Linux";;
 esac
 UNITS=$HOME/.config/systemd/user
 
 drop() { # what stays running under this name, on this machine
   if [ "$OS" = Darwin ]; then
+    [ -f "$HOME/Library/LaunchAgents/$1.plist" ] || return 0
     launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
     rm -f "$HOME/Library/LaunchAgents/$1.plist"
   else
     local unit; [ "$1" = "$PANEL" ] && unit=fastlane-gui || unit=fastlane-gui-agent
+    [ -f "$UNITS/$unit.service" ] || return 0
     systemctl --user disable --now "$unit" 2>/dev/null || true
     rm -f "$UNITS/$unit.service"
     systemctl --user daemon-reload
   fi
 }
 
+# What runs without a service, when there is no page. What is being built goes on.
+rest() { if [ -x "$HOME/.local/bin/fastlane-gui" ] && [ -f "$BASE/background.pid" ]; then "$HOME/.local/bin/fastlane-gui" agent stop >/dev/null 2>&1 || true; fi; }
+
 if [ -n "${UNINSTALL:-}" ]; then
+  rest
   drop "$AGENT"
   drop "$PANEL"
   rm -f "$HOME/.local/bin/fastlane-gui"
@@ -164,17 +182,19 @@ if [ "$OS" = Linux ] && [ ! -f "$CONFIG" ] && [ -f "$UNITS/fastlane-gui.service"
 fi
 mkdir -p "$BASE" && chmod 700 "$BASE"
 # The token of this machine is made up here. It never shows, and the panel only keeps its hash.
-HASH=$(SERVER=$SERVER JUMP=$JUMP PORT=$PORT LAN=$LAN DOCKER=$DOCKER HOSTS=$HOSTS SPEAK=$SPEAK SOURCE=$SOURCE "$NODE" - "$CONFIG" <<'JS'
+[ "$HEADLESS" = 1 ] || rest
+HASH=$(SERVER=$SERVER JUMP=$JUMP PORT=$PORT LAN=$LAN DOCKER=$DOCKER HOSTS=$HOSTS HEADLESS=$HEADLESS SPEAK=$SPEAK SOURCE=$SOURCE "$NODE" - "$CONFIG" <<'JS'
 const { randomBytes, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const file = process.argv[2];
 const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { port: 4970 };
-const { SERVER, JUMP, PORT, LAN, DOCKER, HOSTS, SPEAK, SOURCE } = process.env;
+const { SERVER, JUMP, PORT, LAN, DOCKER, HOSTS, HEADLESS, SPEAK, SOURCE } = process.env;
 if (SERVER) config.server = SERVER;
 if (JUMP) config.jump = JUMP;
 if (PORT) config.port = Number(PORT);
 if (LAN) config.lan = LAN === '1';
 if (DOCKER) config.docker = DOCKER === '1';
+if (HEADLESS) config.headless = HEADLESS === '1';
 if (HOSTS) config.hosts = HOSTS === 'none' ? [] : HOSTS.toLowerCase().split(',').filter(Boolean);
 Object.assign(config, { language: SPEAK, source: SOURCE });
 config.token ??= randomBytes(32).toString('base64url');
@@ -279,14 +299,20 @@ keep() {
 if [ -z "$SERVER" ]; then
   if [ "$OS" = Darwin ]; then DATA=$BASE/panel; else DATA=$HOME/.local/share/fastlane-gui; fi
   FASTLANE_GUI_DATA="$DATA" "$NODE" "$HOME/$LIB/server/main.mjs" token mac "$HASH" >/dev/null
-  keep "$PANEL" server/main.mjs panel "$ADDRESS"
+  if [ "$HEADLESS" = 1 ]; then
+    drop "$PANEL"
+    # The one that was running is of the version from before. The next command starts this one.
+    rest
+  else
+    keep "$PANEL" server/main.mjs panel "$ADDRESS"
+  fi
 elif [ "$OS" = Darwin ]; then
   [ ! -f "$HOME/Library/LaunchAgents/$PANEL.plist" ] || drop "$PANEL"
 else
   [ ! -f "$UNITS/fastlane-gui.service" ] || drop "$PANEL"
 fi
-keep "$AGENT" agent/main.mjs agent ""
-if [ "$OS" = Linux ] && ! loginctl show-user "$USER" -p Linger --value 2>/dev/null | grep -q yes; then
+if [ "$HEADLESS" = 1 ]; then drop "$AGENT"; else keep "$AGENT" agent/main.mjs agent ""; fi
+if [ "$OS" = Linux ] && [ "$HEADLESS" != 1 ] && ! loginctl show-user "$USER" -p Linger --value 2>/dev/null | grep -q yes; then
   say "! So it stays on when you are not signed in, run: sudo loginctl enable-linger \$USER" "! Para que siga encendido sin tu sesión abierta, corre: sudo loginctl enable-linger \$USER"
 fi
 
@@ -311,4 +337,5 @@ esac
 echo
 "$COMMAND" doctor || true
 echo
-say "Ready. Open it with: fastlane-gui open" "Listo. Ábrelo con: fastlane-gui open"
+if [ "$HEADLESS" = 1 ]; then say "Ready. Everything is a command: fastlane-gui help" "Listo. Todo es un comando: fastlane-gui help"
+else say "Ready. Open it with: fastlane-gui open" "Listo. Ábrelo con: fastlane-gui open"; fi

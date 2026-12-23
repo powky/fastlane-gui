@@ -57,7 +57,7 @@ export async function planRun({ app, action, given, dir, base, env: terminal, qu
   const prepare =
     own && (made || branch)
       ? [...program('prepare.mjs'), write('prepare.json', {
-          folder: workdir, cwd, platform: action.platform, copy: Boolean(branch), marks: path.join(base, 'prepared.json'), settings: made?.settings ?? null, profile: inputs.profile || null, prepare: app.prepare,
+          folder: workdir, cwd, platform: action.platform, copy: Boolean(branch), marks: path.join(base, 'prepared'), settings: made?.settings ?? null, profile: inputs.profile || null, prepare: app.prepare,
           bundled: command[0] === 'bundle', shown: made ? null : shown,
         }), '--']
       : [];

@@ -88,9 +88,18 @@ starts: `fastlane-gui agent restart`.
 | --- | --- |
 | `language` | `en` or `es`. Also `fastlane-gui language es` |
 | `projects` | The folders where it looks for projects. Also `fastlane-gui projects add ~/code` |
-| `server`, `jump`, `port`, `lan`, `hosts`, `docker` | What you told `install.sh` |
+| `server`, `jump`, `port`, `lan`, `hosts`, `docker`, `headless` | What you told `install.sh` |
 | `reconnect` | A command that opens the way to the server when it can't be reached, like `["tailscale", "up"]` |
 | `queue` | Your own queue |
+
+### Without the page
+
+With `--headless` nothing keeps running for its own sake. The first command starts one program in the background, which
+holds the queue, the database and the builds, and only answers at a file of `~/.fastlane-gui` that nobody else can open.
+After half an hour with nothing to do it closes, and the next command starts it again. A build doesn't need it to go on.
+
+The builds get the environment of the command that started it. If you change a variable of your terminal or of your CI
+runner afterwards, `fastlane-gui agent restart`.
 
 ### Your own queue
 

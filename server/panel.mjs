@@ -37,7 +37,7 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'phases.mjs', 'recipes.mjs']);
+const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'phases.mjs', 'recipes.mjs', 'tasks.mjs']);
 
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -227,7 +227,7 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     }
     const same = store.active().find((r) => r.app === app.id && r.action === action.id);
     if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
-    // What reaches everyone is always the owner's click: from the command it waits for it.
+    // What reaches everyone always needs a person's yes: from the command it waits for it.
     const waits = action.audience === 'everyone' && by !== 'web';
     const run = store.addRun({
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
@@ -289,6 +289,11 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now() }));
     agent.send({ type: 'wake' });
     return updated;
+  }
+
+  async function setPassword(next) {
+    if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
+    store.setSetting('password', await hashPassword(next));
   }
 
   // ── files the runs leave ──────────────────────────────────────────────────
@@ -503,12 +508,11 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
         if (typeof current !== 'string' || current.length > 200 || !(await checkPassword(current, stored))) throw new HttpError(403, "That isn't the current password");
         attempts.succeed(`session ${who.session}`);
       }
-      if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
-      store.setSetting('password', await hashPassword(next));
+      await setPassword(next);
       return closeSessions(() => store.dropOtherSessions(who.session));
     }],
-    ['GET', '/api/sessions', 'web', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies() })],
-    ['DELETE', '/api/sessions/(\\d+)', 'web', ({ params: [id] }) => closeSessions(() => store.dropSession(Number(id)))],
+    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies() })],
+    ['DELETE', '/api/sessions/(\\d+)', 'user', ({ params: [id] }) => closeSessions(() => store.dropSession(Number(id)))],
 
     ['GET', '/api/state', 'user', state],
     ['GET', '/api/events', 'user', ({ req, res, who }) => {
@@ -539,7 +543,12 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
       send(res, 200, found.data, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Log-End': String(found.end) });
     }],
     ['POST', `/api/runs/${RUN}/cancel`, 'user', ({ params: [id] }) => ({ run: cancelRun(id) })],
-    ['POST', `/api/runs/${RUN}/approve`, 'web', ({ params: [id] }) => ({ run: approveRun(id) })],
+    // The page is of a person. The command has to say that one just answered at the keyboard: no script gets here by
+    // accident.
+    ['POST', `/api/runs/${RUN}/approve`, 'user', async ({ req, who, params: [id] }) => {
+      if (who.kind !== 'web' && (await readJson(req, 4096)).person !== true) throw new HttpError(403, 'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve');
+      return { run: approveRun(id) };
+    }],
     ['POST', `/api/runs/${RUN}/files/${FILE}`, 'user', ({ who, params: [id, name] }) => {
       const artifact = store.artifact(id, name);
       if (artifact?.state !== 'ready') throw new HttpError(404, 'That file is no longer kept');
@@ -580,6 +589,11 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
 
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
+    ['POST', '/mac/password', 'mac', async ({ req }) => {
+      // Whoever is at the Mac could forget the old one anyway.
+      await setPassword((await readJson(req, 4096)).next);
+      return closeSessions(() => store.dropOtherSessions(null));
+    }],
     ['POST', '/mac/reset-password', 'mac', () => {
       store.db.exec("DELETE FROM settings WHERE key = 'password'");
       return closeSessions(() => store.dropOtherSessions(null));

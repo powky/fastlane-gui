@@ -22,15 +22,20 @@ const DEFAULTS = {
   serverSocket: null,
   /** A command that opens the way to the server when there isn't one: turning a VPN on, for instance. */
   reconnect: null,
-  /** Where «Agregar app» looks for projects. */
+  /** Where projects are looked for. */
   projects: ['~/dev'],
   /** 'en' or 'es': what this Mac says, in the terminal, in its questions and in the output of the runs. */
   language: null,
   /** The folder of the repository this was installed from, for `fastlane-gui update`. */
   source: null,
-  /** A job queue of your own for the heavy work. See «Tu propia cola» in the README. */
+  /** A job queue of your own for the heavy work. See docs/reference.md. */
   queue: null,
+  /** Without a page, a port or a service: only the command, which starts what it needs (cli/background.mjs). */
+  headless: false,
 };
+
+/** Where a panel that lives on this same machine keeps its database and its files. */
+export const PANEL_DATA = process.env.FASTLANE_GUI_DATA || (process.platform === 'darwin' || process.env.FASTLANE_GUI_HOME ? path.join(BASE, 'panel') : path.join(HOME, '.local/share/fastlane-gui'));
 
 export function readConfig() {
   let own;

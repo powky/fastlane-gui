@@ -1,0 +1,244 @@
+// The apps: what a project has, adding it, changing it and taking it out. The same as the page does.
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { ADDONS } from '../shared/addons.mjs';
+import { GROUPS } from '../shared/definition.mjs';
+import { duration, PLATFORM, when } from '../shared/format.mjs';
+import { t } from '../shared/i18n.mjs';
+import { KINDS, NEEDS, RECIPES, recipesFor } from '../shared/recipes.mjs';
+import { choiceOf, REACH } from '../shared/tasks.mjs';
+import { expand, tilde } from '../agent/config.mjs';
+import { apps, change, client, config, link, loadState, PATIENT, saveConfig, theApp } from './panel.mjs';
+import { answer, bold, dim, fail, isPerson, json, listOf, MARK, only, parse, say, yellow } from './text.mjs';
+
+const pathOf = (value) => tilde(path.resolve(expand(String(value))));
+const missingKeys = (app, keys = app.keys) => keys.filter((key) => !key.ok).map((key) => t(key.label));
+
+async function inspect(folder) {
+  const { project } = await change(() => client.post('/api/projects/inspect', { folder: pathOf(folder) }, PATIENT));
+  return { ...project, platforms: project.platforms ?? [], tasks: project.tasks ?? [], packages: project.packages ?? {}, setup: project.setup ?? {}, options: project.options ?? {} };
+}
+
+/** Which of the actions somebody names are ready-made, and which the project already has: a lane, or a script. */
+function pick(project, names) {
+  const possible = recipesFor(project.platforms);
+  const chosen = { recipes: [], tasks: [] };
+  for (const name of names) {
+    const tasks = project.tasks.filter((task) => task.id === name || task.id.endsWith(`:${name}`));
+    if (possible.includes(name)) chosen.recipes.push(name);
+    else if (tasks.length === 1) chosen.tasks.push(choiceOf(tasks[0]));
+    else fail(`“${name}” doesn't go with this project. It can have: ${[...possible, ...project.tasks.map((task) => task.id)].join(', ') || t('none')}`, 2);
+  }
+  return chosen;
+}
+
+/** Who gets it: `nobody`, `testers` or `everyone`. */
+function audienceOf(value) {
+  if (!['nobody', 'testers', 'everyone'].includes(value)) fail('Who gets it has to be nobody, testers or everyone', 2);
+  return value === 'nobody' ? null : value;
+}
+
+function groupIn(value) {
+  if (!GROUPS.some((group) => group.id === value)) fail(`The group has to be one of: ${GROUPS.map((group) => group.id).join(', ')}`, 2);
+  return value;
+}
+
+/** A command written by hand: --command "…" --label "…" --group other --audience nobody. */
+function commandsFrom(options) {
+  if (options.command === undefined) {
+    for (const name of ['label', 'group', 'audience']) if (options[name] !== undefined) fail(`“--${name}” goes with --command, or with the name of an action`, 2);
+    return [];
+  }
+  if (typeof options.command !== 'string' || typeof options.label !== 'string') fail('A command of your own needs --command "…" and --label "…"', 2);
+  const group = options.group === undefined ? 'other' : groupIn(options.group);
+  return [{ label: options.label, command: options.command, group, audience: options.audience === undefined ? REACH[group] ?? null : audienceOf(options.audience) }];
+}
+
+/** Where the accounts and the key come from: what was said, and if not, the only account there is. */
+async function setupFor(needs, options, { name, packages, found = {}, now = {} }) {
+  const { accounts } = await loadState();
+  const setup = {};
+  for (const type of ['google', 'apple']) {
+    if (options[type] !== undefined) setup[type] = options[type];
+    else if (needs.has(type) && !now[type]) setup[type] = accounts.find((one) => one.type === type)?.id;
+  }
+  if (options.signing === 'new') setup.signing = (await client.post('/api/signing', { name, android: packages.android }, PATIENT)).path;
+  else if (options.signing !== undefined) setup.signing = pathOf(options.signing);
+  else if (needs.has('signing') && !now.signing) setup.signing = found.signing;
+  return Object.fromEntries(Object.entries(setup).filter(([, value]) => value));
+}
+
+const needsOf = (recipes) => new Set(recipes.flatMap((id) => RECIPES[id].needs));
+
+/** What is left to do with an app, after adding or changing it. */
+function pending(app) {
+  for (const label of missingKeys(app)) say(`${yellow('!')} ${t(`Missing: ${label}`)}`);
+  const tools = app.tools.filter((tool) => tool.missing).map((tool) => tool.label);
+  if (tools.length) say(`${yellow('!')} ${t(`Missing: ${tools.join(', ')}`)}. fastlane-gui doctor --fix`);
+  say(dim(`${t('What it can do')}: fastlane-gui actions ${app.id}`));
+}
+
+/** The folders where projects are looked for. */
+function searchIn(what, folder) {
+  if (!['add', 'remove'].includes(what) || !folder) fail('fastlane-gui projects add|remove <folder>', 2);
+  const place = pathOf(folder);
+  if (what === 'add' && !fs.statSync(expand(place), { throwIfNoEntry: false })?.isDirectory()) fail(`Can't find ${place}`, 2);
+  const projects = config.projects.filter((one) => pathOf(one) !== place);
+  saveConfig({ projects: what === 'add' ? [...projects, place] : projects });
+  answer({ projects: config.projects }, `${MARK.ok} ${t('Now it looks for projects in')}: ${config.projects.join(', ')}`);
+}
+
+export const APPS = {
+  async projects([what, folder]) {
+    if (what) return searchIn(what, folder);
+    const { projects } = await client.get('/api/projects', { timeout: 40_000 });
+    if (json) return answer(projects);
+    for (const project of projects) say(`${bold(project.name)}  ${project.kind}  ${project.folder}  ${dim(project.added ? t(`already there (${project.added})`) : project.platforms.join(' + '))}`);
+    say(dim(`\n${t('To see what one has: fastlane-gui inspect <folder>. To add it: fastlane-gui add <folder>')}`));
+  },
+
+  async inspect([folder]) {
+    if (!folder) fail('Which folder? fastlane-gui inspect ~/dev/my-app', 2);
+    const project = await inspect(folder);
+    const recipes = recipesFor(project.platforms);
+    if (json) return answer({ ...project, recipes: recipes.map((id) => ({ id, label: t(RECIPES[id].label), needs: RECIPES[id].needs })) });
+    say(`${bold(project.name)}  ${t(KINDS[project.kind] ?? 'Unknown kind')}  ${project.folder}${project.added ? `  ${dim(t(`already there (${project.added})`))}` : ''}`);
+    for (const [platform, id] of Object.entries(project.packages)) if (id) say(`  ${PLATFORM[platform]}  ${id}`);
+    for (const [name, values] of Object.entries(project.options)) if (values?.length > 1) say(`  ${name}  ${values.join(', ')}`);
+    if (recipes.length) say(`\n${bold(t('Ready-made actions'))}`);
+    for (const id of recipes) say(`  ${id}  ${dim([t(RECIPES[id].label), RECIPES[id].needs.length && `${t('it needs')}: ${RECIPES[id].needs.map((need) => t(NEEDS[need].label)).join(', ')}`].filter(Boolean).join('; '))}`);
+    if (project.tasks.length) say(`\n${bold(t('What the project already has'))}`);
+    for (const task of project.tasks) say(`  ${task.id}  ${dim(task.description ?? '')}`);
+    // The ones to begin with: they publish nothing and need no store.
+    const first = recipes.filter((id) => ['android-build', 'ios-simulator'].includes(id));
+    if (!project.added) say(dim(`\n${t('To add it')}: fastlane-gui add ${project.folder}${first.length ? ` --actions ${first.join(',')}` : ''}`));
+  },
+
+  async add(rest) {
+    const { words, options } = parse(rest);
+    only(options, ['name', 'actions', 'command', 'label', 'group', 'audience', 'android', 'ios', 'google', 'apple', 'signing'], 'add');
+    if (!words[0]) fail('Which folder? fastlane-gui add ~/dev/my-app', 2);
+    const commands = commandsFrom(options);
+    const project = await inspect(words[0]);
+    if (project.added) fail(`That app is already in the panel: ${project.added}`, 1, { app: project.added });
+    // Without saying which, the ones that need no key: the app is there from the start, and the rest can wait.
+    const usual = recipesFor(project.platforms).filter((id) => !RECIPES[id].needs.length || (options.signing && id === 'android-build'));
+    const { recipes, tasks } = pick(project, options.actions === undefined ? (commands.length ? [] : usual) : listOf(options.actions));
+    if (!recipes.length && !tasks.length && !commands.length && !recipesFor(project.platforms).length) {
+      fail(`I don't recognize this kind of project. Say what it can do, with --actions ${project.tasks[0]?.id ?? 'script:build'} or with --command "…" --label "…"`, 2);
+    }
+    const name = options.name ?? project.name;
+    const packages = { ...project.packages, ...(options.android ? { android: options.android } : {}), ...(options.ios ? { ios: options.ios } : {}) };
+    const setup = await setupFor(needsOf(recipes), options, { name, packages, found: project.setup });
+    const { id } = await change(() => client.post('/api/apps', { folder: project.folder, name, packages, recipes, tasks, commands, setup }, PATIENT));
+    await loadState();
+    const app = apps.get(id);
+    if (json) return answer(app);
+    say(`${MARK.ok} ${t(`${app.name} is in the panel now`)}: ${link(`/#/app/${id}`) ?? id}`);
+    pending(app);
+  },
+
+  async edit(rest) {
+    const { words, options } = parse(rest);
+    await loadState();
+    const app = theApp(words[0]);
+    const changes = {};
+    if (words[1]) {
+      const action = app.actions.find((one) => one.id === words[1]);
+      if (!action) fail(`${app.name} doesn't have “${words[1]}”. It has: ${app.actions.map((one) => one.id).join(', ')}`, 2);
+      only(options, ['label', 'description', 'group', 'audience'], 'edit');
+      const next = { id: action.id };
+      if (options.label !== undefined) next.label = String(options.label);
+      if (options.description !== undefined) next.description = options.description === true ? null : options.description || null;
+      if (options.group !== undefined) next.group = groupIn(options.group);
+      if (options.audience !== undefined) {
+        next.audience = audienceOf(options.audience);
+        // It is what makes it wait for a yes, so whoever takes that away has to be a person too.
+        if (action.audience === 'everyone' && next.audience !== 'everyone' && !isPerson()) fail('It reaches everyone. A person has to say that it no longer does, in a terminal', 2);
+      }
+      if (Object.keys(next).length > 1) changes.actions = [next];
+    } else {
+      only(options, ['name', 'android', 'ios', 'google', 'apple', 'signing', 'flavor', 'build-type', 'scheme', 'configuration', 'add', 'remove', 'hide', 'show', 'command', 'label', 'group', 'audience'], 'edit');
+      if (options.name !== undefined) changes.name = String(options.name);
+      const packages = Object.fromEntries(['android', 'ios'].filter((platform) => options[platform] !== undefined).map((platform) => [platform, options[platform] === true ? '' : options[platform]]));
+      if (Object.keys(packages).length) changes.packages = packages;
+      const mine = (names) => listOf(names).map((id) => (app.actions.some((one) => one.id === id) ? id : fail(`${app.name} doesn't have “${id}”. It has: ${app.actions.map((one) => one.id).join(', ')}`, 2)));
+      if (options.remove !== undefined) changes.remove = mine(options.remove);
+      const hidden = [...(options.hide === undefined ? [] : mine(options.hide).map((id) => ({ id, hidden: true }))), ...(options.show === undefined ? [] : mine(options.show).map((id) => ({ id, hidden: false })))];
+      if (hidden.length) changes.actions = hidden;
+      const commands = commandsFrom(options);
+      if (commands.length) changes.commands = commands;
+      const added = options.add === undefined ? null : pick(await inspect(app.folder), listOf(options.add));
+      const recipes = (added?.recipes ?? []).filter((id) => !app.actions.some((one) => one.recipe === id));
+      if (recipes.length) changes.recipes = recipes;
+      if (added?.tasks.length) changes.tasks = added.tasks;
+      const setup = await setupFor(needsOf(recipes), options, { name: app.name, packages: { ...app.packages, ...packages }, now: app.setup ?? {} });
+      for (const [option, field] of Object.entries({ flavor: 'flavor', 'build-type': 'buildType', scheme: 'scheme', configuration: 'configuration' })) if (options[option] !== undefined) setup[field] = options[option] === true ? null : options[option] || null;
+      if (Object.keys(setup).length) {
+        if (!recipes.length && !app.actions.some((one) => one.recipe)) fail('Only the ready-made actions use that. Add one: --add android-build', 2);
+        changes.setup = setup;
+      }
+    }
+    if (!Object.keys(changes).length) fail('Say what to change. See: fastlane-gui help', 2);
+    await change(() => client.request('PATCH', `/api/apps/${app.id}`, { json: changes, ...PATIENT }));
+    await loadState();
+    const now = apps.get(app.id);
+    if (json) return answer(now);
+    say(`${MARK.ok} ${t('Saved')}`);
+    pending(now);
+  },
+
+  async remove([id]) {
+    await loadState();
+    const app = theApp(id);
+    await client.request('DELETE', `/api/apps/${app.id}`);
+    answer({ removed: app.id }, `${MARK.ok} ${t(`${app.name} is no longer in the panel. Its folder wasn't touched, and its history stays.`)}`);
+  },
+
+  async actions([id]) {
+    await loadState();
+    const app = theApp(id);
+    if (json) return answer(app.actions);
+    for (const action of app.actions) {
+      if (action.hidden) continue;
+      const missing = missingKeys(app, app.keys.filter((key) => action.keys.includes(key.id)));
+      const tags = [
+        action.platform && t(PLATFORM[action.platform]), action.audience && t({ testers: 'reaches testers', everyone: "reaches everyone: it waits for a person's yes" }[action.audience]), action.estimateMs && `~${duration(action.estimateMs)}`,
+        missing.length && t(`Missing ${missing.join(', ')}`),
+      ].filter(Boolean);
+      say(`${bold(action.id)}  ${t(action.label)}${tags.length ? dim(`  (${tags.join('; ')})`) : ''}`);
+      if (action.description) say(`    ${t(action.description)}`);
+      for (const input of action.inputs) {
+        if (input.type === 'branch') say(`    --branch ${dim(t(`one of ${input.options.length}: fastlane-gui branches ${app.id}`))}`);
+        else if (input.type === 'choice') say(`    --${input.id} ${input.options.map((o) => o.value || '""').join('|')} ${dim(t(`(default ${input.default || '""'})`))}`);
+        else say(`    --${input.id} "${t(input.label)}"${input.required ? '' : dim(` (${t('optional')})`)}`);
+      }
+    }
+  },
+
+  async addons([id, what, addon]) {
+    await loadState();
+    const app = theApp(id);
+    if (what) {
+      if (!['on', 'off'].includes(what) || !app.addons.some((one) => one.id === addon)) fail(`fastlane-gui addons ${app.id} on|off ${app.addons.map((one) => one.id).join('|')}`, 2);
+      await client.request('PATCH', `/api/apps/${app.id}`, { json: { addons: { [addon]: what === 'on' } }, ...PATIENT });
+      const needs = what === 'on' ? app.addons.find((one) => one.id === addon).missing : null;
+      return answer({ id: addon, on: what === 'on', missing: needs }, `${MARK.ok} ${t(ADDONS[addon].label)}: ${t(what)}${needs ? `. ${t('It still has to be installed')}: fastlane-gui doctor --fix --only ${needs}` : ''}`);
+    }
+    if (json) return answer(app.addons.map((one) => ({ ...one, label: t(ADDONS[one.id].label), description: t(ADDONS[one.id].description), gain: t(ADDONS[one.id].gain) })));
+    for (const one of app.addons) say(`${one.on ? MARK.ok : MARK.queued} ${bold(one.id)}  ${t(ADDONS[one.id].description)}\n    ${dim(t(ADDONS[one.id].gain))}`);
+  },
+
+  async branches(rest) {
+    const { words, options } = parse(rest, ['fetch']);
+    only(options, ['fetch'], 'branches');
+    await loadState();
+    const app = theApp(words[0]);
+    const branches = options.fetch ? (await change(() => client.post(`/api/apps/${app.id}/branches`, {}, PATIENT))).branches : app.options.branches ?? [];
+    if (json) return answer(branches);
+    if (!branches.length) return say(t('This project has no branches to choose'));
+    for (const one of branches) say(`${bold(one.label)}  ${dim([one.commit, one.at && t(when(one.at)), one.subject].filter(Boolean).join('  '))}`);
+  },
+};

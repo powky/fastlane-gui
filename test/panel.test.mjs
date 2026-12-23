@@ -257,7 +257,7 @@ test('a process that ignores the cancel, and whose parent already left it, is cl
 test('what reaches everyone waits for permission when the command asks for it', async () => {
   const { run } = (await start('everyone', {}, TOKEN)).body;
   assert.equal(run.status, 'waiting');
-  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { token: TOKEN })).status, 403);
+  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { token: TOKEN, json: {} })).status, 403);
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`)).status, 200);
   assert.equal((await finished(run.id)).status, 'ok');
   const direct = (await start('everyone')).body.run;
@@ -537,7 +537,7 @@ test('the command launches, follows and tells how it went', async () => {
   assert.match(bad.out, /No hay espacio/);
   const asks = await cli('run', 'demo', 'everyone');
   assert.equal(asks.code, 3);
-  assert.match(asks.out, /waits for your permission/);
+  assert.match(asks.out, /waits for a person's yes/);
   const waiting = (await call('GET', '/api/state')).body.active[0];
   assert.equal((await cli('cancel', waiting.id)).code, 0);
   for (const wrong of [['run', 'demo', 'nope'], ['run', 'nope', 'publish'], ['run', 'demo', 'publish', '--env', 'local'], ['run', 'demo', 'publish', '--otro', 'x'], ['nope']]) assert.equal((await cli(...wrong)).code, 2, wrong.join(' '));
@@ -548,7 +548,7 @@ test('the sessions are seen and closed from the panel', async () => {
   assert.equal(sessions.filter((s) => s.current).length, 1);
   const other = sessions.find((s) => !s.current);
   assert.equal((await call('DELETE', `/api/sessions/${other.id}`)).body.ok, true);
-  assert.equal((await call('GET', '/api/sessions', { token: TOKEN })).status, 403);
+  assert.equal((await call('GET', '/api/sessions', { token: 'somebody-else' })).status, 401);
 });
 
 test('characters are not split between sends', () => {

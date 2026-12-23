@@ -60,6 +60,8 @@ async function run(action, inputs = {}, id = 'shop') {
   }, `${action} to end`);
   return { ...done, log: (await call('GET', `/api/runs/${body.run.id}/log`)).body };
 }
+/** Where it is written down what was installed in a folder. */
+const markOf = (marks, folder) => path.join(marks, sha256(folder).slice(0, 24));
 const saveApp = (id, definition) => write(path.join(base, `apps/${id}.json`), { id, name: id, ...definition });
 
 before(async () => {
@@ -339,16 +341,17 @@ test('a branch without the folder of the app, or with its library in another pla
 
 test('an install that was cut does not pass for good', async () => {
   const calls = () => read(box, 'calls.log').trim().split('\n').length;
-  const marks = path.join(base, 'prepared.json');
   const before = calls();
-  write(marks, { ...JSON.parse(read(marks)), [path.join(base, 'checkouts/shop')]: 'cut' });
+  const mark = markOf(path.join(base, 'prepared'), path.join(base, 'checkouts/shop'));
+  assert.match(read(mark), /^[0-9a-f]{64}$/);
+  write(mark, 'cut');
   assert.equal((await run('own', { branch: 'feat/pay' })).status, 'ok');
   assert.equal(calls(), before + 1);
 });
 
 test('two installs at once each leave their own mark', async () => {
   write(path.join(box, 'slow/pnpm'), '#!/bin/sh\nmkdir -p node_modules\nsleep $(cat seconds)\nexit $(cat code)\n', 0o755);
-  const marks = path.join(box, 'marks.json');
+  const marks = path.join(box, 'marks');
   const prepare = (name, seconds, code) => {
     const folder = path.join(box, 'both', name);
     write(path.join(folder, 'package.json'), { name, dependencies: { expo: '58' } });
@@ -359,9 +362,8 @@ test('two installs at once each leave their own mark', async () => {
     return new Promise((resolve) => execFile(process.execPath, [path.join(ROOT, 'agent/prepare.mjs'), path.join(box, `${name}.json`), '--', 'true'], { env: { ...process.env, PATH: `${path.join(box, 'slow')}:${process.env.PATH}` } }, () => resolve(folder)));
   };
   const [good, cut] = await Promise.all([prepare('good', 0.4, 0), prepare('cut', 0.8, 1)]);
-  const left = JSON.parse(read(marks));
-  assert.equal(left[cut], 'cut');
-  assert.match(left[good], /^[0-9a-f]{64}$/);
+  assert.equal(read(markOf(marks, cut)), 'cut');
+  assert.match(read(markOf(marks, good)), /^[0-9a-f]{64}$/);
 });
 
 test('a branch that is gone, and a command that is not there, say it clearly', async () => {
@@ -419,7 +421,7 @@ test('the command of the terminal does it all too', async () => {
   assert.deepEqual(JSON.parse(read(base, 'apps/orchard.json')).actions, [{ id: 'android-build', recipe: 'android-build' }]);
   assert.match((await cli('add', path.join(box, 'dev/orchard'))).out, /already in the panel: orchard/);
   assert.equal((await cli('add', path.join(box, 'dev/orchard'), '--actions', 'testflight')).code, 1);
-  for (const empty of [['--branch'], ['--branch', ''], ['--branch=']]) assert.match((await cli('run', 'shop', 'own', ...empty)).out, /--branch needs a value/, 'it does not build your folder instead');
+  for (const empty of [['--branch'], ['--branch', ''], ['--branch=']]) assert.match((await cli('run', 'shop', 'own', ...empty)).out, /“--branch” needs a value/, 'it does not build your folder instead');
 
   assert.equal((await cli('addons', 'orchard', 'on', 'gradle-cache')).code, 0);
   assert.equal((await cli('addons', 'orchard', 'off', 'ccache')).code, 0);

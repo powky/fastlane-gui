@@ -16,6 +16,7 @@
   <a href="#any-kind-of-app">Any kind of app</a> ·
   <a href="#in-your-homelab">Homelab</a> ·
   <a href="#let-your-ai-set-it-up">Let your AI set it up</a> ·
+  <a href="#only-with-commands">Only with commands</a> ·
   <a href="#the-secrets-it-needs">The secrets it needs</a> ·
   <a href="#security">Security</a>
 </p>
@@ -68,7 +69,8 @@ Read https://raw.githubusercontent.com/powky/fastlane-gui/main/AGENTS.md and set
 ```
 
 [AGENTS.md](AGENTS.md) tells it what the tool is, every step of the setup and how to check it, what it must never do, and
-how to build and publish for you afterwards. It never needs your passwords: only the paths of your keys.
+how to build and publish for you afterwards. It never needs your passwords: only the paths of your keys. It doesn't need
+to open the page either: [everything is also a command](#only-with-commands), with its answers in JSON.
 
 ## What it does
 
@@ -84,6 +86,7 @@ how to build and publish for you afterwards. It never needs your passwords: only
 - **Keeps everything**: the output, the version, the commit and the file of each release, in a SQLite database that is
   backed up every day.
 - **Survives cuts.** If the network falls or the panel restarts, the build goes on and everything catches up later.
+- **Works without the page.** Everything can be done with commands, by you, by a script or by your AI.
 - **Speaks English and Spanish**, on a computer and on a phone.
 
 <table>
@@ -280,7 +283,7 @@ build number comes next.
 
 | Secret | What for | Where it comes from | Where it stays |
 | --- | --- | --- | --- |
-| **Password of the panel** | Getting in from a phone or another computer | You create it in **Settings** | In the database, as a scrypt hash |
+| **Password of the panel** | Getting in from a phone or another computer | You create it, in **Settings** or with `fastlane-gui password` | In the database, as a scrypt hash |
 | **Token of the Mac** | So only your Mac can take jobs | `install.sh` makes it up | `~/.fastlane-gui/config.json`, and only its hash in the database |
 | **Your ssh key** | Reaching the server, if you use one | The one you already use | `~/.ssh`, where it always is |
 
@@ -295,12 +298,15 @@ At first the panel only answers to your Mac. To get in from another device:
 
 1. Open it to your network with `./install.sh --lan`. It is at `http://<address>:4970`, with the address of the server or
    of your Mac, depending on where it lives. `--local` closes it again.
-2. Create a password in **Settings**. Until you do, nobody else can get in.
+2. Create a password in **Settings**, or with `fastlane-gui password`. Until you do, nobody else can get in.
 
-## From the terminal
+## Only with commands
+
+Everything the page does is also a command: adding apps, changing them, building, publishing and getting the files.
 
 ```bash
-fastlane-gui                                   # the Mac, what is running and your apps
+fastlane-gui inspect ~/dev/my-app              # what a project is, and what it could do
+fastlane-gui add ~/dev/my-app --actions android-build,script:lint --signing new
 fastlane-gui actions my-app                    # what it can do, and with which inputs
 fastlane-gui run my-app android-build --format apk --flavor staging --branch main
 fastlane-gui run my-app google-play --track internal --notes "Fixes"
@@ -308,8 +314,19 @@ fastlane-gui files last ~/Desktop              # brings the file it left
 fastlane-gui help
 ```
 
-`run` follows the job until it ends and exits with 0 only if it went well, so it can go in a script. With `--json` it
-answers in JSON. What reaches everyone waits for your permission in the panel, and the command ends with 3.
+`run` follows the job until it ends, and exits with 0 only if it went well. With `--json` every answer comes as JSON,
+mistakes too. With `--for 90` it follows the job only for 90 seconds, for whoever can't wait as long as a build takes.
+
+If you aren't going to open the page, install it without one:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash -s -- --headless
+```
+
+There is no port and no service: the command starts what it needs, and after half an hour with nothing to do it closes. It
+also works where there is no systemd, like a container or a CI runner. `./install.sh --page` brings the page back.
+
+What reaches everyone still needs the yes of a person, in the page or at the keyboard: `fastlane-gui approve`.
 
 To update everything, `fastlane-gui update`. To remove it, `./install.sh --uninstall`: it leaves your data in
 `~/.fastlane-gui`.
@@ -331,8 +348,8 @@ A panel that launches commands on your Mac deserves care. This is how it is made
 - **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
   choosing, and nobody accepts the licenses of the Android SDK for you.
 - **It starts closed to the network.** It only answers to your Mac until you install it with `--lan`.
-- **What reaches everyone is always a click.** An action marked for everyone and asked from the terminal waits for your
-  permission in the panel. It is a brake against slips, not against whoever already controls your Mac.
+- **What reaches everyone always needs a person.** An action marked for everyone and asked from a command waits for your
+  yes, in the page or at the keyboard. It is a brake against slips, not against whoever already controls your Mac.
 - **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to
   the panel through a file that only you can open.
 - **Sessions** go in a header and not in a cookie, because cookies are shared between all the ports of an address. They
@@ -393,6 +410,8 @@ has the rules of the code, for people too.
   mode, which checks everything without publishing.
 - **The installation** on macOS, on a server with systemd, on a server with Docker and without Node, and everything on one
   Linux, which also built and signed an Android app.
+- **Only with commands**, as an AI would do it: in a container without systemd it was installed, the app was added with a
+  new key, another branch was built and signed, and the APK and the AAB came out.
 - The tests pass on Linux and macOS, with Node 24 and 26.
 
 **Not tried yet with a real one:** TestFlight and the signed IPA, which need a paid Apple account; Kotlin Multiplatform,

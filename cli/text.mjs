@@ -1,7 +1,7 @@
 // What the terminal shows: the colors, the questions, and every text in the language of this machine.
 
-import fs from 'node:fs';
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 
 import { t } from '../shared/i18n.mjs';
 
@@ -15,15 +15,21 @@ export const yellow = (text) => paint(33, text);
 
 export const MARK = { ok: green('✓'), failed: red('✗'), running: paint(34, '●'), queued: '○', waiting: yellow('!'), cancelled: '■', interrupted: red('–'), expired: '–' };
 
+/** With --json what comes out is only the answer, for a program to read. */
+export const json = process.argv.includes('--json');
+
 export const say = (text = '') => console.log(text);
-export function fail(text, code = 1) {
-  console.error(t(text));
+/** The answer of a command: the data itself with --json, and words without it. */
+export const answer = (data, words) => say(json ? JSON.stringify(data, null, 1) : typeof words === 'function' ? words() : words);
+export function fail(text, code = 1, more = {}) {
+  if (json) say(JSON.stringify({ error: t(text), code, ...more }, null, 1));
+  else console.error(t(text));
   process.exit(code);
 }
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Somebody at the keyboard, and not a program that reads. */
-export const isPerson = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
+export const isPerson = () => Boolean(process.stdin.isTTY && process.stdout.isTTY && !json);
 
 /** A yes or no question. Without an answer it is `usual`. */
 export async function yes(question, usual = true) {
@@ -33,6 +39,18 @@ export async function yes(question, usual = true) {
     return answer ? /^(y|yes|s|si|sí)$/.test(answer) : usual;
   } finally {
     lines.close();
+  }
+}
+
+/** Something that shouldn't stay on the screen, like a password. */
+export async function hidden(question) {
+  const lines = createInterface({ input: process.stdin, output: new Writable({ write: (chunk, encoding, done) => done() }), terminal: true });
+  process.stdout.write(`${t(question)} `);
+  try {
+    return await lines.question('');
+  } finally {
+    lines.close();
+    process.stdout.write('\n');
   }
 }
 
@@ -59,4 +77,5 @@ export function only(options, known, command) {
   return options;
 }
 
-export const exists = (file) => fs.existsSync(file);
+/** «a, b» → ['a', 'b']. */
+export const listOf = (value) => String(value).split(',').map((one) => one.trim()).filter(Boolean);

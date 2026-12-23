@@ -26,23 +26,19 @@ async function install(argv, options = {}) {
   await show(argv, { cwd: folder, ...options });
 }
 
-/** What was installed the last time in each folder, so what didn't change isn't installed again. */
-function readMarks() {
-  try {
-    return JSON.parse(fs.readFileSync(spec.marks, 'utf8')) ?? {};
-  } catch {
-    return {};
-  }
-}
-/** Over what the file says now, and not when this began: another build can be installing its own at the same time. */
-const mark = (place, value) => writeFile(spec.marks, JSON.stringify({ ...readMarks(), [place]: value }, null, 1));
+/**
+ * What was installed the last time in a folder, so what didn't change isn't installed again. A file for each one:
+ * several builds can be installing at once.
+ */
+const markOf = (place) => path.join(spec.marks, createHash('sha256').update(place).digest('hex').slice(0, 24));
+const mark = (place, value) => writeFile(markOf(place), value);
 
 async function packages({ manager, root, lock, modern }) {
-  const before = readMarks()[root];
+  const before = readText(markOf(root));
   const installed = fs.existsSync(path.join(root, 'node_modules')) || fs.existsSync(path.join(root, '.pnp.cjs'));
   const now = lock ? createHash('sha256').update(fs.readFileSync(path.join(root, lock))).digest('hex') : 'none';
   // In your folder, what is installed is yours: it only counts as old when the lock file changes from here on.
-  if (installed && (before === now || (before === undefined && !spec.copy))) return mark(root, now);
+  if (installed && (before === now || (before === null && !spec.copy))) return mark(root, now);
   const ways = {
     npm: lock ? ['npm', 'ci', '--prefer-offline', '--no-audit', '--no-fund'] : ['npm', 'install', '--no-package-lock', '--no-audit', '--no-fund'],
     pnpm: ['pnpm', 'install', '--frozen-lockfile', '--prefer-offline'],

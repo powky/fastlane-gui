@@ -3,6 +3,7 @@
 
 import { GROUPS } from '../../shared/definition.mjs';
 import { KINDS, NEEDS, RECIPES, recipesFor } from '../../shared/recipes.mjs';
+import { choiceOf, REACH } from '../../shared/tasks.mjs';
 import { api } from '../api.js';
 import { button, copyText, h, icon, swap, toast, raw, write } from '../dom.js';
 import { platformTag, segmented } from '../parts.js';
@@ -161,15 +162,13 @@ export function setupFields(app) {
       needs = Object.keys(NEEDS).filter((need) => [...recipes].some((id) => RECIPES[id]?.needs.includes(need)));
       draw();
     },
-    /** The setup to send: only what applies. */
+    /** The setup to send: only what applies. What was left empty goes as null, or the old one would stay. */
     get value() {
-      return Object.fromEntries(Object.entries(app.setup).filter(([name, value]) => value && (name !== 'google' || needs.includes('google')) && (name !== 'apple' || needs.includes('apple')) && (name !== 'signing' || needs.includes('signing'))));
+      return Object.fromEntries(Object.entries(app.setup).filter(([name, value]) => value !== undefined && (name !== 'google' || needs.includes('google')) && (name !== 'apple' || needs.includes('apple')) && (name !== 'signing' || needs.includes('signing'))));
     },
   };
 }
 
-/** Who gets it, unless the person says otherwise. An OTA reaches everybody, so from the terminal it waits for a click. */
-const REACH = { release: 'testers', ota: 'everyone' };
 const reachOptions = [{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }];
 
 /** Where an action goes and who gets it, for the ones that aren't recipes. */
@@ -187,23 +186,6 @@ export function placeFields(choice) {
   ];
 }
 
-/** A first guess of where a lane goes; the person decides. */
-function guess(name) {
-  const text = name.toLowerCase();
-  if (/ota/.test(text)) return 'ota';
-  if (/beta|testflight|internal|release|publish|deploy|store|play(?!_aab)/.test(text) && !/check|status/.test(text)) return 'release';
-  if (/bump|version/.test(text)) return 'versions';
-  if (/build|aab|apk|ipa|archive/.test(text)) return 'build';
-  if (/test/.test(text)) return 'tests';
-  if (/lint|check|typecheck|review|metadata/.test(text)) return 'checks';
-  return 'other';
-}
-
-const pretty = (name) => {
-  const words = name.replace(/[_:-]+/g, ' ').trim();
-  return words[0].toUpperCase() + words.slice(1);
-};
-
 /** The lanes and scripts a project already has. `chosen` is a Map that changes here. */
 export function taskPicker(tasks, chosen) {
   if (!tasks.length) return null;
@@ -214,8 +196,7 @@ export function taskPicker(tasks, chosen) {
         chosen.delete(task.id);
         return swap(fields);
       }
-      const choice = { task: task.id, label: pretty(task.name), group: guess(task.name), platform: task.platform };
-      choice.audience = REACH[choice.group] ?? null;
+      const choice = choiceOf(task);
       chosen.set(task.id, choice);
       swap(fields, field('Name in the panel', input(choice.label, (value) => (choice.label = value), { maxlength: 60 })), placeFields(choice));
     }, h('span', { class: 'line' }, h('span', { class: 'strong' }, task.name), h('span', { class: 'tag' }, task.kind === 'lane' ? 'lane' : 'script')), task.description && h('span', { class: 'sub' }, task.description), h('code', { class: 'mono' }, task.command)), fields);
