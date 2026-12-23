@@ -1,0 +1,16 @@
+// Gives the app the version code that the lane worked out, without touching the project. It goes in the command, as
+// an init script. The older way, android.injected.version.code, does nothing since version 9 of the Android plugin.
+//
+// It runs before the project's own onVariants: a project with its own way of numbering keeps it, and the lane reads
+// from the bundle the number that it ended up with.
+
+def code = gradle.startParameter.projectProperties["fastlaneGuiVersionCode"] as Integer
+
+allprojects { project ->
+  project.plugins.withId("com.android.application") {
+    def components = project.extensions.getByName("androidComponents")
+    components.onVariants(components.selector().all()) { variant ->
+      variant.outputs.each { output -> output.versionCode.set(code) }
+    }
+  }
+}

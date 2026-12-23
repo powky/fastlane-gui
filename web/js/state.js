@@ -1,0 +1,74 @@
+// What the page knows: the apps, what is running and the latest history, kept up to date by the panel's events.
+
+import { isActive } from '../shared/format.mjs';
+import { api, follow } from './api.js';
+import { receive } from './log.js';
+
+export const S = { ready: false, online: true, agent: { online: false }, apps: [], accounts: [], active: [], recent: [], hasPassword: true };
+
+const listeners = new Set();
+export function listen(work) {
+  listeners.add(work);
+  return () => listeners.delete(work);
+}
+const tell = (change) => {
+  for (const work of [...listeners]) work(change);
+};
+
+export const appOf = (id) => S.apps.find((app) => app.id === id) ?? null;
+export const findRun = (id) => S.active.find((run) => run.id === id) ?? S.recent.find((run) => run.id === id) ?? null;
+
+async function load() {
+  const state = await api.get('/api/state');
+  Object.assign(S, state, { ready: true, online: true, skew: state.now - Date.now() });
+  tell({ type: 'all' });
+}
+
+/** Puts a run where it goes and returns how it was before. */
+export function keepRun(run) {
+  const before = findRun(run.id);
+  S.active = S.active.filter((r) => r.id !== run.id);
+  S.recent = S.recent.filter((r) => r.id !== run.id);
+  if (isActive(run)) S.active = [...S.active, run].sort((a, b) => a.requestedAt - b.requestedAt);
+  else S.recent = [run, ...S.recent].sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, 60);
+  return before;
+}
+
+function onMessage(message) {
+  if (message.type === 'out') receive(message);
+  else if (message.type === 'phases') {
+    const run = S.active.find((r) => r.id === message.id);
+    if (!run) return;
+    run.phases = message.phases;
+    run.note = message.note;
+    run.startedAt = message.startedAt;
+    tell({ type: 'phases', run });
+  } else if (message.type === 'run') {
+    const before = keepRun(message.run);
+    tell({ type: 'run', run: message.run, before });
+  } else if (message.type === 'app') {
+    S.apps = S.apps.map((app) => (app.id === message.app.id ? message.app : app));
+    tell({ type: 'apps' });
+  } else if (message.type === 'apps') {
+    S.apps = message.apps;
+    tell({ type: 'apps' });
+  } else if (message.type === 'accounts') {
+    S.accounts = message.accounts;
+    tell({ type: 'accounts' });
+  } else if (message.type === 'agent') {
+    S.agent = message.agent;
+    tell({ type: 'agent' });
+  }
+}
+
+export function connect() {
+  return follow({
+    onOpen: load,
+    onMessage,
+    onLost: () => {
+      if (!S.online) return;
+      S.online = false;
+      tell({ type: 'agent' });
+    },
+  });
+}

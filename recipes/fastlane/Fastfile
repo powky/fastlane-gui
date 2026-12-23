@@ -1,0 +1,348 @@
+# The lanes behind the panel's ready-made actions: they build and upload an app that has no Fastfile of its own.
+#
+# Expo, React Native, Flutter, Android and Xcode projects. Nothing is written in the project except what its own build
+# leaves. Everything comes in the JSON file of `settings:`, which the agent writes for each run (agent/recipe-run.mjs).
+# Passwords are read here from the signing file and go to Gradle in the environment: they never show in a command.
+
+require "fileutils"
+require "json"
+require "open3"
+require "shellwords"
+require "tmpdir"
+
+opt_out_usage
+skip_docs
+
+TRACKS = { "internal" => "Prueba interna", "alpha" => "Prueba cerrada", "beta" => "Prueba abierta", "production" => "Producción" }.freeze
+NOTES_LIMIT = 500
+VERSION_CODE_SCRIPT = File.expand_path("version-code.gradle", File.dirname(File.expand_path(__FILE__)))
+
+def settings(options = nil)
+  @settings ||= JSON.parse(File.read(options.fetch(:settings)))
+end
+
+def project(*path)
+  File.join(settings["folder"], *path)
+end
+
+def kind
+  settings["kind"]
+end
+
+def expo?
+  kind == "expo"
+end
+
+def in_project(*command)
+  Dir.chdir(project) { sh(command.shelljoin) }
+end
+
+# What the panel shows as the version that came out, and what the next run starts from.
+def leave_result(values)
+  File.write(settings["result"], JSON.generate(values))
+end
+
+def keep(file, name)
+  FileUtils.mkdir_p(settings["output"])
+  target = File.join(settings["output"], name)
+  FileUtils.cp(file, target)
+  target
+end
+
+# The part of the file name that says which build it is: «mi-app-1.2.0-35».
+def build_name(version, code)
+  [settings["app"], version, code].compact.join("-")
+end
+
+def generated?(folder)
+  return true unless File.directory?(project(folder))
+  _, status = Open3.capture2e("git", "-C", project, "check-ignore", "-q", folder)
+  status.success?
+end
+
+# Expo projects keep ios/ and android/ out of git and make them again from app.json. A project that has them in git
+# is built as it is. prebuild rewrites two scripts of package.json; they go back to how they were.
+def expo_prebuild(platform)
+  return unless expo? && generated?(platform)
+  package = project("package.json")
+  original = File.read(package)
+  begin
+    Dir.chdir(project) { sh("EXPO_NO_GIT_STATUS=1 CI=1 npx expo prebuild --platform #{platform} --clean") }
+  ensure
+    File.write(package, original)
+  end
+end
+
+def pubspec_version
+  File.read(project("pubspec.yaml"))[/^version:\s*([\d.]+)/, 1]
+end
+
+def expo_config
+  @expo_config ||= JSON.parse(Dir.chdir(project) { Open3.capture2("npx", "expo", "config", "--json", "--type", "public").first })
+end
+
+# ── Android ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def android_folder
+  kind == "android" ? project : project("android")
+end
+
+# storeFile, storePassword, keyAlias and keyPassword, as in the key.properties of Flutter's and Android's guides.
+def signing
+  file = settings["signing"]
+  UI.user_error!("Falta la firma de Android: indícala en «Editar», con su key.properties") if file.to_s.empty?
+  UI.user_error!("No encuentro la firma en #{file}") unless File.file?(file)
+  values = File.readlines(file, encoding: "UTF-8").filter_map { |line| line.match(/\A\s*([\w.]+)\s*[=:]\s*(.*?)\s*\z/)&.captures }.to_h
+  missing = %w[storeFile storePassword keyAlias].select { |name| values[name].to_s.empty? }
+  UI.user_error!("A #{file} le falta #{missing.join(', ')}") unless missing.empty?
+  places = [File.dirname(file), project("android", "app"), project("android"), project("app"), project]
+  store = places.map { |place| File.expand_path(values["storeFile"], place) }.find { |path| File.file?(path) }
+  UI.user_error!("#{file} apunta a una llave que no existe: #{values['storeFile']}") unless store
+  { "store.file" => store, "store.password" => values["storePassword"], "key.alias" => values["keyAlias"], "key.password" => values["keyPassword"].to_s.empty? ? values["storePassword"] : values["keyPassword"] }
+end
+
+# Gradle takes a project property from ORG_GRADLE_PROJECT_<name>, and the Android plugin signs with these four
+# whatever the project says. In the environment they don't show in the log or in the list of processes.
+def with_signing
+  names = signing.to_h { |name, value| ["ORG_GRADLE_PROJECT_android.injected.signing.#{name}", value] }
+  names.each { |name, value| ENV[name] = value }
+  yield
+ensure
+  names&.each_key { |name| ENV.delete(name) }
+end
+
+def play_key
+  key = settings.dig("google", "key")
+  UI.user_error!("Falta la cuenta de Google Play: elígela en «Editar»") if key.to_s.empty?
+  UI.user_error!("No encuentro la llave de Google Play en #{key}") unless File.file?(key)
+  key
+end
+
+def android_package
+  settings["androidPackage"] || UI.user_error!("No sé el paquete de Android de esta app: escríbelo en «Editar»")
+end
+
+def play_codes(track)
+  google_play_track_version_codes(package_name: android_package, track: track, json_key: play_key)
+rescue StandardError => e
+  case e.message
+  when /package not found/i
+    UI.user_error!("Google Play todavía no conoce #{android_package}. La primera versión se sube a mano en Play Console; las demás ya salen de aquí.")
+  when /permission|forbidden|unauthorized/i
+    UI.user_error!("Google Play no deja entrar a #{android_package} con esa cuenta. Invita su correo en Play Console → Usuarios y permisos, con «Lanzar apps a los segmentos de pruebas».")
+  else
+    raise
+  end
+end
+
+# Builds the bundle or the APK, signed, and keeps a copy where the panel picks it up. Returns its path, its version
+# and the version code it ended up with.
+def build_android(type, code: nil)
+  expo_prebuild("android")
+  flavor = settings["flavor"]
+  with_signing do
+    if kind == "flutter"
+      command = ["flutter", "build", type == "aab" ? "appbundle" : "apk", "--release"]
+      command += ["--flavor", flavor] if flavor
+      command += ["--build-number", code.to_s] if code
+      flutter_build(*command)
+    else
+      number = code ? { flags: "--init-script #{VERSION_CODE_SCRIPT.shellescape}", properties: { "fastlaneGuiVersionCode" => code } } : {}
+      gradle(project_dir: android_folder, task: type == "aab" ? "bundle" : "assemble", flavor: flavor, build_type: "Release", **number)
+    end
+  end
+  root = kind == "flutter" ? project("build", "app", "outputs") : File.join(android_folder, "**", "build", "outputs")
+  file = Dir[File.join(root, "**", "*.#{type}")].reject { |path| path.include?("androidTest") || path.end_with?("-unsigned.apk") }.max_by { |path| File.mtime(path) }
+  UI.user_error!("La compilación terminó, pero no dejó ningún .#{type}") unless file
+  check_signature(file)
+  version = android_version
+  code = code_inside(file) || code if type == "aab"
+  [keep(file, "#{build_name(version, code)}.#{type}"), version, code]
+end
+
+# Without the command-line tools in the SDK, Flutter builds the bundle and then calls it a failure for another reason.
+def flutter_build(*command)
+  in_project(*command)
+rescue StandardError => e
+  raise unless e.message.include?("failed to strip debug symbols")
+  UI.user_error!("Flutter no pudo revisar el bundle. Casi siempre es porque a tu SDK de Android le faltan las «Command-line Tools»: instálalas en Android Studio → Settings → Android SDK → SDK Tools.")
+end
+
+# The version code inside a bundle. Its manifest is a protobuf where each attribute is its name and then its value.
+def code_inside(bundle)
+  manifest, = Open3.capture2("unzip", "-p", bundle, "base/manifest/AndroidManifest.xml", binmode: true)
+  manifest[/\x12\x0BversionCode\x1A.(\d+)/mn, 1]&.to_i
+end
+
+def android_version
+  return pubspec_version if kind == "flutter"
+  return expo_config["version"] if expo?
+  Dir[File.join(android_folder, "app", "build.gradle{,.kts}")].filter_map { |file| File.read(file)[/versionName\s*=?\s*["']([^"']+)/, 1] }.first
+end
+
+# A debug key gets this far without complaints, and Google Play turns it down after the whole upload.
+def check_signature(file)
+  output, status = Open3.capture2e("keytool", "-printcert", "-jarfile", file)
+  return UI.important("No pude comprobar la firma: falta keytool") if !status.success? && output.empty?
+  UI.user_error!("El archivo salió firmado con la llave de depuración, no con la tuya") if output.include?("CN=Android Debug")
+  UI.success("Firmado: #{output[/SHA-?256:\s*([0-9A-F:]{95})/, 1] || 'APK con firma v2'}")
+end
+
+platform :android do
+  desc "Signed bundle, not uploaded"
+  lane :bundle_only do |options|
+    settings(options)
+    file, = build_android("aab")
+    UI.success("Bundle listo: #{File.basename(file)}")
+  end
+
+  desc "Signed APK, to install by hand"
+  lane :apk_only do |options|
+    settings(options)
+    file, = build_android("apk")
+    UI.success("APK listo: #{File.basename(file)}")
+  end
+
+  desc "Builds the bundle and publishes it to a testing track"
+  lane :google_play do |options|
+    settings(options)
+    track = options.fetch(:track, "internal")
+    notes = options[:notes].to_s.strip
+    UI.user_error!("#{track} no es una pista de prueba") unless %w[internal alpha].include?(track)
+    UI.user_error!("Las novedades pasan de #{NOTES_LIMIT} caracteres") if notes.length > NOTES_LIMIT
+    # Asked before building: a key without access, or an app Google doesn't know, shows up in seconds.
+    last = [settings["lastAndroid"].to_i, *TRACKS.keys.flat_map { |name| play_codes(name) }].max
+    file, version, code = build_android("aab", code: last + 1)
+    UI.user_error!("El bundle salió con el código #{code} y Google Play ya va por el #{last}: el proyecto le pone su propio número, y hay que subirlo ahí.") if code <= last
+    Dir.mktmpdir do |folder|
+      unless notes.empty?
+        # Google shows the notes in the language of the listing, and turns down the ones it doesn't have.
+        language = play_language
+        FileUtils.mkdir_p(File.join(folder, language, "changelogs"))
+        File.write(File.join(folder, language, "changelogs", "#{code}.txt"), notes)
+      end
+      mapping = Dir[File.join(android_folder, "app", "build", "outputs", "mapping", "*elease", "mapping.txt")].max_by { |path| File.mtime(path) }
+      upload_to_play_store(
+        {
+          package_name: android_package, json_key: play_key, aab: file, mapping: kind == "flutter" ? nil : mapping, track: track, release_status: "completed",
+          version_name: "#{version} (#{code})", metadata_path: folder, skip_upload_apk: true, skip_upload_metadata: true, skip_upload_images: true, skip_upload_screenshots: true,
+          skip_upload_changelogs: notes.empty?, validate_only: options[:validate] ? true : false
+        }.compact
+      )
+    end
+    leave_result("android" => code)
+    UI.success("La #{version} (#{code}) ya está en la #{TRACKS[track].downcase} de Google Play") unless options[:validate]
+  end
+
+  desc "What is in each track. It changes nothing"
+  lane :google_play_status do |options|
+    settings(options)
+    rows = TRACKS.map do |track, name|
+      codes = play_codes(track)
+      names = codes.empty? ? [] : google_play_track_release_names(package_name: android_package, track: track, json_key: play_key)
+      "#{name}: #{codes.empty? ? 'vacía' : names.compact.join(', ')}"
+    end
+    UI.success("Google Play responde para #{android_package}")
+    rows.each { |row| UI.success(row) }
+  end
+end
+
+# The default language of the listing in Google Play.
+def play_language
+  require "supply"
+  Supply.config = FastlaneCore::Configuration.create(Supply::Options.available_options, { package_name: android_package, json_key: play_key, track: "internal" })
+  client = Supply::Client.make_from_config
+  client.begin_edit(package_name: android_package)
+  language = client.listings.first&.language
+  client.abort_current_edit
+  language || "es-419"
+end
+
+# ── iOS ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def ios_folder
+  kind == "xcode" ? project : project("ios")
+end
+
+def ios_bundle
+  settings["iosBundle"] || UI.user_error!("No sé el bundle ID de iOS de esta app: escríbelo en «Editar»")
+end
+
+# { workspace: … } or { project: … }, whichever the app has.
+def xcode_container
+  workspace = Dir[File.join(ios_folder, "*.xcworkspace")].first
+  return { workspace: workspace } if workspace
+  found = Dir[File.join(ios_folder, "*.xcodeproj")].first
+  UI.user_error!("No encuentro el proyecto de Xcode en #{ios_folder}") unless found
+  { project: found }
+end
+
+def ios_scheme
+  settings["scheme"] || (kind == "flutter" ? "Runner" : File.basename(xcode_container.values.first, ".*"))
+end
+
+def build_setting(name)
+  container = xcode_container.flat_map { |type, path| ["-#{type}", path] }
+  output, = Open3.capture2e("xcodebuild", "-showBuildSettings", *container, "-scheme", ios_scheme, "-configuration", "Release")
+  output[/^\s*#{name} = (.*)$/, 1]
+end
+
+def ios_version
+  return pubspec_version if kind == "flutter"
+  return expo_config["version"] if expo?
+  build_setting("MARKETING_VERSION") || get_info_plist_value(path: info_plist, key: "CFBundleShortVersionString")
+end
+
+def info_plist
+  path = build_setting("INFOPLIST_FILE")
+  path && File.expand_path(path, ios_folder)
+end
+
+# Most projects take the build number from CURRENT_PROJECT_VERSION, which goes to xcodebuild. The ones that have it
+# written in Info.plist get it there, and back to how it was at the end.
+def with_build_number(number)
+  plist = info_plist
+  original = plist && File.file?(plist) ? File.binread(plist) : nil
+  written = original && get_info_plist_value(path: plist, key: "CFBundleVersion").to_s
+  literal = written.to_s.match?(/\A[\d.]+\z/)
+  set_info_plist_value(path: plist, key: "CFBundleVersion", value: number.to_s) if literal
+  yield
+ensure
+  File.binwrite(plist, original) if literal && !expo?
+end
+
+platform :ios do
+  desc "Archives the app and uploads it to TestFlight"
+  lane :testflight_beta do |options|
+    settings(options)
+    apple = settings["apple"] || UI.user_error!("Falta la cuenta de Apple: elígela en «Editar»")
+    UI.user_error!("No encuentro la llave de App Store Connect en #{apple['key']}") unless File.file?(apple["key"].to_s)
+    api_key = app_store_connect_api_key(key_id: apple["keyId"], issuer_id: apple["issuerId"], key_filepath: apple["key"])
+    # Before the project exists or gets built, so a wrong key shows up in seconds.
+    app = Spaceship::ConnectAPI::App.find(ios_bundle)
+    UI.user_error!("App Store Connect no tiene ninguna app con el bundle ID #{ios_bundle}. Créala ahí primero.") unless app
+
+    expo_prebuild("ios")
+    version = ios_version
+    UI.user_error!("No pude leer la versión de la app") if version.to_s.empty?
+    build = [settings["lastIos"].to_i, latest_testflight_build_number(api_key: api_key, app_identifier: ios_bundle, version: version, initial_build_number: 0).to_i].max + 1
+
+    common = { scheme: ios_scheme, export_method: "app-store", export_team_id: apple["team"], export_xcargs: "-allowProvisioningUpdates", output_directory: settings["output"], output_name: build_name(version, build) }
+    ipa =
+      if kind == "flutter"
+        in_project("flutter", "build", "ipa", "--release", "--no-codesign", "--build-number", build.to_s, *(settings["flavor"] ? ["--flavor", settings["flavor"]] : []))
+        archive = Dir[project("build", "ios", "archive", "*.xcarchive")].max_by { |path| File.mtime(path) }
+        build_app(workspace: xcode_container.fetch(:workspace), skip_build_archive: true, archive_path: archive, **common)
+      else
+        cocoapods(podfile: File.join(ios_folder, "Podfile")) if File.file?(File.join(ios_folder, "Podfile")) && !File.directory?(File.join(ios_folder, "Pods"))
+        with_build_number(build) do
+          build_app(**xcode_container, configuration: "Release", xcargs: "-allowProvisioningUpdates DEVELOPMENT_TEAM=#{apple['team']} CURRENT_PROJECT_VERSION=#{build}", **common)
+        end
+      end
+    inside = get_ipa_info_plist_value(ipa: ipa, key: "CFBundleVersion").to_s
+    UI.user_error!("El .ipa salió con el build #{inside} y le tocaba el #{build}: el proyecto le pone su propio número, y hay que subirlo ahí.") unless inside == build.to_s
+    upload_to_testflight(api_key: api_key, app_identifier: ios_bundle, ipa: ipa, skip_waiting_for_build_processing: true)
+    leave_result("ios" => build)
+    UI.success("La #{version} (#{build}) va camino a TestFlight: Apple tarda unos minutos en procesarla")
+  end
+end

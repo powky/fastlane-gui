@@ -1,0 +1,401 @@
+// The panel's database: apps, runs with their logs, artifacts, sessions. One SQLite file, so the daily copy has it all
+// (except the artifacts, which are files next to it).
+
+import { createHash } from 'node:crypto';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { DatabaseSync, backup } from 'node:sqlite';
+
+const MIGRATIONS = [
+  `
+  CREATE TABLE apps (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    definition TEXT NOT NULL,
+    facts TEXT NOT NULL DEFAULT '{}',
+    icon BLOB,
+    icon_hash TEXT,
+    added_at INTEGER NOT NULL,
+    seen_at INTEGER NOT NULL,
+    removed_at INTEGER
+  );
+  CREATE TABLE runs (
+    id TEXT PRIMARY KEY,
+    app TEXT NOT NULL,
+    action TEXT NOT NULL,
+    label TEXT NOT NULL,
+    grp TEXT NOT NULL,
+    platform TEXT,
+    audience TEXT,
+    place TEXT NOT NULL,
+    inputs TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL,
+    requested_by TEXT NOT NULL,
+    requested_at INTEGER NOT NULL,
+    approved_at INTEGER,
+    started_at INTEGER,
+    ended_at INTEGER,
+    exit_code INTEGER,
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    command TEXT,
+    phases TEXT NOT NULL DEFAULT '[]',
+    note TEXT,
+    bumps TEXT NOT NULL DEFAULT '[]',
+    before TEXT,
+    after TEXT,
+    git TEXT,
+    estimate_ms INTEGER,
+    error TEXT,
+    log BLOB,
+    log_size INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX runs_by_app ON runs (app, id DESC);
+  CREATE INDEX runs_by_status ON runs (status);
+  CREATE TABLE log_chunks (run TEXT NOT NULL, at INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (run, at)) WITHOUT ROWID;
+  CREATE TABLE artifacts (
+    run TEXT NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    state TEXT NOT NULL,
+    PRIMARY KEY (run, name)
+  );
+  CREATE TABLE sessions (
+    id INTEGER PRIMARY KEY,
+    hash TEXT NOT NULL UNIQUE,
+    device TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    seen_at INTEGER NOT NULL
+  );
+  CREATE TABLE tokens (name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL);
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
+];
+
+export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+
+const parse = (value, fallback = null) => (value == null ? fallback : JSON.parse(value));
+
+const RUN_COLUMNS =
+  'id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, approved_at, started_at, ended_at, ' +
+  'exit_code, cancel_requested, command, phases, note, bumps, before, after, git, estimate_ms, error, log_size';
+
+/** Fields a run can change, by their name outside the database. */
+const RUN_FIELDS = {
+  status: 'status', approvedAt: 'approved_at', startedAt: 'started_at', endedAt: 'ended_at', exitCode: 'exit_code', cancelRequested: 'cancel_requested',
+  command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error',
+};
+const RUN_JSON = new Set(['phases', 'before', 'after', 'git']);
+
+export class Store {
+  constructor(file, { now = Date.now } = {}) {
+    this.now = now;
+    this.db = new DatabaseSync(file, { timeout: 5000 });
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
+    this.migrate();
+    this.statements = new Map();
+  }
+
+  migrate() {
+    const { user_version: from } = this.db.prepare('PRAGMA user_version').get();
+    if (from > MIGRATIONS.length) throw new Error(`La base es de una versión más nueva (${from}) que este programa (${MIGRATIONS.length})`);
+    for (let version = from; version < MIGRATIONS.length; version++) {
+      this.transaction(() => {
+        this.db.exec(MIGRATIONS[version]);
+        this.db.exec(`PRAGMA user_version = ${version + 1}`);
+      });
+    }
+  }
+
+  transaction(work) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  sql(text) {
+    let statement = this.statements.get(text);
+    if (!statement) this.statements.set(text, (statement = this.db.prepare(text)));
+    return statement;
+  }
+
+  close() {
+    this.statements.clear();
+    this.db.close();
+  }
+
+  /** A whole copy of the database while it is in use. */
+  copyTo(file) {
+    return backup(this.db, file);
+  }
+
+  // ── settings, tokens and sessions ─────────────────────────────────────────
+
+  setting(key) {
+    return this.sql('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
+  }
+
+  setSetting(key, value) {
+    this.sql('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value);
+  }
+
+  setToken(name, hash) {
+    this.sql('INSERT INTO tokens (name, hash, created_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET hash = excluded.hash, created_at = excluded.created_at').run(name, hash, this.now());
+  }
+
+  tokenName(token) {
+    return this.sql('SELECT name FROM tokens WHERE hash = ?').get(sha256(token))?.name ?? null;
+  }
+
+  addSession(token, device) {
+    const now = this.now();
+    return Number(this.sql('INSERT INTO sessions (hash, device, created_at, seen_at) VALUES (?, ?, ?, ?)').run(sha256(token), device, now, now).lastInsertRowid);
+  }
+
+  /** The session of a token, unless it went unused for longer than `idle`. */
+  session(token, idle) {
+    const session = this.sql('SELECT id, device, created_at, seen_at FROM sessions WHERE hash = ?').get(sha256(token));
+    if (!session) return null;
+    const now = this.now();
+    if (now - session.seen_at > idle) {
+      this.dropSession(session.id);
+      return null;
+    }
+    if (now - session.seen_at > 60_000) this.sql('UPDATE sessions SET seen_at = ? WHERE id = ?').run(now, session.id);
+    return session;
+  }
+
+  sessions() {
+    return this.sql('SELECT id, device, created_at, seen_at FROM sessions ORDER BY seen_at DESC').all().map((s) => ({ id: s.id, device: s.device, createdAt: s.created_at, seenAt: s.seen_at }));
+  }
+
+  dropSession(id) {
+    return this.sql('DELETE FROM sessions WHERE id = ?').run(id).changes > 0;
+  }
+
+  dropOtherSessions(id) {
+    this.sql('DELETE FROM sessions WHERE id <> ?').run(id ?? -1);
+  }
+
+  // ── apps ──────────────────────────────────────────────────────────────────
+
+  apps() {
+    return this.sql('SELECT id, definition, facts, icon_hash, added_at, seen_at FROM apps WHERE removed_at IS NULL ORDER BY position, id').all().map(readApp);
+  }
+
+  app(id) {
+    const row = this.sql('SELECT id, definition, facts, icon_hash, added_at, seen_at FROM apps WHERE id = ? AND removed_at IS NULL').get(id);
+    return row ? readApp(row) : null;
+  }
+
+  saveApp(definition, facts) {
+    const now = this.now();
+    this.sql(
+      `INSERT INTO apps (id, position, definition, facts, added_at, seen_at)
+       VALUES (?, (SELECT coalesce(max(position), 0) + 1 FROM apps), ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET definition = excluded.definition, facts = excluded.facts, seen_at = excluded.seen_at, removed_at = NULL`,
+    ).run(definition.id, JSON.stringify(definition), JSON.stringify(facts ?? {}), now, now);
+  }
+
+  /** Apps the Mac no longer has leave the panel; their history stays. */
+  keepOnlyApps(ids) {
+    const gone = this.apps().filter((app) => !ids.includes(app.id));
+    for (const app of gone) this.sql('UPDATE apps SET removed_at = ? WHERE id = ?').run(this.now(), app.id);
+    return gone.map((app) => app.id);
+  }
+
+  orderApps(ids) {
+    this.transaction(() => ids.forEach((id, i) => this.sql('UPDATE apps SET position = ? WHERE id = ?').run(i + 1, id)));
+  }
+
+  setIcon(id, data) {
+    this.sql('UPDATE apps SET icon = ?, icon_hash = ? WHERE id = ?').run(data, data ? sha256(data).slice(0, 24) : null, id);
+  }
+
+  icon(hash) {
+    return this.sql('SELECT icon FROM apps WHERE icon_hash = ?').get(hash)?.icon ?? null;
+  }
+
+  // ── runs ──────────────────────────────────────────────────────────────────
+
+  addRun(run) {
+    this.sql(
+      `INSERT INTO runs (id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, bumps, estimate_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      run.id, run.app, run.action, run.label, run.group, run.platform, run.audience, run.place, JSON.stringify(run.inputs), run.status, run.requestedBy,
+      run.requestedAt, JSON.stringify(run.bumps), this.estimate(run.app, run.action),
+    );
+    return this.run(run.id);
+  }
+
+  run(id) {
+    const row = this.sql(`SELECT ${RUN_COLUMNS} FROM runs WHERE id = ?`).get(id);
+    return row ? this.withArtifacts([readRun(row)])[0] : null;
+  }
+
+  updateRun(id, changes) {
+    const fields = Object.keys(changes).filter((key) => key in RUN_FIELDS);
+    if (fields.length) {
+      const values = fields.map((key) => {
+        const value = changes[key];
+        if (value === undefined || value === null) return null;
+        if (RUN_JSON.has(key)) return JSON.stringify(value);
+        return typeof value === 'boolean' ? Number(value) : value;
+      });
+      this.sql(`UPDATE runs SET ${fields.map((key) => `${RUN_FIELDS[key]} = ?`).join(', ')} WHERE id = ?`).run(...values, id);
+    }
+    return this.run(id);
+  }
+
+  /** What is waiting, queued or running, in the order it goes. */
+  active() {
+    const rows = this.sql(`SELECT ${RUN_COLUMNS} FROM runs WHERE status IN ('waiting', 'queued', 'running') ORDER BY requested_at, id`).all();
+    return this.withArtifacts(rows.map(readRun));
+  }
+
+  /** Finished runs, newest first. `before` is the id of the last one already seen. */
+  history({ app = null, groups = null, before = null, limit = 40 } = {}) {
+    const where = [`status NOT IN ('waiting', 'queued', 'running')`];
+    const values = [];
+    if (app) {
+      where.push('app = ?');
+      values.push(app);
+    }
+    if (groups?.length) {
+      where.push(`grp IN (${groups.map(() => '?').join(', ')})`);
+      values.push(...groups);
+    }
+    if (before) {
+      where.push('id < ?');
+      values.push(before);
+    }
+    const rows = this.sql(`SELECT ${RUN_COLUMNS} FROM runs WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`).all(...values, limit);
+    return this.withArtifacts(rows.map(readRun));
+  }
+
+  /** The last finished run of every action of an app. */
+  lastByAction(app) {
+    const rows = this.sql(
+      `SELECT action, status, id, coalesce(ended_at, started_at, requested_at) AS at FROM runs
+       WHERE id IN (SELECT max(id) FROM runs WHERE app = ? AND status NOT IN ('waiting', 'queued', 'running', 'expired') GROUP BY action)`,
+    ).all(app);
+    return Object.fromEntries(rows.map((r) => [r.action, { id: r.id, status: r.status, at: r.at }]));
+  }
+
+  /** The mean of the last three times an action ended well. */
+  estimate(app, action) {
+    const rows = this.sql(
+      `SELECT ended_at - started_at AS ms FROM runs WHERE app = ? AND action = ? AND status = 'ok' AND started_at IS NOT NULL AND ended_at IS NOT NULL ORDER BY id DESC LIMIT 3`,
+    ).all(app, action);
+    return rows.length ? Math.round(rows.reduce((sum, r) => sum + r.ms, 0) / rows.length) : null;
+  }
+
+  // ── logs ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Adds output that starts at byte `at`. Sent twice, it is kept once; with something missing before it, it isn't kept.
+   * Returns where the log ends now and the part that was new.
+   */
+  appendLog(id, at, data) {
+    return this.transaction(() => {
+      const { log_size: end } = this.sql('SELECT log_size FROM runs WHERE id = ?').get(id);
+      if (at > end || at + data.length <= end) return { end, added: null };
+      const added = data.subarray(end - at);
+      this.sql('INSERT INTO log_chunks (run, at, data) VALUES (?, ?, ?)').run(id, end, added);
+      this.sql('UPDATE runs SET log_size = ? WHERE id = ?').run(end + added.length, id);
+      return { end: end + added.length, at: end, added };
+    });
+  }
+
+  log(id, from = 0) {
+    const row = this.sql('SELECT log, log_size FROM runs WHERE id = ?').get(id);
+    if (!row) return null;
+    const whole = row.log ? gunzipSync(row.log) : Buffer.concat(this.sql('SELECT data FROM log_chunks WHERE run = ? ORDER BY at').all(id).map((c) => c.data));
+    return { data: whole.subarray(from), end: whole.length };
+  }
+
+  /** Once a run ends its log becomes one compressed piece. */
+  packLog(id) {
+    this.transaction(() => {
+      const chunks = this.sql('SELECT data FROM log_chunks WHERE run = ? ORDER BY at').all(id);
+      if (!chunks.length) return;
+      this.sql('UPDATE runs SET log = ? WHERE id = ?').run(gzipSync(Buffer.concat(chunks.map((c) => c.data))), id);
+      this.sql('DELETE FROM log_chunks WHERE run = ?').run(id);
+    });
+  }
+
+  // ── artifacts ─────────────────────────────────────────────────────────────
+
+  addArtifact(run, artifact, state = 'pending') {
+    this.sql(
+      `INSERT INTO artifacts (run, name, kind, size, sha256, state) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (run, name) DO UPDATE SET kind = excluded.kind, size = excluded.size, sha256 = excluded.sha256, state = excluded.state`,
+    ).run(run, artifact.name, artifact.kind, artifact.size, artifact.sha256, state);
+  }
+
+  artifact(run, name) {
+    return this.sql('SELECT run, name, kind, size, sha256, state FROM artifacts WHERE run = ? AND name = ?').get(run, name) ?? null;
+  }
+
+  setArtifactState(run, name, state) {
+    this.sql('UPDATE artifacts SET state = ? WHERE run = ? AND name = ?').run(state, run, name);
+  }
+
+  /** The artifacts to delete so only the last `keep` runs of an app with files hold on to them. */
+  staleArtifacts(app, keep) {
+    return this.sql(
+      `SELECT a.run, a.name FROM artifacts a JOIN runs r ON r.id = a.run WHERE r.app = ?1 AND a.state = 'ready' AND a.run NOT IN (
+         SELECT DISTINCT a2.run FROM artifacts a2 JOIN runs r2 ON r2.id = a2.run WHERE r2.app = ?1 AND a2.state = 'ready' ORDER BY a2.run DESC LIMIT ?2)`,
+    ).all(app, keep);
+  }
+
+  withArtifacts(runs) {
+    if (!runs.length) return runs;
+    const rows = this.db.prepare(`SELECT run, name, kind, size, state FROM artifacts WHERE run IN (${runs.map(() => '?').join(', ')}) ORDER BY name`).all(...runs.map((r) => r.id));
+    for (const run of runs) run.artifacts = rows.filter((a) => a.run === run.id).map(({ name, kind, size, state }) => ({ name, kind, size, state }));
+    return runs;
+  }
+}
+
+function readApp(row) {
+  return { id: row.id, definition: JSON.parse(row.definition), facts: JSON.parse(row.facts), iconHash: row.icon_hash, addedAt: row.added_at, seenAt: row.seen_at };
+}
+
+function readRun(row) {
+  return {
+    id: row.id,
+    app: row.app,
+    action: row.action,
+    label: row.label,
+    group: row.grp,
+    platform: row.platform,
+    audience: row.audience,
+    place: row.place,
+    inputs: parse(row.inputs, {}),
+    status: row.status,
+    requestedBy: row.requested_by,
+    requestedAt: row.requested_at,
+    approvedAt: row.approved_at,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    exitCode: row.exit_code,
+    cancelRequested: row.cancel_requested === 1,
+    command: row.command,
+    phases: parse(row.phases, []),
+    note: row.note,
+    bumps: parse(row.bumps, []),
+    before: parse(row.before),
+    after: parse(row.after),
+    git: parse(row.git),
+    estimateMs: row.estimate_ms,
+    error: row.error,
+    logSize: row.log_size,
+  };
+}

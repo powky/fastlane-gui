@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// The panel: the web, its queue and its database. install.sh leaves it as a service, on a server or on this same Mac.
+//
+//   node server/main.mjs                       serves the panel
+//   node server/main.mjs token <name> <hash>   lets in the machine that has the token with that SHA-256
+//
+//   FASTLANE_GUI_DATA   where the database, the files and the copies live
+//   PORT / HOST         4970, and only for this computer; 0.0.0.0 opens it to the network
+//   FASTLANE_GUI_SOCKET a file to answer on as well, for the Mac: another account can take a port, but not this
+
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createPanel } from './panel.mjs';
+import { Store } from './store.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DATA = process.env.FASTLANE_GUI_DATA || path.join(os.homedir(), process.platform === 'darwin' ? '.fastlane-gui/panel' : '.local/share/fastlane-gui');
+const PORT = Number(process.env.PORT || 4970);
+const HOST = process.env.HOST || '127.0.0.1';
+
+fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
+fs.chmodSync(DATA, 0o700);
+
+const [command, ...args] = process.argv.slice(2);
+if (command === 'token') {
+  const [name, hash] = args;
+  if (!/^[\w-]{1,40}$/.test(name ?? '') || !/^[0-9a-f]{64}$/.test(hash ?? '')) {
+    console.error('uso: main.mjs token <nombre> <sha256>');
+    process.exit(2);
+  }
+  const store = new Store(path.join(DATA, 'panel.db'));
+  store.setToken(name, hash);
+  store.close();
+  console.log(`${name} puede conectarse`);
+} else if (command) {
+  console.error(`no conozco ${command}`);
+  process.exit(2);
+} else {
+  const panel = createPanel({ data: DATA, web: path.join(HERE, '../web'), shared: path.join(HERE, '../shared') });
+  const servers = [];
+  const listen = (where, name) => {
+    const server = http.createServer(panel.handle);
+    // A bundle can take a while to come up over a slow connection.
+    server.requestTimeout = 45 * 60e3;
+    server.maxConnections = 300;
+    if (where.path) server.on('connection', (socket) => (socket.fromSocket = true));
+    server.on('error', (error) => {
+      // A computer without IPv6 has no ::1, and nobody can take its place there.
+      if (where.host === '::1' && ['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(error.code)) return;
+      console.error(error.code === 'EADDRINUSE' ? `${name} está ocupado` : error);
+      process.exit(1);
+    });
+    server.listen(where, () => {
+      if (where.path) fs.chmodSync(where.path, 0o600);
+      console.log(`Panel de publicaciones en ${name}`);
+    });
+    servers.push(server);
+  };
+  listen({ host: HOST, port: PORT }, `http://${HOST}:${PORT}`);
+  // Browsers try ::1 first for a .localhost name. Left free, another account of this computer could answer there.
+  listen({ host: '::1', port: PORT }, `http://[::1]:${PORT}`);
+  if (process.env.FASTLANE_GUI_SOCKET) {
+    fs.rmSync(process.env.FASTLANE_GUI_SOCKET, { force: true });
+    listen({ path: process.env.FASTLANE_GUI_SOCKET }, process.env.FASTLANE_GUI_SOCKET);
+  }
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+      for (const server of servers) server.close();
+      panel.close();
+      for (const server of servers) server.closeAllConnections();
+      process.exit(0);
+    });
+  }
+}

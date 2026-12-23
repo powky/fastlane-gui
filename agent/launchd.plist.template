@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>__LABEL__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__HOME__/.local/lib/fastlane-gui/__PROGRAM__</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PORT</key><string>__PORT__</string>
+    <key>HOST</key><string>__HOST__</string>
+    <!-- Where the agent finds a panel that lives on this same Mac. -->
+    <key>FASTLANE_GUI_SOCKET</key><string>__HOME__/.fastlane-gui/panel.sock</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <!-- Builds run under the agent: without this macOS would slow them down as background work. -->
+  <key>ProcessType</key><string>Interactive</string>
+  <key>WorkingDirectory</key><string>__HOME__</string>
+  <key>StandardOutPath</key><string>__HOME__/.fastlane-gui/__LOG__.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/.fastlane-gui/__LOG__.log</string>
+</dict>
+</plist>

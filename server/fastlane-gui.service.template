@@ -1,0 +1,12 @@
+[Unit]
+Description=fastlane-gui: panel de publicaciones
+
+[Service]
+ExecStart=__NODE__ %h/.local/lib/fastlane-gui/server/main.mjs
+Environment=PORT=__PORT__ HOST=__HOST__ FASTLANE_GUI_SOCKET=%h/.local/share/fastlane-gui/panel.sock
+Restart=always
+RestartSec=2
+MemoryMax=500M
+
+[Install]
+WantedBy=default.target

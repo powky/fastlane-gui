@@ -1,0 +1,25 @@
+node_modules/
+.DS_Store
+*.log
+
+# Nada de esto va nunca en el repositorio.
+.env
+.env.*
+!.env.example
+config.json
+accounts.json
+state.json
+*.p8
+*.p12
+*.pem
+*.jks
+*.keystore
+*.mobileprovision
+key.properties
+keystore.properties
+*service-account*.json
+*.db
+*.db-shm
+*.db-wal
+recipes/fastlane/report.xml
+recipes/fastlane/README.md

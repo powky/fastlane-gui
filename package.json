@@ -1,0 +1,17 @@
+{
+  "name": "fastlane-gui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Panel web para publicar todas tus apps con fastlane: Google Play y TestFlight desde el navegador o el teléfono",
+  "license": "MIT",
+  "author": "Ian Fernández",
+  "homepage": "https://github.com/powky/fastlane-gui",
+  "repository": { "type": "git", "url": "git+https://github.com/powky/fastlane-gui.git" },
+  "engines": { "node": ">=24" },
+  "bin": { "fastlane-gui": "bin/fastlane-gui" },
+  "scripts": {
+    "test": "node --test --test-timeout=60000 'test/*.test.mjs'",
+    "demo": "node test/demo.mjs"
+  }
+}

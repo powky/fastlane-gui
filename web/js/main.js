@@ -1,0 +1,135 @@
+// The shell of the panel: the door, the list of apps on the side, and the screen that goes with the address.
+
+import { STATUS, duration, when } from '../shared/format.mjs';
+import { api, setSession, signedIn, whenSignedOut } from './api.js';
+import { $, h, icon, swap, toast } from './dom.js';
+import { appIcon, macLine } from './parts.js';
+import { appOf, connect, listen, S } from './state.js';
+import { addView, newView } from './views/add.js';
+import { appView } from './views/app.js';
+import { editView } from './views/edit.js';
+import { homeView } from './views/home.js';
+import { loginView } from './views/login.js';
+import { runView } from './views/run.js';
+import { applyTheme, settingsView } from './views/settings.js';
+
+const ROUTES = [
+  [/^\/?$/, homeView, null],
+  [/^\/app\/([a-z0-9-]+)$/, appView, () => '#/'],
+  [/^\/app\/([a-z0-9-]+)\/edit$/, editView, (id) => `#/app/${id}`],
+  [/^\/run\/([\w-]+)$/, runView, () => (view?.app ? `#/app/${view.app}` : '#/')],
+  [/^\/add$/, addView, () => '#/'],
+  [/^\/new$/, newView, () => '#/add'],
+  [/^\/settings$/, settingsView, () => '#/'],
+];
+
+let view = null;
+let back = null;
+const root = $('#root');
+const side = h('nav', { class: 'side', 'aria-label': 'Apps' });
+const bar = h('header', { class: 'bar' });
+const main = h('main', { id: 'main' });
+
+function drawShell() {
+  const here = view?.app ?? null;
+  const path = location.hash.slice(1) || '/';
+  const running = (id) => S.active.find((r) => r.app === id);
+  const { state, text, title } = macLine();
+  const item = (href, current, ...content) => h('a', { href, class: 'item', 'aria-current': current ? 'page' : null, data: { key: `side-${href}` } }, ...content);
+  swap(
+    side,
+    h('a', { class: 'home', href: '#/', data: { key: 'side-home' } }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), 'Publicaciones'),
+    item('#/', path === '/', icon('grid'), 'Tus apps'),
+    h('div', { class: 'apps' }, S.apps.map((app) => {
+      const run = running(app.id);
+      return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, app.name), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
+    })),
+    item('#/add', path === '/add' || path === '/new', icon('plus'), 'Agregar app'),
+    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('sliders'), 'Ajustes')),
+  );
+  const up = back?.();
+  swap(
+    bar,
+    up ? h('a', { class: 'icon-btn', href: up, 'aria-label': 'Volver', data: { key: 'back' } }, icon('back')) : h('img', { src: '/icon.svg', alt: '', width: 28, height: 28 }),
+    h('span', { class: up ? 'strong name' : 'strong' }, up ? (here ? appOf(here)?.name ?? '' : view?.title ?? '') : 'Publicaciones'),
+    h('span', { class: `mac ${state}`, title: text }, h('i'), h('span', { class: 'sr' }, text)),
+    h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Ajustes', data: { key: 'settings' } }, icon('sliders')),
+  );
+  document.title = view?.title && view.title !== 'Publicaciones' ? `${view.title} · Publicaciones` : S.active.some((r) => r.status === 'running') ? '● Publicaciones' : 'Publicaciones';
+}
+
+function go() {
+  const path = location.hash.slice(1) || '/';
+  const route = ROUTES.map(([pattern, make, up]) => [pattern.exec(path), make, up]).find(([found]) => found);
+  $('#dialog').open && $('#dialog').close();
+  view?.dispose?.();
+  const [found, make, up] = route ?? [[], homeView, null];
+  back = up && (() => up(...found.slice(1)));
+  view = make(found.slice(1));
+  main.replaceChildren(view.el);
+  scrollTo(0, 0);
+  drawShell();
+  // On a phone the bar takes the title when the one of the page goes out of sight.
+  heading.disconnect();
+  bar.classList.remove('scrolled');
+  const head = view.el.querySelector('.page-head');
+  if (head) heading.observe(head);
+}
+
+const heading = new IntersectionObserver(([entry]) => bar.classList.toggle('scrolled', !entry.isIntersecting), { rootMargin: '-60px 0px 0px' });
+
+function announce({ run, before }) {
+  if (!before || before.status !== 'running' || run.status === 'running') return;
+  const text = `${appOf(run.app)?.name ?? run.app}: ${run.label}, ${STATUS[run.status].toLowerCase()}${run.startedAt && run.endedAt ? ` en ${duration(run.endedAt - run.startedAt)}` : ''}`;
+  toast(text);
+  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+    const note = new Notification(run.status === 'ok' ? 'Publicación lista' : 'Una publicación necesita atención', { body: text, icon: '/icon-512.png', tag: run.id });
+    note.onclick = () => {
+      window.focus();
+      location.hash = `#/run/${run.id}`;
+      note.close();
+    };
+  }
+}
+
+async function enter() {
+  root.replaceChildren(h('div', { class: 'shell' }, side, h('div', { class: 'content' }, bar, main)));
+  main.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'card list' }, [1, 2, 3].map(() => h('div', { class: 'row skeleton' }, h('i'), h('span'))))));
+  let started = false;
+  listen((change) => {
+    if (!started) {
+      if (change.type !== 'all') return;
+      started = true;
+      window.addEventListener('hashchange', go);
+      go();
+      return;
+    }
+    view.update?.(change);
+    if (change.type === 'run') announce(change);
+    if (change.type !== 'phases') drawShell();
+  });
+  connect();
+}
+
+async function door(message) {
+  root.replaceChildren(await loginView(() => location.reload(), message));
+}
+
+applyTheme();
+whenSignedOut(() => door('Tu sesión terminó. Entra otra vez.'));
+setInterval(() => {
+  for (const el of document.querySelectorAll('.ago[data-ts]')) el.textContent = when(Number(el.dataset.ts));
+}, 30_000);
+
+const code = /^#\/enter\/([\w-]+)$/.exec(location.hash)?.[1];
+if (code) {
+  // It works once and must not stay in the history.
+  history.replaceState(null, '', '/');
+  try {
+    setSession((await api.post('/api/enter', { code })).token);
+    enter();
+  } catch (error) {
+    signedIn() ? enter() : door(error.message);
+  }
+} else if (signedIn()) enter();
+else door();
