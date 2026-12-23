@@ -43,7 +43,7 @@ tuyas:
 | Campo | Qué es |
 | --- | --- |
 | `command` | El programa y sus argumentos, cada uno por separado. No pasa por un shell. `{dato}` se cambia por lo que se elija, y si está vacío se quita el argumento entero |
-| `inputs` | Lo que pregunta antes de correr: `choice`, con sus `options`, o `text`, con `max` y `required` |
+| `inputs` | Lo que [pregunta antes de correr](#los-datos-que-pide) |
 | `where` | `mac` va de uno en uno, para lo que compila. `mac-light` corre enseguida, para lo que tarda segundos. `auto` lo decide tu propia cola, si tienes una |
 | `group` | `release`, `build`, `ota`, `versions`, `checks`, `tests` u `other` |
 | `audience` | `testers` o `everyone`. Sin él, no publica nada |
@@ -51,6 +51,26 @@ tuyas:
 | `keys` | Lo que tiene que estar en la Mac para lanzarla, de las `keys` de la app |
 | `artifacts` | Los archivos que deja: `kind` y un `path` con `*` |
 | `phases` | Sus pasos, como `[["Compilando", "> Task :"], …]`: un nombre, y la expresión que lo anuncia en la salida |
+
+### Los datos que pide
+
+| `type` | Qué es |
+| --- | --- |
+| `choice` | Una de sus `options`, con un `default` |
+| `text` | Un texto de hasta `max` caracteres; si no lo dices, 500 |
+| `notes` | Las novedades de la versión que sale. El panel las guarda por versión y [las redacta con los commits](../README.es.md#las-novedades-salen-de-tus-commits). Acepta lo que acepta su tienda: 500 caracteres en Google Play y 4000 en la App Store |
+
+Cualquiera puede ser `required`. Cuando agregas una lane que lee `options[:notes]`, `options[:changelog]` u
+`options[:release_notes]`, el panel lo ve en el `Fastfile` y le da el texto. Si cambias la lane después, **Configurar →
+Volver a leerla**. A mano es así:
+
+```json
+{
+  "id": "beta", "group": "release", "platform": "ios", "audience": "testers", "label": "TestFlight",
+  "command": ["fastlane", "ios", "beta", "notes:{notes}"],
+  "inputs": [{ "id": "notes", "type": "notes", "label": "Novedades" }]
+}
+```
 
 ### Los ajustes
 
@@ -90,6 +110,7 @@ arrancar: `fastlane-gui agent restart`.
 | `language` | `en` o `es`. También `fastlane-gui language es` |
 | `projects` | Las carpetas donde busca proyectos. También `fastlane-gui projects add ~/code` |
 | `server`, `jump`, `port`, `lan`, `hosts`, `docker`, `headless` | Lo que le dijiste a `install.sh` |
+| `ai`, `aiCommand` | La IA que redacta las novedades: `claude`, `codex`, `gemini`, `none`, u `own` con un comando tuyo, que lee la petición de su entrada y escribe el texto. También `fastlane-gui ai` |
 | `reconnect` | Un comando que abre el camino al server cuando no se llega, como `["tailscale", "up"]` |
 | `queue` | Tu propia cola |
 

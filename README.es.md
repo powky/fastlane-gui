@@ -14,12 +14,17 @@
 <p align="center">
   <a href="#instalarlo">Instalarlo</a> ·
   <a href="#cualquier-tipo-de-app">Cualquier tipo de app</a> ·
+  <a href="#las-novedades-salen-de-tus-commits">Novedades desde tus commits</a> ·
   <a href="#en-tu-homelab">Homelab</a> ·
-  <a href="#que-lo-prepare-tu-ia">Que lo prepare tu IA</a> ·
   <a href="#solo-con-comandos">Solo con comandos</a> ·
   <a href="#los-secretos-que-necesita">Los secretos que necesita</a> ·
   <a href="#seguridad">Seguridad</a>
 </p>
+
+> [!IMPORTANT]
+> **De momento, fastlane-gui es para macOS.** Quien compila es tu Mac, la única computadora que puede firmar para iOS. El
+> panel también puede vivir en un [server con Linux](#en-tu-homelab) que siempre esté encendido. Compilar para Android en
+> un Linux sin Mac ya funciona, pero es un experimento.
 
 ![El panel con una compilación en marcha: los pasos que lleva, cuánto le falta, las apps con sus versiones y el historial de publicaciones](docs/images/es/home.png)
 
@@ -30,7 +35,20 @@ fastlane-gui le pone encima un panel para todas tus apps: eliges una, le das a *
 
 ## Instalarlo
 
-En una Mac, o en Linux si solo compilas para Android:
+### Con tu IA
+
+Copia esto y pégaselo a Claude Code, Codex, Cursor o la que uses en tu Mac:
+
+```text
+Lee https://raw.githubusercontent.com/powky/fastlane-gui/main/AGENTS.md y prepara fastlane-gui en esta computadora con mis apps.
+```
+
+Ella lo instala, busca lo que le falta a tu Mac, agrega tus apps y hace la primera compilación. [AGENTS.md](AGENTS.md) le
+explica cada paso y cómo comprobarlo, lo que nunca debe hacer, y cómo compilar y publicar por ti después. Nunca necesita
+tus contraseñas, solo la ruta de tus llaves. Tampoco necesita la página: [todo es también un comando](#solo-con-comandos),
+con sus respuestas en JSON.
+
+### Por tu cuenta
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash
@@ -60,22 +78,14 @@ cd fastlane-gui
 
 </details>
 
-## Que lo prepare tu IA
-
-Pégale esto a Claude Code, Codex, Cursor o la que uses:
-
-```text
-Lee https://raw.githubusercontent.com/powky/fastlane-gui/main/AGENTS.md y prepara fastlane-gui en esta computadora con mis apps.
-```
-
-[AGENTS.md](AGENTS.md) le explica qué es la herramienta, cada paso de la instalación y cómo comprobarlo, lo que nunca
-debe hacer, y cómo compilar y publicar por ti después. Nunca necesita tus contraseñas: solo la ruta de tus llaves. Tampoco
-necesita abrir la página: [todo es también un comando](#solo-con-comandos), con sus respuestas en JSON.
-
 ## Qué hace
 
 - **Publica con un botón** en las pistas de prueba de Google Play y en TestFlight. Antes de empezar te enseña qué versión
   sale, quién la recibe y de qué commit.
+- **Redacta las novedades** de cada versión [con tus commits](#las-novedades-salen-de-tus-commits) y la IA que ya usas, y
+  tú tienes la última palabra.
+- **Se llena solo.** Elige la carpeta de una app: su icono, sus identificadores, su versión, su rama y su firma salen de
+  ahí.
 - **Saca archivos firmados sin subirlos**: un APK para un teléfono, un AAB, los dos, un IPA, o la app para el simulador.
 - **Te deja elegir qué compilar**: el flavor y el tipo de build en Android, el scheme y la configuración en iOS, el
   perfil de `eas.json` y [la rama](#otra-rama-sin-tocar-la-tuya).
@@ -90,12 +100,22 @@ necesita abrir la página: [todo es también un comando](#solo-con-comandos), co
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/es/app.png" alt="La página de una app: su versión, sus números de build, su código y lo que puede publicar">
+      <img src="docs/images/es/app.png" alt="La página de una app: su versión, sus números de build, su código, lo que puede publicar y sus novedades">
       <p align="center"><b>Cada app</b>, con lo que puede hacer</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/es/build.png" alt="La pregunta antes de compilar: el flavor, APK o AAB, los procesadores y la rama">
       <p align="center"><b>Qué compilar</b>: flavor, formato y rama</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/es/notes.png" alt="Las novedades de una versión, redactadas por una IA, con los commits de donde salen y la versión desde la que se cuenta">
+      <p align="center"><b>Las novedades</b>, desde la versión que tiene la gente</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/es/add.png" alt="Agregando una app: su nombre, versión, paquete, rama y flavors, todo leído de su carpeta">
+      <p align="center"><b>Agregar una app</b>: su carpeta dice el resto</p>
     </td>
   </tr>
   <tr>
@@ -122,8 +142,12 @@ necesita abrir la página: [todo es también un comando](#solo-con-comandos), co
 
 ## Cualquier tipo de app
 
-**Agregar app** busca los proyectos que hay en `~/dev` y reconoce cada uno por sus archivos. No importa si tiene fastlane
-o no.
+**Agregar app** enseña los proyectos de `~/dev`, o te deja elegir otra carpeta. Reconoce cada uno por sus archivos, tenga
+fastlane o no. Todo se lee de ahí: el nombre, el icono, el bundle ID, la versión, la rama, los flavors y los schemes, la
+firma, y las lanes que ya tenga. Solo pregunta lo que falte.
+
+Una vez agregada, su página es para ejecutar. Lo que es la app solo se cambia en su carpeta, y cómo se publica, en
+**Configurar**.
 
 | Proyecto | De qué se encarga |
 | --- | --- |
@@ -185,6 +209,25 @@ nunca tu proyecto.
 
 Con una app de Expo de verdad, en una Mac con M3 y 16GB, compilar otra vez tras cambiar solo JavaScript pasó **de 4min 51s
 a 43s** con ccache, la caché de Gradle, más memoria y la carpeta nativa conservada.
+
+## Las novedades salen de tus commits
+
+Cada versión tiene su texto para la tienda, en la página de la app y en la pregunta antes de publicar. Escríbelo tú, o
+dale a **Recolectar cambios**: lee los commits, y la IA que ya tienes en tu Mac los redacta para la gente. Sirven **Claude
+Code**, **Codex**, **Gemini CLI** o un comando tuyo. Si no hay ninguna, te da la lista de los cambios. En cualquier caso
+es un borrador que puedes editar, y lo que había antes se puede recuperar.
+
+**Cuenta desde la versión que tiene la gente, no desde tu último build.** Si en la tienda está la 2.0 y tus testers
+recibieron cinco builds de la 2.1, las novedades de la 2.1 siguen siendo todo desde la 2.0:
+
+- Para saber cuál tiene la gente, le pregunta a Google Play con tu cuenta, y a la App Store como lo haría cualquiera.
+- Para saber qué commit era, mira lo que salió del panel, tus etiquetas de git, y el commit que escribió ese número en el
+  proyecto.
+- Siempre dice desde cuál cuenta y por qué, y puedes elegir otra.
+
+El texto es de la versión, así que el próximo build lo encuentra escrito. Va con el build a Google Play y a TestFlight.
+Para la App Store hay un botón que lo copia. Una lane tuya que lea `options[:notes]` u `options[:changelog]` [también lo
+recibe](docs/reference.es.md#los-datos-que-pide).
 
 ## En tu homelab
 
@@ -283,7 +326,7 @@ de build sigue.
 
 | Secreto | Para qué | De dónde sale | Dónde queda |
 | --- | --- | --- | --- |
-| **Contraseña del panel** | Entrar desde el teléfono u otra computadora | La creas tú, en **Ajustes** o con `fastlane-gui password` | En la base, como huella scrypt |
+| **Contraseña del panel** | Entrar desde el teléfono u otra computadora | La creas tú, en **Ajustes** o con `fastlane-gui password` | En la base, solo como huella: scrypt, con su sal, 32MB y tres vueltas |
 | **Token de la Mac** | Que solo tu Mac pueda tomar trabajos | Lo inventa `install.sh` | `~/.fastlane-gui/config.json`, y en la base solo su huella |
 | **Tu llave de ssh** | Llegar al server, si usas uno | La que ya usas | `~/.ssh`, donde siempre |
 
@@ -306,10 +349,11 @@ Todo lo que hace la página es también un comando: agregar apps, cambiarlas, co
 
 ```bash
 fastlane-gui inspect ~/dev/mi-app              # qué es un proyecto y qué podría hacer
-fastlane-gui add ~/dev/mi-app --actions android-build,script:lint --signing new
+fastlane-gui add ~/dev/mi-app                  # con lo que funcione en esta Mac; --actions dice cuáles
 fastlane-gui actions mi-app                    # lo que puede hacer, y con qué datos
+fastlane-gui notes mi-app --collect            # las novedades desde la versión que tiene la gente
 fastlane-gui run mi-app android-build --format apk --flavor staging --branch main
-fastlane-gui run mi-app google-play --track internal --notes "Arreglos"
+fastlane-gui run mi-app google-play --track internal
 fastlane-gui files last ~/Desktop              # baja el archivo que dejó
 fastlane-gui help
 ```
@@ -341,10 +385,14 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
 - **El panel no puede mandar comandos.** Pide acciones por su nombre, y el comando de cada una está en tu Mac. Desde la
   web solo se agrega lo que tu proyecto ya tiene o lo que tú permites en la pantalla de la Mac, que te enseña cada comando
   entero antes de aceptarlo.
-- **Agregar una app no corre nada de ella.** Solo lee sus archivos, aparte y con un límite de tiempo y de memoria. Ni a
-  git le pregunta hasta que lanzas algo.
+- **Agregar una app no corre nada de ella.** Solo lee sus archivos, aparte y con un límite de tiempo y de memoria. De su
+  git, hasta que lances algo, solo lee el historial, sin los programas que su configuración podría arrancar.
 - **Las ramas del servidor se permiten una vez por app**, en la pantalla de la Mac: quien pueda subir a ese repositorio
   decide qué hace su código al compilarse.
+- **La IA solo recibe los mensajes de tus commits**, cuando le pides que redacte, con la cuenta que tienes abierta en tu
+  Mac. Trabaja en una carpeta vacía y sin sus herramientas, así que un commit que intente darle órdenes solo puede acabar
+  en un texto, y el texto se enseña antes de que salga nada. Se probó con los Claude Code, Codex y Gemini CLI de verdad y
+  un modelo que obedecía lo que pidiera un commit malicioso: ninguno pudo correr un comando ni leer un archivo.
 - **Lo que se puede instalar es una lista cerrada.** El panel puede pedir Java o CocoaPods por su nombre, nunca un paquete
   que él elija, y nadie acepta por ti las licencias del SDK de Android.
 - **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo instales con `--lan`.
@@ -411,10 +459,17 @@ las reglas del código, también para personas.
   además compiló y firmó una app de Android.
 - **Solo con comandos**, como lo haría una IA: en un contenedor sin systemd se instaló, se agregó la app con una llave
   nueva, se compiló y se firmó otra rama, y salieron el APK y el AAB.
+- **Desde dónde se cuentan los cambios**, con el historial de dos apps de verdad, una con 34 builds y sus versiones
+  etiquetadas: encontró el commit de cada versión que tenía la gente.
 - Las pruebas pasan en Linux y en macOS, con Node 24 y 26.
 
-**Sin probar todavía con algo real:** TestFlight y el IPA firmado, que piden una cuenta de Apple de pago; Kotlin
-Multiplatform, Tuist y Carthage, que sí reconoce; e instalar el SDK de Android con `doctor --fix`.
+**Sin probar todavía con algo real:**
+
+- Una IA redactando el texto de principio a fin. Claude Code, Codex y Gemini CLI aceptan la petición tal como se les
+  manda, pero donde se probó ninguno tenía sesión abierta.
+- TestFlight y el IPA firmado, que piden una cuenta de Apple de pago.
+- Kotlin Multiplatform, Tuist y Carthage, que sí reconoce.
+- Instalar el SDK de Android con `doctor --fix`.
 
 Si pruebas algo que no está aquí, cuéntame cómo te fue en un [issue](https://github.com/powky/fastlane-gui/issues).
 

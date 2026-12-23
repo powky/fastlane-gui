@@ -14,12 +14,17 @@
 <p align="center">
   <a href="#install-it">Install it</a> ·
   <a href="#any-kind-of-app">Any kind of app</a> ·
+  <a href="#whats-new-written-from-your-commits">What's new, from your commits</a> ·
   <a href="#in-your-homelab">Homelab</a> ·
-  <a href="#let-your-ai-set-it-up">Let your AI set it up</a> ·
   <a href="#only-with-commands">Only with commands</a> ·
   <a href="#the-secrets-it-needs">The secrets it needs</a> ·
   <a href="#security">Security</a>
 </p>
+
+> [!IMPORTANT]
+> **For now, fastlane-gui is for macOS.** What builds is your Mac, the only computer that can sign for iOS. The panel can
+> also live on a [Linux server](#in-your-homelab) that is always on. Building for Android on a Linux without a Mac already
+> works, but it is an experiment.
 
 ![The panel with a build going: its steps, how much is left, the apps with their versions and the history of releases](docs/images/home.png)
 
@@ -30,7 +35,20 @@ terminal. fastlane-gui puts a panel on top of it for all your apps: you pick one
 
 ## Install it
 
-On a Mac, or on Linux if you only build for Android:
+### With your AI
+
+Copy this and paste it to Claude Code, Codex, Cursor or whichever you use on your Mac:
+
+```text
+Read https://raw.githubusercontent.com/powky/fastlane-gui/main/AGENTS.md and set up fastlane-gui on this computer with my apps.
+```
+
+It installs it, finds what your Mac is missing, adds your apps and makes the first build. [AGENTS.md](AGENTS.md) tells it
+every step and how to check it, what it must never do, and how to build and publish for you afterwards. It never needs
+your passwords, only the paths of your keys. It doesn't need the page either: [everything is also a
+command](#only-with-commands), with its answers in JSON.
+
+### By yourself
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash
@@ -60,22 +78,14 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 
 </details>
 
-## Let your AI set it up
-
-Paste this to Claude Code, Codex, Cursor or whichever you use:
-
-```text
-Read https://raw.githubusercontent.com/powky/fastlane-gui/main/AGENTS.md and set up fastlane-gui on this computer with my apps.
-```
-
-[AGENTS.md](AGENTS.md) tells it what the tool is, every step of the setup and how to check it, what it must never do, and
-how to build and publish for you afterwards. It never needs your passwords: only the paths of your keys. It doesn't need
-to open the page either: [everything is also a command](#only-with-commands), with its answers in JSON.
-
 ## What it does
 
 - **Publishes with a button** to the testing tracks of Google Play and to TestFlight. Before starting it shows which
   version goes out, who gets it and from which commit.
+- **Writes what's new** in each version [from your commits](#whats-new-written-from-your-commits), with the AI that you
+  already use, and you have the last word.
+- **Fills itself in.** Pick the folder of an app: its icon, its identifiers, its version, its branch and its signing come
+  from there.
 - **Makes signed files without uploading them**: an APK for a phone, an AAB, both, an IPA, or the app for the simulator.
 - **Lets you choose what to build**: the flavor and build type on Android, the scheme and configuration on iOS, the
   profile of `eas.json`, and [the branch](#another-branch-without-touching-yours).
@@ -92,12 +102,22 @@ to open the page either: [everything is also a command](#only-with-commands), wi
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/app.png" alt="The page of an app: its version, its build numbers, its code and what it can publish">
+      <img src="docs/images/app.png" alt="The page of an app: its version, its build numbers, its code, what it can publish and what is new in it">
       <p align="center"><b>Each app</b>, with what it can do</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/build.png" alt="The question before building: the flavor, APK or AAB, the processors and the branch">
       <p align="center"><b>What to build</b>: flavor, format and branch</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/notes.png" alt="What is new in a version, written by an AI, with the commits it comes from and the version they count from">
+      <p align="center"><b>What's new</b>, since the version people have</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/add.png" alt="Adding an app: its name, version, package, branch and flavors, all read from its folder">
+      <p align="center"><b>Adding an app</b>: its folder says the rest</p>
     </td>
   </tr>
   <tr>
@@ -124,8 +144,13 @@ to open the page either: [everything is also a command](#only-with-commands), wi
 
 ## Any kind of app
 
-**Add an app** looks for the projects in `~/dev` and recognizes each one by its files. It doesn't matter whether it has
-fastlane or not.
+**Add an app** shows the projects of `~/dev`, or lets you choose another folder. Each one is recognized by its files, and
+it doesn't matter whether it has fastlane or not. Everything is read from there: the name, the icon, the bundle ID, the
+version, the branch, the flavors and schemes, the signing, and the lanes that it already has. Only what is missing is
+asked.
+
+Once it is there, its page is for running things. What it is only changes in its folder, and how it is published, behind
+**Configure**.
 
 | Project | It takes care of |
 | --- | --- |
@@ -187,6 +212,25 @@ your project.
 
 With a real Expo app on a Mac with an M3 and 16GB, building again after changing only JavaScript went **from 4min 51s to
 43s** with ccache, the Gradle cache, more memory and the native folder kept.
+
+## What's new, written from your commits
+
+Each version has its text for the store, in the page of the app and in the question before publishing. Write it yourself,
+or press **Collect the changes**: it reads the commits, and the AI that you already have on your Mac writes them up for
+people. It takes **Claude Code**, **Codex**, **Gemini CLI** or a command of yours. Without any, you get the list of the
+changes. Either way it is a draft that you can edit, and what was there before can be brought back.
+
+**It counts from the version that people have, and not from your last build.** If the store has the 2.0 and your testers
+got five builds of the 2.1, what's new in the 2.1 is still everything since the 2.0:
+
+- To know which one people have, it asks Google Play with your account, and the App Store as anybody would.
+- To know which commit it was, it looks at what went out from the panel, at your tags, and at the commit that wrote that
+  number in the project.
+- It always says from which one it counts and why, and you can choose another.
+
+The text belongs to the version, so the next build finds it written. It goes with the build to Google Play and to
+TestFlight. For the App Store, there is a button to copy it. A lane of yours that reads `options[:notes]` or
+`options[:changelog]` [gets it too](docs/reference.md#inputs).
 
 ## In your homelab
 
@@ -283,7 +327,7 @@ build number comes next.
 
 | Secret | What for | Where it comes from | Where it stays |
 | --- | --- | --- | --- |
-| **Password of the panel** | Getting in from a phone or another computer | You create it, in **Settings** or with `fastlane-gui password` | In the database, as a scrypt hash |
+| **Password of the panel** | Getting in from a phone or another computer | You create it, in **Settings** or with `fastlane-gui password` | In the database, only as a print of it: scrypt, with its salt, 32MB and three rounds |
 | **Token of the Mac** | So only your Mac can take jobs | `install.sh` makes it up | `~/.fastlane-gui/config.json`, and only its hash in the database |
 | **Your ssh key** | Reaching the server, if you use one | The one you already use | `~/.ssh`, where it always is |
 
@@ -306,10 +350,11 @@ Everything the page does is also a command: adding apps, changing them, building
 
 ```bash
 fastlane-gui inspect ~/dev/my-app              # what a project is, and what it could do
-fastlane-gui add ~/dev/my-app --actions android-build,script:lint --signing new
+fastlane-gui add ~/dev/my-app                  # with what works on this Mac; --actions says which ones
 fastlane-gui actions my-app                    # what it can do, and with which inputs
+fastlane-gui notes my-app --collect            # what's new since the version that people have
 fastlane-gui run my-app android-build --format apk --flavor staging --branch main
-fastlane-gui run my-app google-play --track internal --notes "Fixes"
+fastlane-gui run my-app google-play --track internal
 fastlane-gui files last ~/Desktop              # brings the file it left
 fastlane-gui help
 ```
@@ -341,10 +386,14 @@ A panel that launches commands on your Mac deserves care. This is how it is made
 - **The panel can't send commands.** It asks for actions by name, and the command of each one is on your Mac. From the web
   you can only add what your project already has, or what you allow on the screen of the Mac, which shows you each command
   whole before taking it.
-- **Adding an app runs nothing of it.** It only reads its files, apart and with a limit of time and memory. Not even git
-  is asked until you launch something.
+- **Adding an app runs nothing of it.** It only reads its files, apart and with a limit of time and memory. Of its git,
+  until you launch something, only the history is read, without the programs that its configuration could start.
 - **The branches of the server are allowed once for each app**, on the screen of the Mac: whoever can push to that
   repository decides what their code does when it is built.
+- **The AI only gets the messages of your commits**, when you ask it to write, with the account that you have open on your
+  Mac. It works in an empty folder and without its tools, so a commit that tries to give it orders can only end up in a
+  text, and the text is shown before anything goes out. It was tried with the real Claude Code, Codex and Gemini CLI and a
+  model that obeyed whatever a hostile commit asked: none could run a command or read a file.
 - **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
   choosing, and nobody accepts the licenses of the Android SDK for you.
 - **It starts closed to the network.** It only answers to your Mac until you install it with `--lan`.
@@ -412,10 +461,17 @@ has the rules of the code, for people too.
   Linux, which also built and signed an Android app.
 - **Only with commands**, as an AI would do it: in a container without systemd it was installed, the app was added with a
   new key, another branch was built and signed, and the APK and the AAB came out.
+- **Where the changes count from**, with the history of two real apps, one of them with 34 builds and its versions tagged:
+  it found the commit of each version that people had.
 - The tests pass on Linux and macOS, with Node 24 and 26.
 
-**Not tried yet with a real one:** TestFlight and the signed IPA, which need a paid Apple account; Kotlin Multiplatform,
-Tuist and Carthage, which it recognizes; and installing the Android SDK with `doctor --fix`.
+**Not tried yet with a real one:**
+
+- An AI writing the text from start to end. Claude Code, Codex and Gemini CLI take the request as it is sent, but none had
+  a session open where it was tried.
+- TestFlight and the signed IPA, which need a paid Apple account.
+- Kotlin Multiplatform, Tuist and Carthage, which it recognizes.
+- Installing the Android SDK with `doctor --fix`.
 
 If you try something that isn't here, tell me how it went in an [issue](https://github.com/powky/fastlane-gui/issues).
 

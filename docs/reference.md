@@ -43,7 +43,7 @@ rest are yours:
 | Field | What it is |
 | --- | --- |
 | `command` | The program and its arguments, each on its own. It doesn't go through a shell. `{input}` becomes what was chosen, and when it is empty the whole argument is left out |
-| `inputs` | What it asks before running: `choice`, with its `options`, or `text`, with `max` and `required` |
+| `inputs` | What it [asks before running](#inputs) |
 | `where` | `mac` goes one at a time, for what compiles. `mac-light` runs right away, for what takes seconds. `auto` is decided by your own queue, if you have one |
 | `group` | `release`, `build`, `ota`, `versions`, `checks`, `tests` or `other` |
 | `audience` | `testers` or `everyone`. Without it, it publishes nothing |
@@ -51,6 +51,26 @@ rest are yours:
 | `keys` | What has to be on the Mac to launch it, from the `keys` of the app |
 | `artifacts` | The files it leaves: `kind` and a `path` with `*` |
 | `phases` | Its steps, as `[["Compiling", "> Task :"], …]`: a name, and the expression that announces it in the output |
+
+### Inputs
+
+| `type` | What it is |
+| --- | --- |
+| `choice` | One of its `options`, with a `default` |
+| `text` | A text of up to `max` characters, 500 if you don't say |
+| `notes` | What's new in the version that goes out. The panel keeps it for each version and [writes it from the commits](../README.md#whats-new-written-from-your-commits). It takes what its store takes: 500 characters on Google Play and 4000 on the App Store |
+
+Any of them can be `required`. When you add a lane that reads `options[:notes]`, `options[:changelog]` or
+`options[:release_notes]`, the panel sees it in the `Fastfile` and gives it the text. If you change the lane afterwards,
+**Configure → Read it again**. By hand it is:
+
+```json
+{
+  "id": "beta", "group": "release", "platform": "ios", "audience": "testers", "label": "TestFlight",
+  "command": ["fastlane", "ios", "beta", "notes:{notes}"],
+  "inputs": [{ "id": "notes", "type": "notes", "label": "What's new" }]
+}
+```
 
 ### The setup
 
@@ -89,6 +109,7 @@ starts: `fastlane-gui agent restart`.
 | `language` | `en` or `es`. Also `fastlane-gui language es` |
 | `projects` | The folders where it looks for projects. Also `fastlane-gui projects add ~/code` |
 | `server`, `jump`, `port`, `lan`, `hosts`, `docker`, `headless` | What you told `install.sh` |
+| `ai`, `aiCommand` | The AI that writes what's new: `claude`, `codex`, `gemini`, `none`, or `own` with a command of yours, which reads the request from its input and writes the text. Also `fastlane-gui ai` |
 | `reconnect` | A command that opens the way to the server when it can't be reached, like `["tailscale", "up"]` |
 | `queue` | Your own queue |
 

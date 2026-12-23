@@ -70,6 +70,9 @@ folder on a disk of the server itself: a socket doesn't work over NFS or SMB.
 
 ## Only Linux, for Android
 
+> [!NOTE]
+> fastlane-gui is for macOS for now. This works and was tried, but take it as an experiment.
+
 If you only build for Android you don't need a Mac at all. On the server, or on any Linux computer with systemd:
 
 ```bash

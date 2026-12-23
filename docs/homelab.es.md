@@ -71,6 +71,9 @@ la carpeta en un disco del propio server: un socket no funciona por NFS ni por S
 
 ## Solo Linux, para Android
 
+> [!NOTE]
+> De momento fastlane-gui es para macOS. Esto funciona y se probó, pero tómalo como un experimento.
+
 Si solo compilas para Android no necesitas ninguna Mac. En el server, o en cualquier computadora con Linux y systemd:
 
 ```bash
