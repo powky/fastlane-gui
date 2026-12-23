@@ -1,22 +1,40 @@
 // Numbers, times and names as the panel and the command show them. Units go next to the number, without a space.
 
+import { locale, t } from './i18n.mjs';
+
 export const STATUS = {
-  waiting: 'Espera tu permiso',
-  queued: 'En cola',
-  running: 'En curso',
-  ok: 'Listo',
-  failed: 'Falló',
-  cancelled: 'Cancelado',
-  interrupted: 'Interrumpido',
-  expired: 'Venció en la cola',
+  waiting: 'Waiting for you',
+  queued: 'Queued',
+  running: 'Running',
+  ok: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  interrupted: 'Interrupted',
+  expired: 'Expired in the queue',
 };
 
 export const ACTIVE = ['waiting', 'queued', 'running'];
 export const isActive = (run) => ACTIVE.includes(run.status);
 
-export const PLATFORM = { android: 'Android', ios: 'iOS', both: 'Android y iOS' };
+export const PLATFORM = { android: 'Android', ios: 'iOS', both: 'Android and iOS' };
 
-const decimals = new Intl.NumberFormat('es-DO', { maximumFractionDigits: 2 });
+/** Answers of the ready-made actions that aren't worth saying when they are the usual ones. */
+const USUAL = new Set(['format', 'phones', 'buildType', 'configuration']);
+
+/** What a run was asked with, in words: «staging, APK and AAB, main». */
+export function askedWith(action, inputs) {
+  return Object.entries(inputs ?? {})
+    .map(([id, value]) => {
+      const input = action?.inputs.find((one) => one.id === id);
+      if (!value || input?.type === 'text' || (action?.recipe && USUAL.has(id) && value === input?.default)) return null;
+      // A branch keeps its name when it is no longer there.
+      return t(input?.options?.find((option) => option.value === value)?.label ?? value.replace(/^refs\/(heads|remotes)\//, ''));
+    })
+    .filter(Boolean)
+    .join(', ');
+}
+
+const decimals = { format: (n) => n.toLocaleString(locale(), { maximumFractionDigits: 2 }) };
 
 export function bytes(n) {
   if (n >= 1e9) return `${decimals.format(n / 1e9)}GB`;
@@ -43,17 +61,17 @@ export function clock(ms) {
 
 export function when(ts, now = Date.now()) {
   const ago = now - ts;
-  if (ago < 45e3) return 'hace un momento';
-  if (ago < 3600e3) return `hace ${Math.round(ago / 60e3)}min`;
+  if (ago < 45e3) return 'just now';
+  if (ago < 3600e3) return `${Math.round(ago / 60e3)}min ago`;
   const date = new Date(ts);
   const today = new Date(now);
   // All in one piece: a line never breaks between «a.» and «m.».
-  const time = date.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s/g, '\u00a0');
-  if (date.toDateString() === today.toDateString()) return `hoy a las ${time}`;
+  const time = date.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s/g, '\u00a0');
+  if (date.toDateString() === today.toDateString()) return `today at ${time}`;
   const yesterday = new Date(now);
   yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === yesterday.toDateString()) return `ayer a las ${time}`;
-  const day = date.toLocaleDateString('es-DO', { day: 'numeric', month: 'short', ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
+  if (date.toDateString() === yesterday.toDateString()) return `yesterday at ${time}`;
+  const day = date.toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
   return `${day}, ${time}`;
 }
 

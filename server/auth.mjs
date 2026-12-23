@@ -79,5 +79,5 @@ export class Attempts {
 export function deviceName(agent = '') {
   const system = /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android' : /Mac OS X/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : /Linux/.test(agent) ? 'Linux' : null;
   const browser = /Edg\//.test(agent) ? 'Edge' : /Firefox\/|FxiOS/.test(agent) ? 'Firefox' : /Chrome\/|CriOS/.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : null;
-  return [browser ?? 'Navegador', system && `en ${system}`].filter(Boolean).join(' ');
+  return [browser ?? 'Browser', system && `on ${system}`].filter(Boolean).join(' ');
 }

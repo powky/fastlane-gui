@@ -8,7 +8,7 @@ import { Readable } from 'node:stream';
 
 export class PanelError extends Error {
   constructor(status, body) {
-    super(body?.error || `el panel respondió ${status}`);
+    super(body?.error || `the panel answered ${status}`);
     this.status = status;
     this.body = body ?? {};
   }
@@ -58,7 +58,7 @@ export class Client {
     let timer;
     const alive = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => silence.abort(new Error('sin señal del panel')), SILENCE);
+      timer = setTimeout(() => silence.abort(new Error('no signal from the panel')), SILENCE);
     };
     try {
       alive();
@@ -72,7 +72,7 @@ export class Client {
         rest = parts.pop();
         for (const part of parts) if (part.startsWith('data: ')) onMessage(JSON.parse(part.slice(6)));
       }
-      throw new Error('el panel cerró la conexión');
+      throw new Error('the panel closed the connection');
     } catch (error) {
       throw silence.signal.aborted ? silence.signal.reason : error;
     } finally {

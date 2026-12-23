@@ -1,0 +1,123 @@
+<p align="right"><a href="reference.md">English</a> · <b>Español</b></p>
+
+# El archivo de una app y la configuración
+
+Nada de esto hace falta para usar el panel, que escribe estos archivos por ti. Es para cuando quieres algo fuera de lo
+común.
+
+## El archivo de una app
+
+Es `~/.fastlane-gui/apps/<id>.json`, en la máquina que compila. Se puede editar a mano: se lee al guardarlo, y si tiene un
+error, el panel dice cuál sin perder la app.
+
+```json
+{
+  "id": "mi-app",
+  "name": "Mi app",
+  "folder": "~/dev/mi-app",
+  "icon": "assets/icon.png",
+  "packages": { "android": "com.example.app", "ios": "com.example.app" },
+  "versions": { "version": { "file": "app.json", "json": "expo.version" }, "android": { "last": true } },
+  "setup": { "kind": "expo", "google": "mi-cuenta", "signing": "~/llaves/mi-app/key.properties" },
+  "addons": { "gradle-cache": true, "ccache": false },
+  "actions": [
+    { "id": "google-play", "recipe": "google-play" },
+    {
+      "id": "screenshots",
+      "group": "other",
+      "label": "Subir capturas",
+      "command": ["fastlane", "ios", "screenshots", "device:{device}"],
+      "inputs": [{ "id": "device", "type": "choice", "label": "Aparato", "options": [{ "value": "phone", "label": "iPhone" }, { "value": "pad", "label": "iPad" }] }],
+      "artifacts": [{ "kind": "zip", "path": "fastlane/screenshots/*.zip" }]
+    }
+  ]
+}
+```
+
+### Una acción
+
+Con **`recipe`** es una de las listas para usar: `google-play`, `testflight`, `android-build`, `ios-build`,
+`ios-simulator` o `google-play-status`. En ellas solo se cambian `label`, `description`, `group` y `hidden`. Las demás son
+tuyas:
+
+| Campo | Qué es |
+| --- | --- |
+| `command` | El programa y sus argumentos, cada uno por separado. No pasa por un shell. `{dato}` se cambia por lo que se elija, y si está vacío se quita el argumento entero |
+| `inputs` | Lo que pregunta antes de correr: `choice`, con sus `options`, o `text`, con `max` y `required` |
+| `where` | `mac` va de uno en uno, para lo que compila. `mac-light` corre enseguida, para lo que tarda segundos. `auto` lo decide tu propia cola, si tienes una |
+| `group` | `release`, `build`, `ota`, `versions`, `checks`, `tests` u `other` |
+| `audience` | `testers` o `everyone`. Sin él, no publica nada |
+| `bumps` | Los números que sube, `android` o `ios`, para enseñar la versión que sale |
+| `keys` | Lo que tiene que estar en la Mac para lanzarla, de las `keys` de la app |
+| `artifacts` | Los archivos que deja: `kind` y un `path` con `*` |
+| `phases` | Sus pasos, como `[["Compilando", "> Task :"], …]`: un nombre, y la expresión que lo anuncia en la salida |
+
+### Los ajustes
+
+`setup` es lo que necesitan las acciones listas para usar: el tipo de proyecto en `kind`, las cuentas en `google` y `apple`,
+y el `key.properties` en `signing`. `flavor`, `buildType`, `scheme` y `configuration` son las respuestas que ya vienen
+elegidas. Si un proyecto tiene flavors que el panel no puede leer, porque los crea un plugin suyo, `flavor` dice cuál se
+compila.
+
+### Las versiones
+
+En `versions`, cada número sale de un archivo, con `json` (un camino dentro de él) o `pattern` (una expresión con un
+grupo), o es el último que publicó una acción lista para usar (`"last": true`).
+
+### Las ramas
+
+Todo lo que compila puede tomar otra rama. Va a una copia en `~/.fastlane-gui/checkouts/<id>`, un worktree de git que se
+queda de una compilación a la siguiente. De tu carpeta trae los archivos que git ignora y parecen configuración: `.env*`,
+`*.properties`, `*.xcconfig`, llaves de firma, `google-services.json`, `GoogleService-Info.plist` y carpetas que se llamen
+algo como `secrets`. Para cualquier otra cosa:
+
+```json
+{ "carry": ["config/private.json"], "prepare": [["npm", "run", "generate"]] }
+```
+
+- **`carry`** son más archivos que traer.
+- **`prepare`** son comandos que correr antes de compilar, para un proyecto que necesita algo fuera de lo común.
+
+`fastlane-gui clean` borra las copias, que pueden pesar gigabytes.
+
+## La configuración de la máquina
+
+Está en `~/.fastlane-gui/config.json`. Tiene el token de la máquina, así que no la compartas. El agente la lee al
+arrancar: `fastlane-gui agent restart`.
+
+| Campo | Qué es |
+| --- | --- |
+| `language` | `en` o `es`. También `fastlane-gui language es` |
+| `projects` | Las carpetas donde busca proyectos. También `fastlane-gui projects add ~/code` |
+| `server`, `jump`, `port`, `lan`, `hosts`, `docker` | Lo que le dijiste a `install.sh` |
+| `reconnect` | Un comando que abre el camino al server cuando no se llega, como `["tailscale", "up"]` |
+| `queue` | Tu propia cola |
+
+### Tu propia cola
+
+Si ya tienes algo que reparte el trabajo pesado de tu Mac, o que lo manda a otra computadora, el agente puede pasar por
+ahí:
+
+```json
+{
+  "queue": {
+    "mac": ["mi-cola", "--local", "{folder}", "--"],
+    "auto": ["mi-cola", "{folder}", "--"],
+    "waiting": [["turno (\\d+) de (\\d+)", "En cola, turno $1 de $2"]],
+    "running": "empezando"
+  }
+}
+```
+
+`waiting` y `running` son cómo anuncia tu cola la espera y el arranque. El panel lo enseña, y no cuenta ese rato como
+compilación.
+
+## Datos y copias
+
+- **El panel** guarda su base, los archivos de los últimos 4 trabajos de cada app que dejaron alguno, y 14 copias diarias.
+  En un server están en `~/.local/share/fastlane-gui`; en una Mac, en `~/.fastlane-gui/panel`.
+- **La máquina que compila** guarda en `~/.fastlane-gui` tus apps, tus cuentas, el token, dónde está cada programa, las
+  copias de otras ramas, los archivos de los últimos 12 trabajos y 7 copias de la base.
+
+Para volver a una copia: apaga el panel, borra `panel.db-wal` y `panel.db-shm`, pon la copia en su sitio como `panel.db` y
+enciéndelo.

@@ -173,7 +173,11 @@ small { display: block; font-size: 0.8125rem; color: var(--ink-3); }
 @media (hover: hover) { .btn.ghost:hover:not(:disabled) { background: var(--fill); } }
 .btn.stop { background: var(--bad-tint); color: var(--bad); }
 @media (hover: hover) { .btn.stop:hover:not(:disabled) { background: color-mix(in srgb, var(--bad) 20%, var(--card)); } }
+.btn.link { min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--ink-2); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+@media (hover: hover) { .btn.link:hover:not(:disabled) { background: none; color: var(--ink); text-decoration-color: currentColor; } }
 .btn.small { min-height: 30px; padding: 0 11px; border-radius: 8px; font-size: 0.8125rem; }
+.btn.link.small { min-height: 30px; padding: 0 4px; }
+small .btn.link.small { min-height: 0; padding: 0; font-size: inherit; }
 .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .buttons .left { margin-right: auto; }
 
@@ -215,6 +219,7 @@ input[type='checkbox'] { width: 18px; height: 18px; margin: 1px 0 0; flex: none;
 
 .tag { flex: none; padding: 1px 8px; border-radius: 6px; background: var(--fill); color: var(--ink-2); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .tag.bad { background: var(--bad-tint); color: var(--bad); }
+.tag.wait { background: var(--wait-tint); color: var(--wait); }
 .version { flex: none; padding: 1px 8px; border-radius: 6px; background: var(--fill); font-size: 0.75rem; font-weight: 600; }
 
 .problem { color: var(--bad); }
@@ -232,6 +237,9 @@ input[type='checkbox'] { width: 18px; height: 18px; margin: 1px 0 0; flex: none;
 .card.form { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
 .row { display: flex; align-items: center; gap: 14px; padding: 13px 18px; }
 .row + .row { border-top: 1px solid var(--line); }
+.row.tool { gap: 6px 14px; padding: 9px 18px; min-height: 44px; }
+.row.tool .main { flex: 1 0 auto; max-width: 100%; }
+.row.tool code { flex: 0 1 auto; color: var(--ink-3); text-align: right; overflow-wrap: anywhere; }
 a.row { transition: background 120ms; }
 @media (hover: hover) { a.row:hover { background: color-mix(in srgb, var(--fill) 55%, transparent); } }
 a.row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
@@ -309,7 +317,20 @@ a.row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
 .key .state { margin-left: 5px; font-weight: 600; color: var(--good); }
 .key.missing .state { color: var(--wait); }
 
+/* What is missing on the Mac, and what could go faster: said once, with the button that does it. */
+.hint { overflow: hidden; }
+.hint-head { display: flex; align-items: flex-start; gap: 12px; padding: 15px 18px 13px; }
+.hint-head > div { flex: 1; min-width: 0; }
+.hint-head > .ic { width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 8px; background: var(--fill); color: var(--ink-2); }
+.wait-hint { border-color: color-mix(in srgb, var(--wait) 40%, var(--line)); }
+.wait-hint .hint-head > .ic { background: var(--wait-tint); color: var(--wait); }
+.hint-row { display: flex; align-items: center; gap: 8px 18px; padding: 11px 18px 12px 58px; border-top: 1px solid var(--line); }
+.hint-row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hint-row .sub { max-width: 68ch; }
+.hint-row .buttons { flex-wrap: nowrap; align-items: center; gap: 10px; }
+
 .release { padding: 16px 18px; gap: 20px; }
+.release .side { display: flex; align-items: center; gap: 8px; }
 .release .main { gap: 3px; }
 .release h3 { font-size: 1rem; }
 .release .sub { color: var(--ink-2); max-width: 68ch; }
@@ -404,6 +425,7 @@ details.task .task-fields { padding: 2px 18px 18px; }
 .how summary::-webkit-details-marker { display: none; }
 .how summary .chevron { transition: transform 200ms var(--out); }
 .how[open] summary .chevron { transform: rotate(180deg); }
+.how .card { margin-top: 8px; }
 .how ol { display: flex; flex-direction: column; gap: 7px; max-width: 68ch; margin: 6px 0 12px; padding-left: 20px; }
 .invite { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 10px 13px; border-radius: 10px; background: var(--fill); font-size: 0.8125rem; color: var(--ink-2); }
 .invite code { color: var(--ink); overflow-wrap: anywhere; user-select: all; }
@@ -426,6 +448,9 @@ dialog[open]::backdrop { animation: appear 180ms ease-out; }
 .ask { display: flex; flex-direction: column; gap: 18px; padding: 22px; }
 .ask header { display: flex; align-items: center; gap: 14px; }
 .ask h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.018em; }
+.commit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.commit:empty { display: none; }
+.commit .wait { font-size: 0.8125rem; }
 .ask .facts { display: flex; flex-direction: column; border-radius: 12px; background: var(--fill); }
 .ask .facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 14px; }
 .ask .facts > div + div { border-top: 1px solid var(--line); }
@@ -485,8 +510,16 @@ dialog[open]::backdrop { animation: appear 180ms ease-out; }
   .links { width: 100%; }
   .row { padding: 13px 14px; gap: 12px; }
   .row.app, .row.run { flex-wrap: wrap; }
+  .row.tool:has(code) { flex-wrap: wrap; }
+  .row.tool code { flex-basis: 100%; text-align: left; }
+  .row.tool .main { flex: 1; }
   .row.app .meta { order: 3; width: 100%; padding-left: 60px; align-items: flex-start; text-align: left; margin-top: -8px; }
   .row.run .meta { width: 100%; padding-left: 40px; flex-direction: row; justify-content: flex-start; gap: 10px; margin-top: -9px; }
+  .hint-head { padding: 14px 14px 12px; flex-wrap: wrap; }
+  .hint-head > .btn { width: 100%; }
+  .hint-row { flex-direction: column; align-items: stretch; padding: 12px 14px; }
+  .hint-row .buttons { justify-content: space-between; }
+  .hint-row > .btn { align-self: flex-start; }
   .release { flex-direction: column; align-items: stretch; gap: 14px; }
   .command { flex-wrap: wrap; }
   .command .main { flex-basis: 100%; }
@@ -498,6 +531,9 @@ dialog[open]::backdrop { animation: appear 180ms ease-out; }
   .task-fields { padding-left: 0; }
   .need { padding: 14px; }
   .invite { flex-direction: column; align-items: stretch; }
+  /* Over a question it goes on top: at the bottom it would cover its buttons. */
+  dialog .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+  dialog .toast:not(.show) { transform: translate(-50%, -12px); }
 }
 
 /* A narrow window or a touch screen, however wide: a phone on its side and a tablet are not the desktop either. */

@@ -1,0 +1,26 @@
+# The panel on a server with Docker. `./install.sh --server user@host --docker` leaves it like this from your Mac, with
+# everything filled in. By hand: docs/homelab.md.
+name: fastlane-gui
+
+services:
+  panel:
+    build: .
+    image: fastlane-gui
+    container_name: fastlane-gui
+    restart: unless-stopped
+    init: true
+    # Yours, so that ssh can reach the socket that the panel leaves in its folder: id -u and id -g.
+    user: ${FASTLANE_GUI_USER:-1000:1000}
+    ports:
+      # 127.0.0.1 is only for your Mac's tunnel. 0.0.0.0 opens it to your network, for your phone.
+      - ${FASTLANE_GUI_ADDRESS:-127.0.0.1}:${FASTLANE_GUI_PORT:-4970}:4970
+    environment:
+      # Names of your own, when it sits behind a reverse proxy: releases.example.com
+      FASTLANE_GUI_HOSTS: ${FASTLANE_GUI_HOSTS:-}
+    volumes:
+      # The database, the files of the builds and the daily backups.
+      - ${FASTLANE_GUI_DATA:-./data}:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 500m

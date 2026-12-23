@@ -21,7 +21,7 @@ export class Apps {
   }
 
   file(id) {
-    if (!ID.test(id)) throw new DefinitionError(`id: «${id}» no sirve`);
+    if (!ID.test(id)) throw new DefinitionError(`id: “${id}” isn't valid`);
     return path.join(this.dir, `${id}.json`);
   }
 
@@ -33,12 +33,12 @@ export class Apps {
     for (const id of ids) {
       try {
         const app = checkDefinition(JSON.parse(fs.readFileSync(path.join(this.dir, `${id}.json`), 'utf8')), PRESET_NAMES);
-        if (app.id !== id) throw new DefinitionError(`id: dice «${app.id}» y el archivo se llama ${id}.json`);
+        if (app.id !== id) throw new DefinitionError(`id: it says “${app.id}” and the file is called ${id}.json`);
         this.good.set(id, app);
       } catch (error) {
-        const message = error instanceof DefinitionError ? error.message : `no es un JSON que se entienda (${error.message})`;
+        const message = error instanceof DefinitionError ? error.message : `isn't JSON I can read (${error.message})`;
         this.log(`${id}.json: ${message}`);
-        this.problems.set(id, `Su archivo tiene un error: ${message}`);
+        this.problems.set(id, `Its file has a mistake: ${message}`);
       }
     }
     return this.list();

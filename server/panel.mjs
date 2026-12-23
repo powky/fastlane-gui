@@ -10,9 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
-import { checkDefinition, checkInputs, InputError } from '../shared/definition.mjs';
+import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/definition.mjs';
 import { phasesOf, PRESETS } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
+import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { Store } from './store.mjs';
@@ -36,7 +37,7 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-const SHARED = new Set(['format.mjs', 'phases.mjs', 'recipes.mjs', 'definition.mjs']);
+const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'phases.mjs', 'recipes.mjs']);
 
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -46,6 +47,7 @@ class AgentLink {
     this.onChange = onChange;
     this.res = null;
     this.host = null;
+    this.platform = 'darwin';
     this.seenAt = null;
     this.online = false;
     this.questions = new Map();
@@ -72,7 +74,7 @@ class AgentLink {
     if (this.online === value) return;
     this.online = value;
     if (!value) {
-      for (const question of this.questions.values()) question.reject(new HttpError(503, 'La Mac se desconectó'));
+      for (const question of this.questions.values()) question.reject(new HttpError(503, 'The Mac went offline'));
       this.questions.clear();
     }
     this.onChange();
@@ -86,11 +88,11 @@ class AgentLink {
 
   ask(kind, payload = {}, timeout = 30_000) {
     const id = randomBytes(8).toString('hex');
-    if (!this.send({ type: 'ask', id, kind, ...payload })) throw new HttpError(503, 'La Mac no está conectada');
+    if (!this.send({ type: 'ask', id, kind, ...payload })) throw new HttpError(503, "The Mac isn't connected");
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.questions.delete(id);
-        reject(new HttpError(504, 'La Mac no respondió a tiempo'));
+        reject(new HttpError(504, "The Mac didn't answer in time"));
       }, timeout);
       const done = (finish) => (value) => {
         clearTimeout(timer);
@@ -105,15 +107,16 @@ class AgentLink {
     const question = this.questions.get(id);
     if (!question) return;
     if (body.ok) question.resolve(body.result);
-    else question.reject(new HttpError(422, String(body.error ?? 'La Mac no pudo hacerlo').slice(0, 500)));
+    else question.reject(new HttpError(422, String(body.error ?? "The Mac couldn't do it").slice(0, 500)));
   }
 
   view() {
-    return { online: this.online, host: this.host, seenAt: this.seenAt };
+    return { online: this.online, host: this.host, seenAt: this.seenAt, platform: this.platform };
   }
 }
 
-export function createPanel({ data, web, shared, now = Date.now, log = (line) => console.error(line) }) {
+/** `hosts` are names of your own for the panel, for when it sits behind a reverse proxy. */
+export function createPanel({ data, web, shared, hosts = [], now = Date.now, log = (line) => console.error(line) }) {
   const files = path.join(data, 'artifacts');
   const backups = path.join(data, 'backups');
   for (const dir of [files, backups]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -130,6 +133,8 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
   const agent = new AgentLink(() => browsers.send({ type: 'agent', agent: agent.view() }));
   const lastSeen = store.setting('agent');
   if (lastSeen) Object.assign(agent, JSON.parse(lastSeen));
+  setLanguage(store.setting('language'));
+  agent.platform = store.setting('platform') ?? 'darwin';
 
   // ── what the web sees ─────────────────────────────────────────────────────
 
@@ -148,10 +153,15 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
       versions: facts.versions ?? {},
       git: facts.git ?? null,
       setup: d.setup,
+      system: d.system,
+      kind: d.setup?.kind ?? facts.kind ?? null,
+      options: facts.options ?? {},
+      tools: facts.tools ?? [],
+      addons: facts.addons ?? [],
       keys: d.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, need: k.need, ok: status.get(k.id)?.ok ?? false, missing: status.get(k.id)?.missing ?? [] })),
       actions: d.actions.map((a) => ({
-        id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: a.inputs, audience: a.audience,
-        confirm: a.confirm, bumps: a.bumps, keys: a.keys, files: a.artifacts.map((f) => f.kind), hidden: a.hidden, phases: phasesOf(d, a).map(([label]) => label),
+        id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsFor(d, a, facts.options ?? {}), audience: a.audience,
+        confirm: a.confirm, bumps: a.bumps, keys: a.keys, files: a.artifacts.map((f) => f.kind), hidden: a.hidden, phases: phasesOf({ ...d, kind: facts.kind }, a).map(([label]) => label),
         estimateMs: store.estimate(app.id, a.id), last: last[a.id] ?? null,
       })),
     };
@@ -201,22 +211,22 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
   function requestRun({ app: appId, action: actionId, inputs }, by) {
     const app = store.app(String(appId ?? ''));
-    if (!app) throw new HttpError(404, `No hay ninguna app «${appId}»`);
+    if (!app) throw new HttpError(404, `There is no app “${appId}”`);
     const action = app.definition.actions.find((a) => a.id === actionId);
-    if (!action) throw new HttpError(404, `${app.definition.name} no tiene la acción «${actionId}»`);
+    if (!action) throw new HttpError(404, `${app.definition.name} doesn't have the action “${actionId}”`);
     let values;
     try {
-      values = checkInputs(action, inputs ?? {});
+      values = checkInputs(action, inputs ?? {}, inputsFor(app.definition, action, app.facts.options ?? {}));
     } catch (error) {
       if (error instanceof InputError) throw new HttpError(400, error.message);
       throw error;
     }
     if (app.facts.problem) throw new HttpError(409, app.facts.problem);
     for (const key of appView(app).keys) {
-      if (action.keys.includes(key.id) && !key.ok) throw new HttpError(409, `Falta «${key.label}»${key.hint ? `: ${key.hint}` : key.missing.length ? ` (${key.missing.join(', ')})` : ''}`);
+      if (action.keys.includes(key.id) && !key.ok) throw new HttpError(409, `“${key.label}” is missing${key.hint ? `: ${key.hint}` : key.missing.length ? ` (${key.missing.join(', ')})` : ''}`);
     }
     const same = store.active().find((r) => r.app === app.id && r.action === action.id);
-    if (same) throw new HttpError(409, same.status === 'running' ? `«${action.label}» ya está corriendo` : `«${action.label}» ya está en la cola`, { run: same.id });
+    if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
     // What reaches everyone is always the owner's click: from the command it waits for it.
     const waits = action.audience === 'everyone' && by !== 'web';
     const run = store.addRun({
@@ -239,7 +249,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
       if (run.place !== 'mac' && running.filter((r) => r.place !== 'mac').length >= PARALLEL_LIGHT) continue;
       const app = store.app(run.app);
       if (!app) {
-        announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: 'La app ya no está en el panel.' }));
+        announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: 'The app is no longer in the panel.' }));
         continue;
       }
       // Its file or its folder isn't right now: it keeps its place until it is, or until it expires.
@@ -260,14 +270,14 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
   function theRun(id) {
     const run = store.run(id);
-    if (!run) throw new HttpError(404, 'Ese trabajo no existe');
+    if (!run) throw new HttpError(404, "That job doesn't exist");
     return run;
   }
 
   function cancelRun(id) {
     const run = theRun(id);
     if (run.status === 'waiting' || run.status === 'queued') return announceRun(store.updateRun(id, { status: 'cancelled', endedAt: now() }));
-    if (run.status !== 'running') throw new HttpError(409, 'Ya terminó');
+    if (run.status !== 'running') throw new HttpError(409, 'It already ended');
     const updated = store.updateRun(id, { cancelRequested: true });
     agent.send({ type: 'cancel', id });
     return announceRun(updated);
@@ -275,7 +285,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
   function approveRun(id) {
     const run = theRun(id);
-    if (run.status !== 'waiting') throw new HttpError(409, 'Ya no espera permiso');
+    if (run.status !== 'waiting') throw new HttpError(409, 'It no longer waits for permission');
     const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now() }));
     agent.send({ type: 'wake' });
     return updated;
@@ -295,7 +305,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
   async function receiveFile(req, id, name) {
     const artifact = store.artifact(id, name);
-    if (!artifact) throw new HttpError(404, 'Ese archivo no se anunció');
+    if (!artifact) throw new HttpError(404, "That file wasn't announced");
     if (artifact.state !== 'pending') {
       req.resume();
       return { ok: true };
@@ -310,14 +320,14 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
         async function* (source) {
           for await (const chunk of source) {
             size += chunk.length;
-            if (size > artifact.size) throw new HttpError(413, 'Llegaron más datos de los anunciados');
+            if (size > artifact.size) throw new HttpError(413, 'More data arrived than announced');
             hash.update(chunk);
             yield chunk;
           }
         },
         fs.createWriteStream(partial, { mode: 0o600 }),
       );
-      if (size !== artifact.size || hash.digest('hex') !== artifact.sha256) throw new HttpError(422, 'El archivo llegó incompleto');
+      if (size !== artifact.size || hash.digest('hex') !== artifact.sha256) throw new HttpError(422, 'The file arrived incomplete');
       fs.renameSync(partial, filePath(id, name));
     } catch (error) {
       fs.rmSync(partial, { force: true });
@@ -374,14 +384,26 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
   /** `broken` are the ones whose file on the Mac can't be read now: they stay as they were, saying so. */
   function syncApps(list, broken = {}) {
-    if (!Array.isArray(list)) throw new HttpError(400, 'Faltan las apps');
+    if (!Array.isArray(list)) throw new HttpError(400, 'The apps are missing');
     const before = JSON.stringify(store.apps().map((a) => [a.definition, a.facts]));
-    for (const item of list) store.saveApp(checkDefinition(item.definition, PRESET_NAMES), item.facts);
-    for (const [id, problem] of Object.entries(broken)) {
+    const problems = { ...broken };
+    const here = [];
+    for (const item of list) {
+      const id = String(item?.definition?.id ?? '');
+      try {
+        store.saveApp(checkDefinition(item.definition, PRESET_NAMES), item.facts);
+        here.push(id);
+      } catch (error) {
+        // One that isn't right doesn't leave the others without news: it stays as it was, and says why.
+        log(`app ${id.slice(0, 40)}: ${error.message}`);
+        problems[id] = `Its file has a mistake: ${error.message}`;
+      }
+    }
+    for (const [id, problem] of Object.entries(problems)) {
       const app = store.app(id);
       if (app) store.saveApp(app.definition, { ...app.facts, problem: String(problem).slice(0, 500) });
     }
-    store.keepOnlyApps([...list.map((item) => item.definition.id), ...Object.keys(broken)]);
+    store.keepOnlyApps([...here, ...Object.keys(problems)]);
     if (JSON.stringify(store.apps().map((a) => [a.definition, a.facts])) !== before) browsers.send({ type: 'apps', apps: store.apps().map(appView) });
     return store.apps().filter((a) => a.facts.iconHash && a.facts.iconHash !== store.setting(`icon:${a.id}`)).map((a) => a.id);
   }
@@ -389,6 +411,13 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
   function hello(body) {
     agent.host = String(body.host ?? 'Mac').slice(0, 60);
     store.setSetting('agent', JSON.stringify({ host: agent.host, seenAt: now() }));
+    // The panel opens in the language of the Mac it belongs to. Each device can choose another one in Settings.
+    if (Object.hasOwn(LANGUAGES, body.language ?? '')) {
+      store.setSetting('language', body.language);
+      setLanguage(body.language);
+    }
+    agent.platform = body.platform === 'linux' ? 'linux' : 'darwin';
+    store.setSetting('platform', agent.platform);
     syncAccounts(body.accounts);
     const icons = syncApps(body.apps, body.broken);
     const known = new Set((body.runs ?? []).map(String));
@@ -398,7 +427,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
       if (known.has(run.id)) runs[run.id] = { end: run.logSize, cancel: run.cancelRequested };
       // It was given to the Mac but never got there: it goes back to its place in the queue.
       else if (!run.command) announceRun(store.updateRun(run.id, { status: 'queued', startedAt: null }));
-      else endRun(run, { status: 'interrupted', error: 'La Mac se apagó o se reinició con esto en marcha.' });
+      else endRun(run, { status: 'interrupted', error: 'The Mac turned off or restarted with this running.' });
     }
     // Runs the Mac still remembers and the panel already closed.
     for (const id of known) runs[id] ??= { closed: true };
@@ -414,23 +443,23 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
   const PHASE_STATES = new Set(['pending', 'active', 'done', 'skipped', 'failed', 'cancelled']);
   function readPhases(value) {
-    if (!Array.isArray(value) || value.length > 60) throw new HttpError(400, 'Los pasos no se entienden');
+    if (!Array.isArray(value) || value.length > 60) throw new HttpError(400, "The steps can't be read");
     return value.map((p) => ({ label: String(p.label).slice(0, 60), state: PHASE_STATES.has(p.state) ? p.state : 'pending' }));
   }
 
   function finishRun(id, body) {
     const run = theRun(id);
     if (!isActive(run)) return { ok: true, end: run.logSize };
-    if (run.logSize !== body.logSize) throw new HttpError(409, 'Falta parte de la salida', { end: run.logSize });
-    if (!['ok', 'failed', 'cancelled', 'interrupted'].includes(body.status)) throw new HttpError(400, 'Estado desconocido');
+    if (run.logSize !== body.logSize) throw new HttpError(409, 'Part of the output is missing', { end: run.logSize });
+    if (!['ok', 'failed', 'cancelled', 'interrupted'].includes(body.status)) throw new HttpError(400, 'Unknown status');
     const artifacts = (Array.isArray(body.artifacts) ? body.artifacts : []).slice(0, 10);
     for (const a of artifacts) {
-      if (!/^[\w.()+ -]{1,120}$/.test(a.name) || a.name.startsWith('.') || !Number.isSafeInteger(a.size) || !/^[0-9a-f]{64}$/.test(a.sha256)) throw new HttpError(400, 'Un archivo no se entiende');
+      if (!/^[\w.()+ -]{1,120}$/.test(a.name) || a.name.startsWith('.') || !Number.isSafeInteger(a.size) || !/^[0-9a-f]{64}$/.test(a.sha256)) throw new HttpError(400, "A file can't be read");
       store.addArtifact(id, { name: a.name, kind: String(a.kind).slice(0, 12), size: a.size, sha256: a.sha256 });
     }
     endRun(run, {
       status: body.status, exitCode: Number.isInteger(body.exitCode) ? body.exitCode : null, endedAt: Number(body.endedAt) || now(), after: body.after ?? null,
-      phases: readPhases(body.phases ?? []), error: body.error ? String(body.error).slice(0, 4000) : null,
+      phases: readPhases(body.phases ?? []), error: body.error ? String(body.error).slice(0, 4000) : null, ...(body.git ? { git: body.git } : {}),
     });
     return { ok: true, end: run.logSize };
   }
@@ -446,20 +475,20 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
     ['GET', '/api/session', 'anyone', ({ who }) => ({ ok: who !== null, hasPassword: store.setting('password') !== null })],
     ['POST', '/api/login', 'anyone', async ({ req }) => {
       const stored = store.setting('password');
-      if (!stored) throw new HttpError(409, 'Todavía no hay contraseña. Créala desde tu Mac con: fastlane-gui open');
+      if (!stored) throw new HttpError(409, 'There is no password yet. Create it from your Mac with: fastlane-gui open');
       const { password } = await readJson(req, 4096);
       const address = req.socket.remoteAddress ?? '';
       const wait = attempts.wait(address);
       if (wait) throw new HttpError(429, tooMany(wait));
       // Counted before checking it: many guesses sent at once don't get past the limit.
       attempts.fail(address);
-      if (typeof password !== 'string' || password.length > 200 || !(await checkPassword(password, stored))) throw new HttpError(401, 'Esa no es la contraseña');
+      if (typeof password !== 'string' || password.length > 200 || !(await checkPassword(password, stored))) throw new HttpError(401, "That isn't the password");
       attempts.succeed(address);
       return openSession(req);
     }],
     ['POST', '/api/enter', 'anyone', async ({ req }) => {
       const { code } = await readJson(req, 4096);
-      if (typeof code !== 'string' || !codes.use(code)) throw new HttpError(401, 'Ese enlace ya se usó o venció. Abre otro con: fastlane-gui open');
+      if (typeof code !== 'string' || !codes.use(code)) throw new HttpError(401, 'That link was already used or expired. Open another one with: fastlane-gui open');
       return openSession(req);
     }],
     ['POST', '/api/logout', 'web', ({ who }) => closeSessions(() => store.dropSession(who.session))],
@@ -471,10 +500,10 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
         const wait = attempts.wait(`session ${who.session}`);
         if (wait) throw new HttpError(429, tooMany(wait));
         attempts.fail(`session ${who.session}`);
-        if (typeof current !== 'string' || current.length > 200 || !(await checkPassword(current, stored))) throw new HttpError(403, 'La contraseña actual no es esa');
+        if (typeof current !== 'string' || current.length > 200 || !(await checkPassword(current, stored))) throw new HttpError(403, "That isn't the current password");
         attempts.succeed(`session ${who.session}`);
       }
-      if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Ponle al menos ${MIN_PASSWORD} caracteres`);
+      if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
       store.setSetting('password', await hashPassword(next));
       return closeSessions(() => store.dropOtherSessions(who.session));
     }],
@@ -492,18 +521,28 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
       const runs = store.history({ app: url.searchParams.get('app'), groups, before: url.searchParams.get('before'), limit: limit + 1 });
       return { runs: runs.slice(0, limit), more: runs.length > limit };
     }],
-    ['POST', '/api/runs', 'user', async ({ req, who }) => ({ run: requestRun(await readJson(req), who.kind) })],
+    ['POST', '/api/runs', 'user', async ({ req, who }) => {
+      const body = await readJson(req);
+      try {
+        return { run: requestRun(body, who.kind) };
+      } catch (error) {
+        // A branch made a moment ago isn't in what the Mac said last: it is asked again before saying no.
+        if (error.status !== 400 || !body.inputs?.branch || !agent.online) throw error;
+        await agent.ask('sync');
+        return { run: requestRun(body, who.kind) };
+      }
+    }],
     ['GET', `/api/runs/${RUN}`, 'user', ({ params: [id] }) => ({ run: theRun(id) })],
     ['GET', `/api/runs/${RUN}/log`, 'user', ({ res, url, params: [id] }) => {
       const found = store.log(id, Math.max(0, Number(url.searchParams.get('from')) || 0));
-      if (!found) throw new HttpError(404, 'Ese trabajo no existe');
+      if (!found) throw new HttpError(404, "That job doesn't exist");
       send(res, 200, found.data, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Log-End': String(found.end) });
     }],
     ['POST', `/api/runs/${RUN}/cancel`, 'user', ({ params: [id] }) => ({ run: cancelRun(id) })],
     ['POST', `/api/runs/${RUN}/approve`, 'web', ({ params: [id] }) => ({ run: approveRun(id) })],
     ['POST', `/api/runs/${RUN}/files/${FILE}`, 'user', ({ who, params: [id, name] }) => {
       const artifact = store.artifact(id, name);
-      if (artifact?.state !== 'ready') throw new HttpError(404, 'Ese archivo ya no se guarda');
+      if (artifact?.state !== 'ready') throw new HttpError(404, 'That file is no longer kept');
       for (const [ticket, entry] of tickets) if (entry.ends < now()) tickets.delete(ticket);
       const ticket = randomBytes(18).toString('base64url');
       tickets.set(ticket, { run: id, name, session: who.session ?? null, ends: now() + TICKET_LIFE });
@@ -512,7 +551,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
     ['POST', `/api/runs/${RUN}/files/${FILE}/reveal`, 'user', ({ params: [id, name] }) => {
       const artifact = store.artifact(id, name);
-      if (!artifact) throw new HttpError(404, 'Ese archivo no existe');
+      if (!artifact) throw new HttpError(404, "That file doesn't exist");
       return agent.ask('reveal', { file: { run: id, name, size: artifact.size, sha256: artifact.sha256 } }, SLOW);
     }],
 
@@ -524,17 +563,21 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
     ['POST', '/api/apps', 'user', async ({ req }) => agent.ask('add', { app: await readJson(req) }, SLOW)],
     ['PUT', '/api/apps/order', 'user', async ({ req }) => {
       const { ids } = await readJson(req);
-      const known = store.apps().map((a) => a.id);
-      if (!Array.isArray(ids) || ids.length !== known.length || !known.every((id) => ids.includes(id))) throw new HttpError(400, 'El orden tiene que traer todas las apps');
+      const known = store.apps().filter((a) => !a.definition.system).map((a) => a.id);
+      if (!Array.isArray(ids) || ids.length !== known.length || !known.every((id) => ids.includes(id))) throw new HttpError(400, 'The order has to include every app');
       store.orderApps(ids);
       browsers.send({ type: 'apps', apps: store.apps().map(appView) });
       return { ok: true };
     }],
     ['PATCH', `/api/apps/${APP}`, 'user', async ({ req, params: [id] }) => agent.ask('edit', { app: id, changes: await readJson(req) }, SLOW)],
     ['DELETE', `/api/apps/${APP}`, 'user', ({ params: [id] }) => {
-      if (store.active().some((r) => r.app === id)) throw new HttpError(409, 'Tiene trabajos en marcha: espera a que terminen o cancélalos');
+      if (store.active().some((r) => r.app === id)) throw new HttpError(409, 'It has jobs going: wait for them to end or cancel them');
       return agent.ask('remove', { app: id });
     }],
+
+    ['POST', `/api/apps/${APP}/branches`, 'user', ({ params: [id] }) => agent.ask('branches', { app: id }, SLOW)],
+    ['GET', `/api/apps/${APP}/branch`, 'user', ({ url, params: [id] }) => agent.ask('branch', { app: id, branch: String(url.searchParams.get('ref') ?? '').slice(0, 300) })],
+    ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
 
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
     ['POST', '/mac/reset-password', 'mac', () => {
@@ -555,7 +598,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
     }],
     ['PUT', `/agent/apps/${APP}/icon`, 'mac', async ({ req, params: [id] }) => {
       const icon = await readBytes(req, 2 * 1024 * 1024);
-      if (!icon.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) throw new HttpError(415, 'El ícono tiene que ser PNG');
+      if (!icon.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) throw new HttpError(415, 'The icon has to be a PNG');
       store.setIcon(id, icon);
       store.setSetting(`icon:${id}`, String(req.headers['x-icon'] ?? ''));
       announceApp(id);
@@ -584,19 +627,19 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
     ['POST', `/agent/runs/${RUN}/phases`, 'mac', async ({ req, params: [id] }) => {
       const body = await readJson(req);
       if (theRun(id).status !== 'running') return { ok: false };
-      const run = store.updateRun(id, { phases: readPhases(body.phases), note: body.note ? String(body.note).slice(0, 200) : null, startedAt: Number(body.startedAt) || now() });
+      const run = store.updateRun(id, { phases: readPhases(body.phases), note: body.note ? String(body.note).slice(0, 200) : null, startedAt: Number(body.startedAt) || now(), ...(body.git ? { git: body.git } : {}) });
       browsers.send({ type: 'phases', id, phases: run.phases, note: run.note, startedAt: run.startedAt });
       return { ok: true };
     }],
     ['POST', `/agent/runs/${RUN}/finish`, 'mac', async ({ req, params: [id] }) => finishRun(id, await readJson(req))],
     ['PUT', `/agent/runs/${RUN}/files/${FILE}`, 'mac', ({ req, params: [id, name] }) => receiveFile(req, id, name)],
     ['GET', `/agent/runs/${RUN}/files/${FILE}`, 'mac', ({ req, res, params: [id, name] }) => {
-      if (store.artifact(id, name)?.state !== 'ready') throw new HttpError(404, 'El panel ya no guarda ese archivo, y en tu Mac tampoco está');
+      if (store.artifact(id, name)?.state !== 'ready') throw new HttpError(404, "The panel no longer keeps that file, and it isn't on your Mac either");
       return sendFile(req, res, filePath(id, name), name);
     }],
     ['GET', '/agent/backup', 'mac', ({ req, res }) => {
       const name = copies().at(-1);
-      if (!name) throw new HttpError(404, 'Todavía no hay ninguna copia');
+      if (!name) throw new HttpError(404, 'There is no backup yet');
       return sendFile(req, res, path.join(backups, name), name);
     }],
   ].map(([method, route, who, handler]) => ({ method, route: new RegExp(`^${route}$`), who, handler }));
@@ -607,7 +650,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
     return { token };
   }
 
-  const tooMany = (wait) => `Demasiados intentos: espera ${wait < 60 ? `${wait}s` : `${Math.ceil(wait / 60)}min`}`;
+  const tooMany = (wait) => `Too many tries: wait ${wait < 60 ? `${wait}s` : `${Math.ceil(wait / 60)}min`}`;
 
   /** Closes sessions, and with them what they still had open: their streams and their download links. */
   function closeSessions(drop) {
@@ -642,7 +685,11 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
     } catch {
       body = null;
     }
-    if (!body) return send(res, 404, { error: 'No encontrado' });
+    if (!body) return send(res, 404, { error: 'Not found' });
+    if (store.setting('language') && ['index.html', 'manifest.webmanifest'].includes(name)) {
+      const said = store.setting('language');
+      body = Buffer.from(body.toString('utf8').replace('<html lang="en">', `<html lang="${said}" data-language="${said}" data-machine="${agent.platform}">`).replace('"Releases"', `"${t('Releases')}"`));
+    }
     const tag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"`;
     if (req.headers['if-none-match'] === tag) {
       res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' });
@@ -655,43 +702,43 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
     try {
       return decodeURIComponent(part);
     } catch {
-      throw new HttpError(400, 'Dirección no válida');
+      throw new HttpError(400, 'Invalid address');
     }
   }
 
   async function handle(req, res) {
-    // Only by an address or a .localhost name: a site that points its own domain here gets nothing.
-    const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
-    if (!/^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|([\w-]+\.)*localhost)$/i.test(host)) throw new HttpError(421, 'Dirección no permitida');
+    // Only by an address, a .localhost name or one of yours: a site that points its own domain here gets nothing.
+    const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+    if (!/^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|([\w-]+\.)*localhost)$/.test(host) && !hosts.includes(host)) throw new HttpError(421, 'Address not allowed. If it is yours, tell the installer: ./install.sh --host');
     // Joined, not resolved: in «//x» the x is part of the path, not another host.
-    if (!URL.canParse(`http://panel${req.url}`)) throw new HttpError(400, 'Dirección no válida');
+    if (!URL.canParse(`http://panel${req.url}`)) throw new HttpError(400, 'Invalid address');
     const url = new URL(`http://panel${req.url}`);
     const route = url.pathname;
 
     const match = routes.map((r) => ({ ...r, found: r.route.exec(route) })).filter((r) => r.found);
     if (match.length) {
       const chosen = match.find((r) => r.method === req.method);
-      if (!chosen) throw new HttpError(405, 'Método no permitido');
+      if (!chosen) throw new HttpError(405, 'Method not allowed');
       const who = identify(req);
       const allowed = chosen.who === 'anyone' || (chosen.who === 'user' ? who !== null : who?.kind === chosen.who);
-      if (!allowed) throw new HttpError(who ? 403 : 401, chosen.who === 'web' && who ? 'Esto se hace desde el panel' : 'Entra primero');
+      if (!allowed) throw new HttpError(who ? 403 : 401, chosen.who === 'web' && who ? 'This is done from the panel' : 'Sign in first');
       const params = chosen.found.slice(1).map(decode);
       const result = await chosen.handler({ req, res, url, params, who });
       if (!res.headersSent) send(res, 200, result ?? { ok: true });
       return;
     }
 
-    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(404, 'No encontrado');
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(404, 'Not found');
     const icon = /^\/icons\/([0-9a-f]{24})\.png$/.exec(route);
     if (icon) {
       const image = store.icon(icon[1]);
-      if (!image) throw new HttpError(404, 'No encontrado');
+      if (!image) throw new HttpError(404, 'Not found');
       return send(res, 200, Buffer.from(image), { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=31536000, immutable' });
     }
     const download = /^\/download\/([\w-]{24})\//.exec(route);
     if (download) {
       const ticket = tickets.get(download[1]);
-      if (!ticket || ticket.ends < now()) throw new HttpError(410, 'Este enlace venció. Vuelve al panel y descárgalo otra vez.');
+      if (!ticket || ticket.ends < now()) throw new HttpError(410, 'This link expired. Go back to the panel and download it again.');
       return sendFile(req, res, filePath(ticket.run, ticket.name), ticket.name);
     }
     return page(req, res, route);
@@ -699,7 +746,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
 
   const minute = setInterval(() => {
     expire();
-    if (new Date(now()).getHours() >= 4) backUp().catch((error) => log(`copia: ${error.message}`));
+    if (new Date(now()).getHours() >= 4) backUp().catch((error) => log(`backup: ${error.message}`));
   }, 60_000).unref();
 
   return {
@@ -711,7 +758,7 @@ export function createPanel({ data, web, shared, now = Date.now, log = (line) =>
         if (!(error instanceof HttpError)) log(`${req.method} ${req.url.split('?')[0].slice(0, 200)}: ${error.stack}`);
         if (res.headersSent) return res.destroy();
         req.resume();
-        send(res, error.status ?? 500, { error: error instanceof HttpError ? error.message : 'Algo falló en el panel', ...error.extra });
+        send(res, error.status ?? 500, { error: error instanceof HttpError ? error.message : 'Something failed in the panel', ...error.extra });
       });
     },
     close() {

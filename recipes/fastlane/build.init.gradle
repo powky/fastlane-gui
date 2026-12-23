@@ -1,0 +1,50 @@
+// What a build of the panel needs to say to Gradle, without touching the project: it goes in the command, as an init
+// script. The older ways, the android.injected.* properties, fall short: the one of the version code does nothing since
+// version 9 of the Android plugin, and the ones of the signing have dots in their names, so on Linux the shell that
+// starts Gradle throws them away.
+//
+// It runs before the project's own onVariants: a project with its own way of numbering keeps it, and the lane reads
+// from the file the number that it ended up with.
+
+// For Flutter it waits in the folder where every Gradle looks: it is only for the builds of the panel.
+if (System.getenv("FASTLANE_GUI_STORE_FILE") == null) return
+
+def code = gradle.startParameter.projectProperties["fastlaneGuiVersionCode"]
+def abi = gradle.startParameter.projectProperties["fastlaneGuiAbi"]
+// Only in the environment, so the passwords don't show in the command or in the list of processes.
+def store = System.getenv("FASTLANE_GUI_STORE_FILE")
+
+allprojects { project ->
+  project.plugins.withId("com.android.application") {
+    // Before version 7 of the plugin this didn't exist.
+    def components = project.extensions.findByName("androidComponents")
+    if (components == null) return
+    if (abi || store) {
+      components.finalizeDsl { android ->
+        if (abi) {
+          android.defaultConfig.ndk.abiFilters.clear()
+          android.defaultConfig.ndk.abiFilters.add(abi)
+        }
+        if (store) {
+          def signing = android.signingConfigs.maybeCreate("fastlaneGui")
+          signing.storeFile = new File(store)
+          signing.storePassword = System.getenv("FASTLANE_GUI_STORE_PASSWORD")
+          signing.keyAlias = System.getenv("FASTLANE_GUI_KEY_ALIAS")
+          signing.keyPassword = System.getenv("FASTLANE_GUI_KEY_PASSWORD")
+          // The one of the build type weighs more than the one of a flavor.
+          android.buildTypes.each { type -> if (type.name != "debug") type.signingConfig = signing }
+        }
+      }
+    }
+    if (code) {
+      components.onVariants(components.selector().all()) { variant ->
+        variant.outputs.each { output -> output.versionCode.set(code as Integer) }
+      }
+    }
+  }
+  // Gradle doesn't see the variables that go inside the JavaScript, nor the update that Expo embeds with it. Over what
+  // an earlier build left, it would reuse the ones of that build: production with the addresses of staging.
+  project.tasks.matching { it.name ==~ /createBundle\w*JsAndAssets|create\w*UpdatesResources/ }.configureEach {
+    it.outputs.upToDateWhen { false }
+  }
+}

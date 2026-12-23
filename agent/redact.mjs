@@ -4,6 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { readText } from './files.mjs';
+import { repositoryOf } from './git.mjs';
+
 const PUBLIC = /^(VITE_|NEXT_PUBLIC_|NUXT_PUBLIC_|EXPO_PUBLIC_|REACT_APP_|PUBLIC_|GATSBY_)/;
 const SENSITIVE = /PASS|SECRET|TOKEN|KEY|PIN$|PWD|CREDENTIAL|AUTH|DSN/i;
 const PLAIN = new Set(['true', 'false', 'null', 'none', 'development', 'production', 'staging', 'localhost', 'debug', 'error', 'upload', 'release']);
@@ -25,13 +28,23 @@ function isSecret(name, value) {
   return !(/^\d{1,5}$/.test(value) && !SENSITIVE.test(name));
 }
 
+/** The login that an address of git can have inside: https://user:token@example.com/repo.git. */
+function loginsIn(folder) {
+  const repository = repositoryOf(folder);
+  const config = (repository && readText(path.join(repository.dir, 'config'))) ?? '';
+  return [...config.matchAll(/\/\/([^/@\s]+)@/g)].flatMap(([, login]) => [login, ...login.split(':')]).filter((part) => part.length >= 8);
+}
+
 const FILES = ['.env*', '*/.env*', '*/*/.env*', 'key.properties', 'keystore.properties', 'android/key.properties', 'android/keystore.properties'];
 
-/** Every value to hide for an app: its .env files, up to two folders down, its signing, and the files given apart. */
+/**
+ * Every value to hide for an app: its .env files, up to two folders down, its signing, the files given apart, and the
+ * login of its repository.
+ */
 export function secretsOf(folder, extra = []) {
   const found = fs.globSync(FILES, { cwd: folder, exclude: (name) => /(^|\/)(node_modules|Pods|build|\.git)$/.test(name) });
   const files = [...found.filter((file) => !/example|sample|template/.test(path.basename(file))).map((file) => path.join(folder, file)), ...extra];
-  const values = new Set();
+  const values = new Set(loginsIn(folder));
   for (const file of files) {
     let text;
     try {

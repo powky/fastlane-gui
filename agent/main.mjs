@@ -8,19 +8,25 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildCommand, checkInputs, DefinitionError, trimDefinition } from '../shared/definition.mjs';
+import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
+import { setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { Client } from './client.mjs';
 import { BASE, expand, HOME, readConfig, terminalEnv, tilde, writeFile } from './config.mjs';
-import { confirmOnMac, parseCommand, shown } from './confirm.mjs';
-import { actionFor, customAction, freeId, projectIn, scan } from './detect.mjs';
-import { factsOf, gitOf, iconImage, versionsOf } from './facts.mjs';
+import { asker, parseCommand, shown, shownName } from './confirm.mjs';
+import { actionFor, customAction, freeId, scan } from './detect.mjs';
+import { factsOf, iconImage, versionsIn } from './facts.mjs';
 import { sha256File } from './files.mjs';
-import { recipeCommand } from './recipe-run.mjs';
+import { branchesOf, fetchBranches, hasServer, headOf } from './git.mjs';
+import { planRun, shell } from './plan.mjs';
+import { Reader } from './reader.mjs';
+import { putBack } from './rescue.mjs';
 import { Run } from './run.mjs';
 import { createSigning } from './signing.mjs';
+import { SYSTEM, systemApp } from './system.mjs';
+import { Toolbox } from './tools.mjs';
 import { Tunnel } from './tunnel.mjs';
 
 const KEEP_BACKUPS = 7;
@@ -45,7 +51,9 @@ const wait = (ms, signal) =>
   });
 
 export class Agent {
-  constructor({ config, base = BASE, env = null, confirm = confirmOnMac, log = (line) => console.log(`${new Date().toISOString().slice(0, 19).replace('T', ' ')} ${line}`) }) {
+  constructor({ config, base = BASE, env = null, confirm = asker(base), log = (line) => console.log(`${new Date().toISOString().slice(0, 19).replace('T', ' ')} ${t(line)}`) }) {
+    setLanguage(config.language);
+    setMachine(process.platform);
     this.config = config;
     this.base = base;
     this.log = log;
@@ -54,6 +62,9 @@ export class Agent {
     this.client = new Client(config);
     this.apps = new Apps(path.join(base, 'apps'), log);
     this.accounts = new Accounts(path.join(base, 'accounts.json'));
+    this.system = systemApp(base);
+    this.reader = new Reader();
+    this.toolbox = null;
     this.runs = new Map();
     this.connected = false;
     this.stopping = new AbortController();
@@ -62,18 +73,21 @@ export class Agent {
 
   async start() {
     this.env ??= { ...terminalEnv(), ...QUIET };
+    this.toolbox = new Toolbox(path.join(this.base, 'tools.json'), this.env);
     this.apps.load();
     this.apps.watch(() => {
       this.apps.load();
       this.sync();
     });
     this.pickUp();
+    this.putBack();
     if (this.config.tunnel) {
       this.tunnel = new Tunnel(this.config, this.log);
       this.tunnel.keep();
     }
     this.timers = [setInterval(() => this.sync(), FACTS_EVERY), setInterval(() => this.claim(), CLAIM_EVERY)];
     this.loop = this.keepConnected();
+    this.look();
   }
 
   async stop() {
@@ -85,6 +99,7 @@ export class Agent {
     this.tunnel?.stop();
     for (const run of this.runs.values()) run.stop();
     await this.loop;
+    this.reader.close();
   }
 
   // ── the connection ────────────────────────────────────────────────────────
@@ -95,7 +110,7 @@ export class Agent {
     while (!this.stopping.signal.aborted) {
       try {
         const facts = await this.collect();
-        const answer = await this.client.post('/agent/hello', { host: os.hostname().replace(/\.local$/, ''), ...facts, runs: [...this.runs.keys()] });
+        const answer = await this.client.post('/agent/hello', { host: os.hostname().replace(/\.local$/, ''), language: this.config.language, platform: process.platform, ...facts, runs: [...this.runs.keys()] });
         this.lastSync = JSON.stringify(facts);
         for (const [id, known] of Object.entries(answer.runs)) {
           const run = this.runs.get(id);
@@ -112,14 +127,14 @@ export class Agent {
             this.connected = true;
             tries = 0;
             told = '';
-            this.log('conectado al panel');
+            this.log('connected to the panel');
             this.fetchBackup();
           },
         });
       } catch (error) {
         if (this.stopping.signal.aborted) return;
         const reason = error.code ?? error.message;
-        if (this.connected || reason !== told) this.log(`sin conexión con el panel: ${reason}`);
+        if (this.connected || reason !== told) this.log(`no connection to the panel: ${reason}`);
         told = reason;
       }
       this.connected = false;
@@ -137,10 +152,12 @@ export class Agent {
 
   /** Every app with how it is, the ones whose file can't be read, and the store accounts, without their secrets. */
   async collect() {
+    this.toolbox.refresh();
     const accounts = this.accounts.facts();
     const apps = await Promise.all(
-      this.apps.list().map(async (definition) => {
-        const facts = await factsOf(definition, { accounts, last: this.last(definition.id) });
+      [...this.apps.list(), this.system].map(async (definition) => {
+        // One that can't be read doesn't leave the others without news.
+        const facts = await factsOf(definition, { accounts, last: this.last(definition.id), toolbox: this.toolbox, reader: this.reader }).catch((error) => ({ problem: `Couldn't read its folder: ${error.message}`, versions: {}, git: null, keys: [], iconHash: null }));
         const problem = this.apps.problems.get(definition.id);
         return { definition: trimDefinition(definition), facts: problem ? { ...facts, problem } : facts };
       }),
@@ -148,25 +165,39 @@ export class Agent {
     return { apps, accounts, broken: Object.fromEntries([...this.apps.problems].filter(([id]) => !this.apps.get(id))) };
   }
 
-  /** What this Mac remembers of an app: the last version numbers its recipes left, and whether it ever ran anything. */
-  last(id) {
+  /** Looks for the programs again. What it finds is what the next runs start with. */
+  async look() {
+    await this.toolbox.look().catch((error) => this.log(`couldn't look for the programs of this Mac: ${error.message}`));
+    await this.sync();
+  }
+
+  state() {
     try {
-      return JSON.parse(fs.readFileSync(path.join(this.base, 'state.json'), 'utf8'))[id] ?? {};
+      return JSON.parse(fs.readFileSync(path.join(this.base, 'state.json'), 'utf8')) ?? {};
     } catch {
       return {};
     }
   }
 
-  remember(id, values) {
-    const file = path.join(this.base, 'state.json');
-    let state = {};
-    try {
-      state = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch {
-      /* the first one */
-    }
-    const known = Object.fromEntries(Object.entries(values).filter(([name, value]) => (['android', 'ios'].includes(name) && Number.isSafeInteger(value)) || (name === 'ran' && value === true)));
-    writeFile(file, `${JSON.stringify({ ...state, [id]: values.gone ? undefined : { ...state[id], ...known } }, null, 2)}\n`);
+  /**
+   * What this Mac remembers of an app: the last version numbers its recipes left, whether it ever ran anything, and
+   * whether the branches of its server are allowed. All of it is of that folder: another one that gets its id one day
+   * starts from nothing.
+   */
+  last(id) {
+    const known = this.state()[id];
+    return known && known.folder === this.apps.get(id)?.folder ? known : {};
+  }
+
+  /** `folder` is the one that the news are about. If the app is no longer there, there is nobody to remember them for. */
+  remember(id, values, folder = this.apps.get(id)?.folder) {
+    if (!folder || this.apps.get(id)?.folder !== folder) return;
+    const known = Object.fromEntries(Object.entries(values).filter(([name, value]) => (['android', 'ios'].includes(name) && Number.isSafeInteger(value)) || (['ran', 'server'].includes(name) && value === true)));
+    this.keep({ [id]: { ...this.last(id), folder, ...known } });
+  }
+
+  keep(changes) {
+    writeFile(path.join(this.base, 'state.json'), `${JSON.stringify({ ...this.state(), ...changes }, null, 2)}\n`);
   }
 
   /** Tells the panel how the apps are, when something changed. */
@@ -186,7 +217,7 @@ export class Agent {
         this.sendIcons(icons);
       } while (this.syncAgain);
     })()
-      .catch((error) => this.log(`no pude contarle al panel cómo están las apps: ${error.message}`))
+      .catch((error) => this.log(`couldn't tell the panel how the apps are: ${error.message}`))
       .finally(() => (this.syncing = null));
     return this.syncing;
   }
@@ -200,12 +231,18 @@ export class Agent {
         const { facts } = JSON.parse(this.lastSync || '{"apps":[]}').apps.find((item) => item.definition.id === id) ?? {};
         if (image) await this.client.request('PUT', `/agent/apps/${id}/icon`, { body: image, headers: { 'X-Icon': facts?.iconHash ?? '' } });
       } catch (error) {
-        this.log(`ícono de ${id}: ${error.message}`);
+        this.log(`icon of ${id}: ${error.message}`);
       }
     }
   }
 
   // ── runs ──────────────────────────────────────────────────────────────────
+
+  /** What a build that was cut left out of its place. While another one is going, that one is still at it. */
+  putBack(ended = null) {
+    if ([...this.runs.values()].some((run) => run !== ended && run.info?.stage === 'running' && run.info.where === 'mac')) return;
+    for (const folder of putBack(this.base)) this.log(`put back in ${tilde(folder)} what was yours`);
+  }
 
   track(id) {
     const run = new Run(path.join(this.base, 'runs', id), {
@@ -214,10 +251,13 @@ export class Agent {
       queue: this.config.queue,
       grace: this.config.grace,
       last: (app) => this.last(app),
-      onResult: (app, values) => this.remember(app, values),
+      onResult: (app, values, folder) => this.remember(app, values, folder),
       onEnd: () => {
-        this.log(`${id} terminó: ${run.info.result.status}`);
-        this.sync();
+        this.log(`${id} ended: ${run.info.result.status}`);
+        this.putBack(run);
+        // It may have installed something.
+        if (run.info.app === SYSTEM) this.look();
+        else this.sync();
       },
       onDone: () => {
         this.runs.delete(id);
@@ -236,9 +276,9 @@ export class Agent {
       try {
         const info = JSON.parse(fs.readFileSync(path.join(folder, id, 'run.json'), 'utf8'));
         this.track(id).resume(info);
-        this.log(`retomo ${id} (${info.label})`);
+        this.log(`resuming ${id} (${info.label})`);
       } catch (error) {
-        this.log(`no pude retomar ${id}: ${error.message}`);
+        this.log(`couldn't resume ${id}: ${error.message}`);
         fs.rmSync(path.join(folder, id), { recursive: true, force: true });
       }
     }
@@ -261,39 +301,41 @@ export class Agent {
         }
       } while (this.claimAgain);
     } catch (error) {
-      this.log(`no pude tomar trabajo de la cola: ${error.message}`);
+      this.log(`couldn't take work from the queue: ${error.message}`);
     } finally {
       this.claiming = false;
     }
   }
 
+  /** A folder for the copy of a branch. Each app has its own, and another one while that one is in use. */
+  freeCheckout(id) {
+    const taken = new Set([...this.runs.values()].map((run) => run.info?.checkout).filter(Boolean));
+    for (let n = 1; ; n++) {
+      const folder = path.join(this.base, 'checkouts', n === 1 ? id : `${id}-${n}`);
+      if (!taken.has(folder)) return folder;
+    }
+  }
+
   async launch(asked) {
     // Its id becomes a folder here, and the answer to a claim can cross with a reconnection and arrive twice.
-    if (!RUN_ID.test(asked.id)) throw new Error('el panel mandó un trabajo con un id que no sirve');
+    if (!RUN_ID.test(asked.id)) throw new Error('the panel sent a job with an invalid id');
     if (this.runs.has(asked.id)) return;
-    const app = this.apps.get(asked.app);
+    const app = asked.app === SYSTEM ? this.system : this.apps.get(asked.app);
     const action = app?.actions.find((a) => a.id === asked.action);
     const tracked = this.track(asked.id);
     try {
-      if (!action) throw new Error('Esa acción ya no está en esta Mac.');
+      if (!action) throw new Error('That action is no longer on this Mac.');
       // Checked here again: what runs on this Mac is decided on this Mac.
-      const inputs = checkInputs(action, asked.inputs);
-      const folder = expand(app.folder);
-      if (!fs.existsSync(folder)) throw new Error(`No encuentro la carpeta ${app.folder}`);
-      const recipe = action.recipe ? recipeCommand({ app, action, inputs, dir: tracked.dir, accounts: this.accounts, last: this.last(app.id) }) : null;
-      const command = recipe?.argv ?? buildCommand(action, inputs);
-      const cwd = recipe?.cwd ?? folder;
-      // Asking Google Play what it has runs nothing of the project, so it doesn't open the door to git either.
-      const own = RECIPES[action.recipe]?.group !== 'checks';
-      if (own) this.remember(app.id, { ran: true });
-      const queue = this.config.queue?.[action.where]?.map((part) => part.replaceAll('{folder}', cwd)) ?? [];
-      const [before, git] = [versionsOf(app, this.last(app.id)), own ? await gitOf(folder) : null];
-      this.log(`${asked.id} empieza: ${app.name}, ${action.label}`);
-      tracked.begin({ run: asked, app, action, argv: [...queue, ...command], cwd, output: recipe?.output, result: recipe?.result, shown: shell(command.filter((part) => !part.startsWith('settings:'))), env: this.env, before, git });
+      const plan = await planRun({
+        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id),
+      });
+      if (plan.own) this.remember(app.id, { ran: true }, app.folder);
+      this.log(`${asked.id} starts: ${app.name}, ${action.label}`);
+      tracked.begin({ run: asked, app, action, ...plan });
     } catch (error) {
       this.runs.delete(asked.id);
       fs.rmSync(tracked.dir, { recursive: true, force: true });
-      this.log(`${asked.id} no arrancó: ${error.message}`);
+      this.log(`${asked.id} didn't start: ${error.message}`);
       await this.client.post(`/agent/runs/${asked.id}/started`, { startedAt: Date.now(), command: '—', phases: [] });
       await this.client.post(`/agent/runs/${asked.id}/finish`, { status: 'failed', logSize: 0, error: error.message, endedAt: Date.now() });
     }
@@ -301,7 +343,7 @@ export class Agent {
 
   // ── what the panel asks ───────────────────────────────────────────────────
 
-  async answer({ id, kind, app, changes, folder, account, signing, file }) {
+  async answer({ id, kind, app, changes, folder, account, signing, file, branch }) {
     const ends = Date.now() + PATIENCE;
     let body;
     try {
@@ -315,26 +357,70 @@ export class Agent {
         'remove-account': () => this.removeAccount(account),
         'create-signing': () => createSigning(this.base, signing ?? {}, this.env),
         reveal: () => this.reveal(file),
+        branches: () => this.branches(app, ends),
+        branch: () => this.branch(app, branch),
+        look: () => this.look().then(() => ({ ok: true })),
+        sync: () => this.sync().then(() => ({ ok: true })),
       }[kind];
-      if (!work) throw new Error('No sé hacer eso; actualiza fastlane-gui en la Mac');
+      if (!work) throw new Error("I don't know how to do that; update fastlane-gui on the Mac");
       body = { ok: true, result: await work() };
     } catch (error) {
       if (!(error instanceof DefinitionError)) this.log(`${kind}: ${error.stack}`);
       body = { ok: false, error: error.message };
     }
-    await this.client.post(`/agent/replies/${id}`, body).catch((error) => this.log(`respuesta de ${kind}: ${error.message}`));
+    await this.client.post(`/agent/replies/${id}`, body).catch((error) => this.log(`answer to ${kind}: ${error.message}`));
+  }
+
+  /** An app whose repository can be asked: something of it already ran from here. */
+  launched(id) {
+    const app = this.apps.get(id);
+    if (!app) throw new DefinitionError('That app is gone');
+    if (!this.last(id).ran) throw new DefinitionError('Run something of this app first: until then nobody asks git about it');
+    return app;
+  }
+
+  /**
+   * Brings the latest branches of the server. Their code isn't on this Mac yet, and whoever can write in that repository
+   * decides what it is: so the first time, for each app, this Mac has to say yes.
+   */
+  async branches(id, ends) {
+    const app = this.launched(id);
+    if (!(await hasServer(expand(app.folder)))) throw new DefinitionError('This project has no server in git: it needs a remote called origin');
+    if (!this.last(id).server) {
+      await this.permit(`${t('Let the panel bring and build the branches of the server of this app?')}\n\n${shownName(app.name)}\n${shown(app.folder, 'Folder', 300)}`, ends, "It wasn't allowed on the Mac");
+      // The yes is for the one that was on the screen, and in the meantime another one could have taken its id.
+      if (this.apps.get(id)?.folder !== app.folder) throw new DefinitionError('That app is gone');
+      this.remember(id, { server: true });
+    }
+    await fetchBranches(expand(app.folder)).catch((error) => {
+      throw new DefinitionError(`Couldn't bring the branches: ${error.message}`);
+    });
+    await this.sync();
+    return { branches: await branchesOf(expand(app.folder), { server: true }) };
+  }
+
+  /** What a branch has, to show it before building it: its last commit and its versions. */
+  async branch(id, wanted) {
+    const app = this.launched(id);
+    const folder = expand(app.folder);
+    const found = (await branchesOf(folder, { server: this.last(id).server })).find((one) => one.value === wanted);
+    if (!found) throw new DefinitionError('That branch is no longer there');
+    return { ...(await headOf(folder, found.value)), versions: await versionsIn(app, found.value, this.last(id)) };
   }
 
   async scan() {
     const known = new Map(this.apps.list().map((app) => [expand(app.folder), app.id]));
-    return { projects: await scan(this.config.projects, known), roots: this.config.projects };
+    return { projects: await scan(this.config.projects, known, (folder) => this.reader.project(folder)), roots: this.config.projects };
   }
 
-  /** Asks on this Mac's screen, one question at a time. Without a yes in time nothing changes. */
+  /**
+   * Asks on this Mac's screen, one question at a time. Without a yes in time nothing changes. The text comes already in
+   * the language of this Mac, and only in its fixed parts: a command or a folder has to be seen exactly as it is.
+   */
   async permit(text, ends, refusal) {
-    if (this.asking) throw new DefinitionError('Tu Mac ya tiene una pregunta en pantalla: contéstala primero');
+    if (this.asking) throw new DefinitionError('Your Mac already has a question on screen: answer that one first');
     const rest = Math.ceil(((this.refusedAt ?? 0) + AFTER_A_NO - Date.now()) / 1000);
-    if (rest > 0) throw new DefinitionError(`En tu Mac se acaba de decir que no: espera ${rest}s para volver a preguntar`);
+    if (rest > 0) throw new DefinitionError(`Somebody just said no on your Mac: wait ${rest}s to ask again`);
     const seconds = Math.floor((ends - Date.now()) / 1000);
     this.asking = true;
     try {
@@ -353,22 +439,24 @@ export class Agent {
     const text = tilde(expand(String(wanted ?? '').trim()).replace(/\/+$/, ''));
     if (projects.some((p) => p.folder === text)) return expand(text);
     const folder = expand(text);
-    if (!path.isAbsolute(folder)) throw new DefinitionError('Escribe la carpeta completa, como ~/dev/mi-app');
+    if (!path.isAbsolute(folder)) throw new DefinitionError('Write the whole folder, like ~/dev/my-app');
     let real;
     try {
       real = fs.realpathSync(folder);
     } catch {
-      throw new DefinitionError(`No encuentro ${text} en tu Mac`);
+      throw new DefinitionError(`Can't find ${text} on your Mac`);
     }
-    if (!fs.statSync(real).isDirectory()) throw new DefinitionError(`${text} no es una carpeta`);
-    if (!real.startsWith(`${fs.realpathSync(HOME)}/`)) throw new DefinitionError('La carpeta tiene que estar dentro de tu carpeta personal');
-    await this.permit(`¿Dejar que el panel trabaje con esta carpeta de tu Mac?\n\n${shown(tilde(real), 'Carpeta', 300)}`, ends, 'No se permitió en la Mac');
+    if (!fs.statSync(real).isDirectory()) throw new DefinitionError(`${text} isn't a folder`);
+    if (!real.startsWith(`${fs.realpathSync(HOME)}/`)) throw new DefinitionError('The folder has to be inside your home folder');
+    await this.permit(`${t('Let the panel work with this folder of your Mac?')}\n\n${shown(tilde(real), 'Folder', 300)}`, ends, "It wasn't allowed on the Mac");
     return real;
   }
 
   async inspect(wanted, ends) {
     const folder = await this.folder(wanted, ends);
-    const project = await projectIn(folder);
+    const project = await this.reader.project(folder, { again: true }).catch((error) => {
+      throw new DefinitionError(`Couldn't read that project: ${error.message}`);
+    });
     // Said yes once: adding it right after doesn't ask again.
     this.allowed = folder;
     return { project: { ...(project ?? { folder: tilde(folder), name: path.basename(folder), kind: null, packages: {}, versions: {}, tasks: [], setup: {} }), added: this.apps.list().find((a) => expand(a.folder) === folder)?.id ?? null } };
@@ -381,29 +469,29 @@ export class Agent {
       ids.push(action.id);
       return action;
     };
-    if (commands.length > MAX_COMMANDS) throw new DefinitionError(`Agrega como mucho ${MAX_COMMANDS} comandos a la vez`);
+    if (commands.length > MAX_COMMANDS) throw new DefinitionError(`Add ${MAX_COMMANDS} commands at a time at most`);
     const written = commands.map((choice) => {
-      const label = shown(choice.label, 'Nombre del comando', 60);
-      const command = shown(choice.command, `«${label || 'Comando'}»`, 300);
+      const label = shown(choice.label, 'Name of the command', 60);
+      const command = shown(choice.command, `“${label || 'Command'}”`, 300);
       try {
         return { choice: { ...choice, label }, argv: parseCommand(command) };
       } catch (error) {
-        throw new DefinitionError(`«${label || 'Comando'}»: ${error.message}`);
+        throw new DefinitionError(`“${label || 'Command'}”: ${error.message}`);
       }
     });
     // The command goes first and alone: what whoever asked wrote about it can't push it out of sight.
     for (const { choice, argv } of written) {
-      const about = [`Carpeta: ${shown(tilde(folder), 'Carpeta', 300)}`, `App: ${shown(name, 'Nombre', 40)}`, choice.label && `En el panel se llamará: ${choice.label}`].filter(Boolean);
-      await this.permit(`¿Dejar que el panel corra este comando en tu Mac cuando alguien lo pida?\n\n${shell(argv)}\n\n${about.join('\n')}`, ends, 'No se permitió el comando en la Mac');
+      const about = [`${t('Folder')}: ${shown(tilde(folder), 'Folder', 300)}`, `App: ${shownName(name)}`, choice.label && `${t('In the panel it will be called')}: ${choice.label}`].filter(Boolean);
+      await this.permit(`${t('Let the panel run this command on your Mac when somebody asks for it?')}\n\n${shell(argv)}\n\n${about.join('\n')}`, ends, "The command wasn't allowed on the Mac");
     }
     return [
       ...recipes.map((recipe) => {
-        if (!RECIPES[recipe]) throw new DefinitionError(`No conozco la receta «${recipe}»`);
+        if (!RECIPES[recipe]) throw new DefinitionError(`The ready-made action “${recipe}” is unknown`);
         return add({ id: freeId(recipe, ids), recipe });
       }),
       ...tasks.map((choice) => {
         const task = project?.tasks.find((t) => t.id === choice.task);
-        if (!task) throw new DefinitionError(`«${choice.task}» ya no está en ese proyecto`);
+        if (!task) throw new DefinitionError(`“${choice.task}” is no longer in that project`);
         return add(actionFor(project, task, choice, ids));
       }),
       ...written.map(({ choice, argv }) => add(customAction(choice, argv, ids))),
@@ -412,12 +500,12 @@ export class Agent {
 
   async add(wanted, ends) {
     const folder = this.allowed && tilde(this.allowed) === wanted.folder ? this.allowed : await this.folder(wanted.folder, ends);
-    if (this.apps.list().some((app) => expand(app.folder) === folder)) throw new DefinitionError('Esa app ya está en el panel');
-    const project = await projectIn(folder);
+    if (this.apps.list().some((app) => expand(app.folder) === folder)) throw new DefinitionError('That app is already in the panel');
+    const project = await this.reader.project(folder).catch(() => null);
     const name = String(wanted.name || project?.name || path.basename(folder)).trim();
     const recipes = wanted.recipes ?? [];
     const app = this.apps.save({
-      id: freeId(name, this.apps.list().map((a) => a.id)), name, folder: tilde(folder), icon: project?.icon ?? null, packages: clean({ ...project?.packages, ...clean(wanted.packages ?? {}) }),
+      id: freeId(name, [SYSTEM, ...this.apps.list().map((a) => a.id)]), name, folder: tilde(folder), icon: project?.icon ?? null, packages: clean({ ...project?.packages, ...clean(wanted.packages ?? {}) }),
       versions: this.versionsFor(project, recipes), setup: recipes.length ? { kind: project?.kind, ...clean(wanted.setup ?? {}) } : null,
       actions: await this.actionsFrom(project, wanted, { name, folder }, [], ends),
     });
@@ -434,18 +522,19 @@ export class Agent {
 
   async edit(id, changes, ends) {
     const app = this.apps.get(id);
-    if (!app) throw new DefinitionError('Esa app ya no está');
+    if (!app) throw new DefinitionError('That app is gone');
     const next = structuredClone(app);
     if (changes.name !== undefined) next.name = String(changes.name).trim();
     if (changes.packages) next.packages = clean({ ...next.packages, ...changes.packages });
+    if (changes.addons) next.addons = { ...next.addons, ...changes.addons };
     for (const change of changes.actions ?? []) {
       const action = next.actions.find((a) => a.id === change.id);
-      if (!action) throw new DefinitionError(`La acción «${change.id}» ya no está`);
+      if (!action) throw new DefinitionError(`The action “${change.id}” is gone`);
       for (const field of ['label', 'description', 'group', 'audience', 'hidden']) if (change[field] !== undefined && !(action.recipe && field === 'audience')) action[field] = change[field];
     }
     if (changes.remove) next.actions = next.actions.filter((a) => !changes.remove.includes(a.id));
     const more = { recipes: changes.recipes ?? [], tasks: changes.tasks ?? [], commands: changes.commands ?? [] };
-    const project = await projectIn(expand(app.folder));
+    const project = await this.reader.project(expand(app.folder)).catch(() => null);
     if (more.tasks.length || more.recipes.length || more.commands.length) next.actions.push(...(await this.actionsFrom(project, more, { name: next.name, folder: expand(app.folder) }, next.actions.map((a) => a.id), ends)));
     const recipes = next.actions.filter((a) => a.recipe).map((a) => a.recipe);
     if (recipes.length) {
@@ -459,9 +548,13 @@ export class Agent {
   }
 
   async remove(id) {
-    if (!this.apps.get(id)) throw new DefinitionError('Esa app ya no está');
+    if (!this.apps.get(id)) throw new DefinitionError('That app is gone');
     this.apps.remove(id);
-    this.remember(id, { gone: true });
+    this.keep({ [id]: undefined });
+    // The copies of its branches can weigh gigabytes. git forgets them on its own when they are gone.
+    for (const folder of [id, ...Array.from({ length: 5 }, (_, i) => `${id}-${i + 2}`)]) {
+      if (!this.apps.get(folder)) for (const one of [folder, `${folder}.json`]) fs.rmSync(path.join(this.base, 'checkouts', one), { recursive: true, force: true });
+    }
     await this.sync();
     return { id };
   }
@@ -474,7 +567,7 @@ export class Agent {
 
   async removeAccount({ type, id }) {
     const used = this.apps.list().filter((app) => app.setup?.[type] === id);
-    if (used.length) throw new DefinitionError(`La usa ${used.map((app) => app.name).join(' y ')}: elígele otra primero`);
+    if (used.length) throw new DefinitionError(`${used.map((app) => app.name).join(' and ')} uses it: choose another one there first`);
     this.accounts.remove(type, id);
     await this.sync();
     return { ok: true };
@@ -482,7 +575,7 @@ export class Agent {
 
   /** Shows in Finder a file that a run left: where the build put it if it is still the same one, or the copy kept here. */
   async reveal({ run, name, size, sha256 }) {
-    if (!RUN_ID.test(run) || path.basename(String(name)) !== name || !/^[\w()+ -][\w.()+ -]*$/.test(name)) throw new DefinitionError('Ese archivo no sirve');
+    if (!RUN_ID.test(run) || path.basename(String(name)) !== name || !/^[\w()+ -][\w.()+ -]*$/.test(name)) throw new DefinitionError("That file isn't valid");
     const folder = path.join(this.base, 'files', run);
     const kept = path.join(folder, name);
     let source = null;
@@ -495,12 +588,12 @@ export class Agent {
     let file = (await same(source)) ? source : (await same(kept)) ? kept : null;
     if (!file) {
       // Another Mac built it, or its copy is gone: it comes from the panel.
-      if (!HARMLESS.test(name)) throw new DefinitionError('Ese archivo ya no está en tu Mac. Descárgalo desde el panel.');
+      if (!HARMLESS.test(name)) throw new DefinitionError('That file is no longer on your Mac. Download it from the panel.');
       const response = await this.client.request('GET', `/agent/runs/${run}/files/${encodeURIComponent(name)}`, { timeout: 20 * 60e3 });
       writeFile(kept, Buffer.from(await response.arrayBuffer()));
       if (!(await same(kept))) {
         fs.rmSync(kept, { force: true });
-        throw new DefinitionError('El archivo llegó dañado');
+        throw new DefinitionError('The file arrived damaged');
       }
       file = kept;
     }
@@ -509,7 +602,7 @@ export class Agent {
   }
 
   show(file) {
-    return new Promise((resolve, reject) => execFile('/usr/bin/open', ['-R', file], (error) => (error ? reject(new DefinitionError('No pude abrir Finder')) : resolve())));
+    return new Promise((resolve, reject) => execFile('/usr/bin/open', ['-R', file], (error) => (error ? reject(new DefinitionError("Couldn't open Finder")) : resolve())));
   }
 
   // ── the panel's daily copy, also here ─────────────────────────────────────
@@ -524,17 +617,12 @@ export class Agent {
       const copies = fs.readdirSync(folder).filter((file) => /^panel-[\d-]+\.db$/.test(file)).sort();
       for (const old of copies.slice(0, -KEEP_BACKUPS)) fs.rmSync(path.join(folder, old));
     } catch (error) {
-      if (error.status !== 404) this.log(`copia de la base: ${error.message}`);
+      if (error.status !== 404) this.log(`backup of the database: ${error.message}`);
     }
   }
 }
 
 const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value));
-
-/** The command as you would type it. */
-function shell(argv) {
-  return argv.map((part) => (/^[\w@%+=:,./-]+$/.test(part) ? part : `'${part.replace(/'/g, `'\\''`)}'`)).join(' ');
-}
 
 /** Its own log, which macOS writes to, doesn't grow forever. */
 function trimLog(file = path.join(BASE, 'agent.log')) {

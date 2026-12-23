@@ -1,9 +1,10 @@
 // The password for other devices, who is signed in, the Mac that builds, the daily copies and the theme.
 
 import { when } from '../../shared/format.mjs';
+import { language, LANGUAGES, locale } from '../../shared/i18n.mjs';
 import { api, setSession } from '../api.js';
-import { button, h, remember, remembered, swap, toast } from '../dom.js';
-import { macLine, segmented } from '../parts.js';
+import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
+import { askToRun, macLine, segmented } from '../parts.js';
 import { S } from '../state.js';
 import { accountForm } from './form.js';
 
@@ -13,36 +14,68 @@ export function applyTheme(theme = remembered('theme', 'system')) {
 }
 
 /** panel-2026-12-23.db → «23 de diciembre». */
-const dayOf = (name) => new Date(`${name.slice(6, 16)}T12:00`).toLocaleDateString('es-DO', { day: 'numeric', month: 'long' });
+const dayOf = (name) => new Date(`${name.slice(6, 16)}T12:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 
 export function settingsView() {
   const mac = h('section', { class: 'section' });
   const password = h('section', { class: 'section' });
   const devices = h('section', { class: 'section' });
   const accounts = h('section', { class: 'section' });
+  const tools = h('section', { class: 'section' });
   let adding = null;
   const el = h(
     'div',
     { class: 'page narrow' },
-    h('header', { class: 'page-head' }, h('h1', {}, 'Ajustes')),
+    h('header', { class: 'page-head' }, h('h1', {}, 'Settings')),
     mac,
+    tools,
     accounts,
     password,
     devices,
-    h('section', { class: 'section' }, h('h2', {}, 'Apariencia'), h('div', { class: 'card form' }, segmented([{ value: 'system', label: 'La del sistema' }, { value: 'light', label: 'Clara' }, { value: 'dark', label: 'Oscura' }], remembered('theme', 'system'), (theme) => {
-      remember('theme', theme === 'system' ? null : theme);
-      applyTheme(theme);
-    }, 'Apariencia'))),
+    h('section', { class: 'section' }, h('h2', {}, 'Appearance'), h('div', { class: 'card form' },
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Theme'), segmented([{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], remembered('theme', 'system'), (theme) => {
+        remember('theme', theme === 'system' ? null : theme);
+        applyTheme(theme);
+      }, 'Theme')),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Language'), segmented(Object.entries(LANGUAGES).map(([value, label]) => ({ value, label })), language(), (value) => {
+        remember('language', value);
+        location.reload();
+      }, 'Language')))),
   );
 
   function drawMac(backups = null) {
     const { state, text, title } = macLine();
     swap(
       mac,
-      h('h2', {}, 'La Mac que compila'),
+      h('h2', {}, 'The Mac that builds'),
       h('div', { class: 'card form' }, h('p', { class: `mac ${state}` }, h('i'), h('span', { class: 'strong' }, text), title && h('span', { class: 'sub' }, title)),
-        h('p', { class: 'sub' }, 'Las llaves de las tiendas se quedan en ella: aquí solo se sabe si están. Si está apagada, lo que pidas espera en la cola hasta 12h.'),
-        backups && h('p', { class: 'sub' }, `La base se copia cada día, también en la Mac. ${backups.length ? `Última copia: ${dayOf(backups.at(-1))}.` : 'La primera copia sale hoy.'}`)),
+        h('p', { class: 'sub' }, "The store keys stay on it: all this knows is whether they are there. If it's off, what you ask for waits in the queue for up to 12h."),
+        backups && h('p', { class: 'sub' }, `The database is backed up every day, also to the Mac. ${backups.length ? `Last backup: ${dayOf(backups.at(-1))}.` : 'The first backup is made today.'}`)),
+    );
+  }
+
+  function drawTools() {
+    const all = S.mac?.tools ?? [];
+    tools.hidden = !all.length;
+    if (!all.length) return;
+    // What no app of yours needs doesn't look like something missing.
+    const needed = new Set(S.apps.flatMap((app) => [...app.tools.filter((tool) => tool.missing).map((tool) => tool.id), ...app.addons.filter((addon) => addon.on && addon.missing).map((addon) => addon.missing)]));
+    const install = (tool) => tool.installs && S.mac.actions.find((action) => action.id === `install-${tool.id}`);
+    const row = (tool) => h('div', { class: 'row tool' },
+      h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, tool.label), tool.version && h('span', { class: 'num sub' }, raw(tool.version)), !tool.ok && needed.has(tool.id) && h('span', { class: 'tag wait' }, 'missing')), !tool.ok && h('span', { class: 'sub' }, tool.what, tool.how && [' · ', tool.how])),
+      tool.ok && h('code', { class: 'mono' }, raw(tool.path)),
+      !tool.ok && (install(tool) ? button('Install', { kind: needed.has(tool.id) ? 'quiet' : 'ghost', small: true, 'aria-label': `Install ${tool.label}`, onclick: () => askToRun(S.mac, install(tool)) }) : tool.link && h('a', { class: 'btn ghost small', href: tool.link, target: '_blank', rel: 'noreferrer' }, 'Open its page')));
+    const [here, others] = [all.filter((tool) => tool.ok || needed.has(tool.id)), all.filter((tool) => !tool.ok && !needed.has(tool.id))];
+    const look = button('Look again', { kind: 'link', small: true, onclick: async () => {
+      look.disabled = true;
+      await api.post('/api/tools/check').then(() => toast('Your Mac has been checked again'), (error) => toast(error.message));
+      look.disabled = false;
+    } });
+    swap(
+      tools,
+      h('div', { class: 'section-head' }, h('h2', {}, 'Programs that build'), look),
+      h('div', { class: 'card list' }, here.sort((a, b) => a.ok - b.ok).map(row)),
+      others.length > 0 && h('details', { class: 'how' }, h('summary', {}, 'For other kinds of apps', icon('down', 'chevron')), h('div', { class: 'card list' }, others.map(row))),
     );
   }
 
@@ -57,12 +90,12 @@ export function settingsView() {
     } });
     swap(
       accounts,
-      h('h2', {}, 'Cuentas de las tiendas'),
+      h('h2', {}, 'Store accounts'),
       S.accounts.length > 0 && h('div', { class: 'card list' }, S.accounts.map((account) =>
         h('div', { class: 'row' },
-          h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, account.name), h('span', { class: 'tag' }, account.type === 'google' ? 'Google Play' : 'App Store')), h('span', { class: account.ok ? 'sub' : 'wait' }, account.ok ? account.email ?? `Equipo ${account.team}` : `No encuentro ${account.missing.join(', ')}`)),
-          button('Quitar', { kind: 'ghost', small: true, 'aria-label': `Quitar ${account.name}`, onclick: () => api.delete(`/api/accounts/${account.type}/${account.id}`).then(() => toast('Cuenta quitada. Su archivo sigue en tu Mac.'), (error) => toast(error.message)) })))),
-      adding ? h('div', { class: 'card form' }, accountForm(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'Para las acciones listas para usar. Sirven en todas tus apps.')),
+          h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(account.name)), h('span', { class: 'tag' }, account.type === 'google' ? 'Google Play' : 'App Store')), h('span', { class: account.ok ? 'sub' : 'wait' }, account.ok ? (account.email ? raw(account.email) : `Team ${account.team}`) : `Can't find ${account.missing.join(', ')}`)),
+          button('Remove', { kind: 'ghost', small: true, 'aria-label': `Remove ${account.name}`, onclick: () => api.delete(`/api/accounts/${account.type}/${account.id}`).then(() => toast('Account removed. Its file is still on your Mac.'), (error) => toast(error.message)) })))),
+      adding ? h('div', { class: 'card form' }, accountForm(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'For the ready-made actions. All your apps can use them.')),
     );
   }
 
@@ -79,23 +112,23 @@ export function settingsView() {
           problem.textContent = '';
           try {
             await api.post('/api/password', S.hasPassword ? values : { next: values.next });
-            toast(S.hasPassword ? 'Contraseña cambiada: los otros aparatos tienen que volver a entrar' : 'Contraseña creada: ya puedes entrar desde otros aparatos');
+            toast(S.hasPassword ? 'Password changed: your other devices have to sign in again' : 'Password created: you can sign in from other devices now');
             S.hasPassword = true;
             drawPassword();
             load();
           } catch (error) {
-            problem.textContent = error.message;
+            write(problem, error.message);
           }
         },
       },
       h('input', { type: 'text', autocomplete: 'username', value: 'fastlane-gui', hidden: true, readonly: true }),
-      S.hasPassword ? field('current', 'La de ahora', 'current-password') : h('p', { class: 'sub' }, 'Tu Mac entra sola. Para entrar desde el teléfono u otra computadora, crea una contraseña.'),
-      field('next', S.hasPassword ? 'La nueva' : 'Contraseña', 'new-password'),
-      h('small', {}, 'Al menos 10 caracteres.'),
+      S.hasPassword ? field('current', 'Current password', 'current-password') : h('p', { class: 'sub' }, 'Your Mac signs in by itself. To sign in from a phone or another computer, create a password.'),
+      field('next', S.hasPassword ? 'New password' : 'Password', 'new-password'),
+      h('small', {}, 'At least 10 characters.'),
       problem,
-      h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'btn primary' }, S.hasPassword ? 'Cambiar' : 'Crear contraseña')),
+      h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'btn primary' }, S.hasPassword ? 'Change' : 'Create password')),
     );
-    swap(password, h('h2', {}, 'Contraseña'), form);
+    swap(password, h('h2', {}, 'Password'), form);
   }
 
   async function load() {
@@ -104,16 +137,16 @@ export function settingsView() {
       drawMac(backups);
       swap(
         devices,
-        h('h2', {}, 'Dónde está abierto'),
+        h('h2', {}, "Where it's open"),
         h('div', { class: 'card list' }, sessions.map((session) =>
-          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, session.device), h('span', { class: 'sub' }, session.current ? 'este aparato' : `usado ${when(session.seenAt)}`)),
+          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, raw(session.device)), h('span', { class: 'sub' }, session.current ? 'this device' : `used ${when(session.seenAt)}`)),
             session.current
-              ? button('Salir', { kind: 'ghost', small: true, onclick: async () => {
+              ? button('Sign out', { kind: 'ghost', small: true, onclick: async () => {
                   await api.post('/api/logout').catch(() => {});
                   setSession(null);
                   location.reload();
                 } })
-              : button('Cerrar', { kind: 'ghost', small: true, onclick: async () => {
+              : button('Close', { kind: 'ghost', small: true, onclick: async () => {
                   await api.delete(`/api/sessions/${session.id}`).catch((error) => toast(error.message));
                   load();
                 } })),
@@ -125,11 +158,13 @@ export function settingsView() {
   }
 
   drawMac();
+  drawTools();
   drawAccounts();
   drawPassword();
   load();
-  return { el, title: 'Ajustes', update(change) {
+  return { el, title: 'Settings', update(change) {
     if (change.type === 'agent' || change.type === 'all') drawMac();
     if (change.type === 'accounts' && !adding) drawAccounts();
+    if (['app', 'apps', 'all'].includes(change.type)) drawTools();
   } };
 }

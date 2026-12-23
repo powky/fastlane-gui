@@ -98,7 +98,7 @@ export class Store {
 
   migrate() {
     const { user_version: from } = this.db.prepare('PRAGMA user_version').get();
-    if (from > MIGRATIONS.length) throw new Error(`La base es de una versión más nueva (${from}) que este programa (${MIGRATIONS.length})`);
+    if (from > MIGRATIONS.length) throw new Error(`The database is from a newer version (${from}) than this program (${MIGRATIONS.length})`);
     for (let version = from; version < MIGRATIONS.length; version++) {
       this.transaction(() => {
         this.db.exec(MIGRATIONS[version]);

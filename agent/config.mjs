@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { pickLanguage } from '../shared/i18n.mjs';
+
 export const HOME = os.homedir();
 export const BASE = process.env.FASTLANE_GUI_HOME || path.join(HOME, '.fastlane-gui');
 
@@ -22,6 +24,10 @@ const DEFAULTS = {
   reconnect: null,
   /** Where «Agregar app» looks for projects. */
   projects: ['~/dev'],
+  /** 'en' or 'es': what this Mac says, in the terminal, in its questions and in the output of the runs. */
+  language: null,
+  /** The folder of the repository this was installed from, for `fastlane-gui update`. */
+  source: null,
   /** A job queue of your own for the heavy work. See «Tu propia cola» in the README. */
   queue: null,
 };
@@ -31,13 +37,20 @@ export function readConfig() {
   try {
     own = JSON.parse(fs.readFileSync(path.join(BASE, 'config.json'), 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error(`falta ${tilde(path.join(BASE, 'config.json'))}: corre install.sh en la carpeta de fastlane-gui`);
-    throw new Error(`${tilde(path.join(BASE, 'config.json'))} no se entiende: ${error.message}`);
+    if (error.code === 'ENOENT') throw new Error(`${tilde(path.join(BASE, 'config.json'))} is missing: run install.sh in the fastlane-gui folder`);
+    throw new Error(`${tilde(path.join(BASE, 'config.json'))} can't be read: ${error.message}`);
   }
   const config = { ...DEFAULTS, ...own };
   config.socket = path.join(BASE, 'panel.sock');
   config.tunnel ??= Boolean(config.server);
+  config.language ??= systemLanguage();
   return config;
+}
+
+/** The language of this machine: what macOS shows its menus in, or what the terminal says. */
+export function systemLanguage() {
+  const apple = process.platform === 'darwin' ? spawnSync('/usr/bin/defaults', ['read', '-g', 'AppleLanguages'], { encoding: 'utf8' }).stdout ?? '' : '';
+  return pickLanguage([...[...apple.matchAll(/"?([a-z]{2,3}(?:-[\w-]+)?)"?,?\n/g)].map(([, one]) => one), process.env.LC_ALL, process.env.LC_MESSAGES, process.env.LANG].filter(Boolean));
 }
 
 export const expand = (file) => file.replace(/^~(?=\/|$)/, HOME);

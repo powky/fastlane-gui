@@ -1,8 +1,9 @@
 // The shell of the panel: the door, the list of apps on the side, and the screen that goes with the address.
 
 import { STATUS, duration, when } from '../shared/format.mjs';
+import { language, pickLanguage, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { api, setSession, signedIn, whenSignedOut } from './api.js';
-import { $, h, icon, swap, toast } from './dom.js';
+import { $, h, icon, raw, remembered, swap, toast } from './dom.js';
 import { appIcon, macLine } from './parts.js';
 import { appOf, connect, listen, S } from './state.js';
 import { addView, newView } from './views/add.js';
@@ -38,24 +39,25 @@ function drawShell() {
   const item = (href, current, ...content) => h('a', { href, class: 'item', 'aria-current': current ? 'page' : null, data: { key: `side-${href}` } }, ...content);
   swap(
     side,
-    h('a', { class: 'home', href: '#/', data: { key: 'side-home' } }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), 'Publicaciones'),
-    item('#/', path === '/', icon('grid'), 'Tus apps'),
+    h('a', { class: 'home', href: '#/', data: { key: 'side-home' } }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), 'Releases'),
+    item('#/', path === '/', icon('grid'), 'Your apps'),
     h('div', { class: 'apps' }, S.apps.map((app) => {
       const run = running(app.id);
-      return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, app.name), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
+      return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, raw(app.name)), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
     })),
-    item('#/add', path === '/add' || path === '/new', icon('plus'), 'Agregar app'),
-    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('sliders'), 'Ajustes')),
+    item('#/add', path === '/add' || path === '/new', icon('plus'), 'Add an app'),
+    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('sliders'), 'Settings')),
   );
   const up = back?.();
   swap(
     bar,
-    up ? h('a', { class: 'icon-btn', href: up, 'aria-label': 'Volver', data: { key: 'back' } }, icon('back')) : h('img', { src: '/icon.svg', alt: '', width: 28, height: 28 }),
-    h('span', { class: up ? 'strong name' : 'strong' }, up ? (here ? appOf(here)?.name ?? '' : view?.title ?? '') : 'Publicaciones'),
+    up ? h('a', { class: 'icon-btn', href: up, 'aria-label': 'Back', data: { key: 'back' } }, icon('back')) : h('img', { src: '/icon.svg', alt: '', width: 28, height: 28 }),
+    h('span', { class: up ? 'strong name' : 'strong' }, up ? (here ? appOf(here)?.name ?? '' : view?.title ?? '') : 'Releases'),
     h('span', { class: `mac ${state}`, title: text }, h('i'), h('span', { class: 'sr' }, text)),
-    h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Ajustes', data: { key: 'settings' } }, icon('sliders')),
+    h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Settings', data: { key: 'settings' } }, icon('sliders')),
   );
-  document.title = view?.title && view.title !== 'Publicaciones' ? `${view.title} · Publicaciones` : S.active.some((r) => r.status === 'running') ? '● Publicaciones' : 'Publicaciones';
+  const name = t('Releases');
+  document.title = view?.title && view.title !== 'Releases' ? `${t(view.title)} · ${name}` : S.active.some((r) => r.status === 'running') ? `● ${name}` : name;
 }
 
 function go() {
@@ -80,10 +82,10 @@ const heading = new IntersectionObserver(([entry]) => bar.classList.toggle('scro
 
 function announce({ run, before }) {
   if (!before || before.status !== 'running' || run.status === 'running') return;
-  const text = `${appOf(run.app)?.name ?? run.app}: ${run.label}, ${STATUS[run.status].toLowerCase()}${run.startedAt && run.endedAt ? ` en ${duration(run.endedAt - run.startedAt)}` : ''}`;
-  toast(text);
+  const text = `${t(appOf(run.app)?.name ?? run.app)}: ${t(run.label)}, ${t(STATUS[run.status]).toLowerCase()}${run.startedAt && run.endedAt ? `, ${duration(run.endedAt - run.startedAt)}` : ''}`;
+  toast(raw(text));
   if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-    const note = new Notification(run.status === 'ok' ? 'Publicación lista' : 'Una publicación necesita atención', { body: text, icon: '/icon-512.png', tag: run.id });
+    const note = new Notification(t(run.status === 'ok' ? 'Release ready' : 'A release needs attention'), { body: text, icon: '/icon-512.png', tag: run.id });
     note.onclick = () => {
       window.focus();
       location.hash = `#/run/${run.id}`;
@@ -115,10 +117,14 @@ async function door(message) {
   root.replaceChildren(await loginView(() => location.reload(), message));
 }
 
+setLanguage(remembered('language', null) ?? document.documentElement.dataset.language ?? pickLanguage(navigator.languages));
+setMachine(document.documentElement.dataset.machine);
+document.documentElement.lang = language();
+document.title = t('Releases');
 applyTheme();
-whenSignedOut(() => door('Tu sesión terminó. Entra otra vez.'));
+whenSignedOut(() => door('Your session ended. Sign in again.'));
 setInterval(() => {
-  for (const el of document.querySelectorAll('.ago[data-ts]')) el.textContent = when(Number(el.dataset.ts));
+  for (const el of document.querySelectorAll('.ago[data-ts]')) el.textContent = t(when(Number(el.dataset.ts)));
 }, 30_000);
 
 const code = /^#\/enter\/([\w-]+)$/.exec(location.hash)?.[1];

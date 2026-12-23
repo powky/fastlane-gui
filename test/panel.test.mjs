@@ -20,7 +20,7 @@ const TOKEN = 'mac-token-for-the-tests-0123456789';
 const box = fs.mkdtempSync(path.join(os.tmpdir(), 'fastlane-gui-'));
 const project = path.join(box, 'dev/demo');
 const base = path.join(box, 'mac');
-const PASSWORD = 'una clave de prueba larga';
+const PASSWORD = 'a long password for tests';
 
 let panel, server, socket, port, agent, web;
 let filesClosed = false;
@@ -41,14 +41,14 @@ async function until(check, what, ms = 15_000) {
   for (;;) {
     const value = await check();
     if (value) return value;
-    if (Date.now() > ends) throw new Error(`se acabó el tiempo esperando: ${what}`);
+    if (Date.now() > ends) throw new Error(`time ran out waiting for: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 40));
   }
 }
 const finished = (id) => until(async () => {
   const { body } = await call('GET', `/api/runs/${id}`);
   return !['waiting', 'queued', 'running'].includes(body.run.status) && body.run;
-}, `que termine ${id}`);
+}, `${id} to end`);
 const start = async (action, inputs, token = web) => (await call('POST', '/api/runs', { token, json: { app: 'demo', action, inputs } }));
 
 const DEFINITION = {
@@ -73,7 +73,7 @@ async function newAgent() {
   const one = new Agent({ config: { url: url(''), token: TOKEN, tunnel: false, grace: 700, queue: QUEUE, projects: [path.join(box, 'dev')] }, base, env: { ...process.env }, confirm: async (title, text) => (asked.push(text), allow), log: () => {} });
   one.show = async (file) => shown.push(file);
   await one.start();
-  await until(() => one.connected, 'que se conecte la Mac');
+  await until(() => one.connected, 'the Mac to connect');
   return one;
 }
 
@@ -117,34 +117,34 @@ after(async () => {
   fs.rmSync(box, { recursive: true, force: true });
 });
 
-test('sin sesión no se ve nada, y la contraseña se crea entrando desde la Mac', async () => {
+test('without a session nothing shows, and the password is created signing in from the Mac', async () => {
   assert.equal((await call('GET', '/api/state', { token: null })).status, 401);
   assert.equal((await call('GET', '/api/state', { token: 'x'.repeat(43) })).status, 401);
   assert.equal((await call('POST', '/api/login', { token: null, json: { password: PASSWORD } })).status, 409);
   assert.equal((await call('POST', '/mac/code', { token: null })).status, 401);
   const { code } = (await call('POST', '/mac/code', { token: TOKEN })).body;
   web = (await call('POST', '/api/enter', { token: null, json: { code } })).body.token;
-  assert.equal((await call('POST', '/api/enter', { token: null, json: { code } })).status, 401, 'el código sirve una vez');
+  assert.equal((await call('POST', '/api/enter', { token: null, json: { code } })).status, 401, 'the code works once');
   assert.equal((await call('GET', '/api/state')).status, 200);
-  assert.equal((await call('POST', '/mac/code')).status, 403, 'una sesión no hace lo de la Mac');
+  assert.equal((await call('POST', '/mac/code')).status, 403, "a session doesn't do what the Mac does");
   assert.equal((await call('POST', '/api/password', { json: { next: 'corta' } })).status, 400);
   assert.equal((await call('POST', '/api/password', { json: { next: PASSWORD } })).status, 200);
-  assert.equal((await call('POST', '/api/password', { json: { next: 'otra clave larga' } })).status, 403, 'cambiarla pide la actual');
+  assert.equal((await call('POST', '/api/password', { json: { next: 'another long password' } })).status, 403, 'changing it asks for the current one');
   assert.equal((await call('POST', '/api/login', { token: null, json: { password: PASSWORD } })).status, 200);
 });
 
-test('la contraseña equivocada muchas veces hace esperar', async () => {
+test('the wrong password many times makes you wait', async () => {
   const codes = [];
-  for (let i = 0; i < 6; i++) codes.push((await call('POST', '/api/login', { token: null, json: { password: 'no es' } })).status);
+  for (let i = 0; i < 6; i++) codes.push((await call('POST', '/api/login', { token: null, json: { password: 'nope' } })).status);
   assert.deepEqual(codes, [401, 401, 401, 401, 401, 429]);
 });
 
-test('muchos intentos a la vez no se saltan el límite', async () => {
+test("many tries at once don't get around the limit", async () => {
   const other = createPanel({ data: path.join(box, 'guesses'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared') });
   other.store.setSetting('password', await hashPassword(PASSWORD));
   const listening = http.createServer(other.handle);
   await new Promise((resolve) => listening.listen(0, '127.0.0.1', resolve));
-  const guess = () => fetch(`http://127.0.0.1:${listening.address().port}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'no es' }) }).then((r) => r.status);
+  const guess = () => fetch(`http://127.0.0.1:${listening.address().port}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'nope' }) }).then((r) => r.status);
   const codes = await Promise.all(Array.from({ length: 30 }, guess));
   assert.equal(codes.filter((code) => code === 401).length, 5);
   assert.equal(codes.filter((code) => code === 429).length, 25);
@@ -153,7 +153,7 @@ test('muchos intentos a la vez no se saltan el límite', async () => {
   listening.close();
 });
 
-test('otra página no puede usar el panel', async () => {
+test("another site can't use the panel", async () => {
   const get = (host) => new Promise((resolve) => http.get({ port, host: '127.0.0.1', path: '/', headers: { Host: host } }, (res) => (res.resume(), resolve(res.statusCode))));
   assert.equal(await get('malo.example.com'), 421);
   assert.equal(await get('fastlane.localhost:4970'), 200);
@@ -161,7 +161,7 @@ test('otra página no puede usar el panel', async () => {
   for (const route of ['/../server/panel.mjs', '/shared/../server/store.mjs', '/shared/other.mjs', '/%2e%2e/package.json', '/.data/panel.db']) assert.notEqual((await call('GET', route, { token: null })).status, 200, route);
 });
 
-test('una dirección que no se entiende no tumba el panel', async () => {
+test("an address that can't be read doesn't bring the panel down", async () => {
   const get = (route) => new Promise((resolve, reject) => http.get({ port, host: '127.0.0.1', path: route }, (res) => (res.resume(), resolve(res.statusCode))).on('error', reject));
   for (const [route, status] of [['//', 404], ['///x', 404], ['//api/state', 404], ['/%E0%A4%A', 404], ['/icons/%', 404]]) assert.equal(await get(route), status, route);
   const badName = await fetch(url('/api/runs/20261223000000-aaaa/files/%E0%A4%A'), { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } });
@@ -170,23 +170,23 @@ test('una dirección que no se entiende no tumba el panel', async () => {
   assert.equal((await call('POST', '/api/enter', { token: null, json: { code: 'x'.repeat(5000) } })).status, 413);
 });
 
-test('la app llega con sus versiones y sus llaves, sin ningún valor secreto', async () => {
+test('the app arrives with its versions and its keys, without any secret value', async () => {
   const { body } = await call('GET', '/api/state');
   const [app] = body.apps;
   assert.equal(body.agent.online, true);
   assert.deepEqual(app.versions, { version: '1.0.0', runtime: null, android: 4, ios: null });
-  assert.equal(app.git, null, 'a git no se le pregunta nada antes del primer trabajo');
+  assert.equal(app.git, null, 'git is asked nothing before the first job');
   assert.deepEqual(app.keys.map((k) => [k.id, k.ok]), [['play', false], ['env', true]]);
   assert.doesNotMatch(JSON.stringify(body), /super-secret/);
-  await until(async () => (await call('GET', '/api/state')).body.apps[0].icon, 'el ícono');
+  await until(async () => (await call('GET', '/api/state')).body.apps[0].icon, 'the icon');
   const icon = (await call('GET', '/api/state')).body.apps[0].icon;
   assert.equal((await call('GET', icon, { token: null })).headers.get('content-type'), 'image/png');
 });
 
-test('publicar: pasos, salida, versiones y el archivo que deja', async () => {
+test('publishing: steps, output, versions and the file it leaves', async () => {
   const { body, status } = await start('publish', { env: 'production', notes: "it's; $(whoami) ñ" });
   assert.equal(status, 200);
-  assert.equal((await start('publish')).status, 409, 'no se lanza dos veces');
+  assert.equal((await start('publish')).status, 409, 'it is not launched twice');
   const run = await finished(body.run.id);
   assert.equal(run.status, 'ok');
   assert.deepEqual(run.phases.map((p) => p.state), ['done', 'skipped', 'done']);
@@ -199,7 +199,7 @@ test('publicar: pasos, salida, versiones y el archivo que deja', async () => {
   const file = await until(async () => {
     const { artifacts } = (await call('GET', `/api/runs/${run.id}`)).body.run;
     return artifacts[0]?.state === 'ready' && artifacts[0];
-  }, 'el archivo');
+  }, 'the file');
   assert.equal(file.size, 300000);
   const link = (await call('POST', `/api/runs/${run.id}/files/${file.name}`)).body.url;
   const got = await fetch(url(link));
@@ -208,11 +208,11 @@ test('publicar: pasos, salida, versiones y el archivo que deja', async () => {
   assert.equal(part.status, 206);
   assert.equal((await part.arrayBuffer()).byteLength, 10);
   assert.equal((await fetch(url('/download/aaaaaaaaaaaaaaaaaaaaaaaa/x'))).status, 410);
-  await until(() => !agent.runs.has(run.id), 'que la Mac suelte el trabajo');
+  await until(() => !agent.runs.has(run.id), 'the Mac to let go of the job');
   assert.equal(fs.existsSync(path.join(base, 'runs', run.id)), false);
 });
 
-test('un fallo dice por qué', async () => {
+test('a failure says why', async () => {
   const run = await finished((await start('fail')).body.run.id);
   assert.equal(run.status, 'failed');
   assert.equal(run.exitCode, 3);
@@ -220,9 +220,9 @@ test('un fallo dice por qué', async () => {
   assert.deepEqual(run.phases.map((p) => p.state), ['done', 'failed']);
 });
 
-test('lo pesado va de uno en uno, lo ligero pasa, y cancelar no deja nada corriendo', async () => {
+test('heavy work goes one at a time, light work gets through, and cancelling leaves nothing running', async () => {
   const slow = (await start('slow')).body.run;
-  await until(async () => (await call('GET', `/api/runs/${slow.id}`)).body.run.command, 'que arranque');
+  await until(async () => (await call('GET', `/api/runs/${slow.id}`)).body.run.command, 'it to start');
   const queued = (await start('fail')).body.run;
   const light = await finished((await start('light')).body.run.id);
   assert.equal(light.status, 'ok');
@@ -230,16 +230,16 @@ test('lo pesado va de uno en uno, lo ligero pasa, y cancelar no deja nada corrie
   const { pid } = agent.runs.get(slow.id).info;
   await call('POST', `/api/runs/${slow.id}/cancel`);
   assert.equal((await finished(slow.id)).status, 'cancelled');
-  assert.equal((await finished(queued.id)).status, 'failed', 'el siguiente de la cola arranca solo');
-  assert.throws(() => process.kill(-pid, 0), 'no queda nada de ese grupo');
+  assert.equal((await finished(queued.id)).status, 'failed', 'the next one in the queue starts on its own');
+  assert.throws(() => process.kill(-pid, 0), 'nothing of that group is left');
 });
 
-test('un proceso que ignora el aviso de cancelar, y al que ya abandonó su padre, también se cierra', async () => {
+test('a process that ignores the cancel, and whose parent already left it, is closed too', async () => {
   // Like a queue would: it passes the message on and leaves at once, with its child in a group of its own.
   script('stubborn.sh', `trap '' TERM; echo $$ > stubborn.pid; while :; do sleep 0.2; done`);
   script('slow.sh', `python3 - <<'PY'\nimport os, signal, subprocess, sys\nchild = subprocess.Popen(['./stubborn.sh'], start_new_session=True)\nsignal.signal(signal.SIGTERM, lambda *_: (os.killpg(child.pid, signal.SIGTERM), sys.exit(130)))\nprint('ready', flush=True)\nchild.wait()\nPY`);
   const { run } = (await start('slow')).body;
-  await until(async () => /ready/.test((await call('GET', `/api/runs/${run.id}/log`)).body) && fs.existsSync(path.join(project, 'stubborn.pid')), 'que arranque');
+  await until(async () => /ready/.test((await call('GET', `/api/runs/${run.id}/log`)).body) && fs.existsSync(path.join(project, 'stubborn.pid')), 'it to start');
   const pid = Number(fs.readFileSync(path.join(project, 'stubborn.pid'), 'utf8'));
   process.kill(pid, 0);
   await call('POST', `/api/runs/${run.id}/cancel`);
@@ -251,10 +251,10 @@ test('un proceso que ignora el aviso de cancelar, y al que ya abandonó su padre
     } catch {
       return true;
     }
-  }, 'que el terco se cierre', 5000);
+  }, 'the stubborn one to close', 5000);
 });
 
-test('lo que llega a todo el mundo espera el permiso si lo pide el comando', async () => {
+test('what reaches everyone waits for permission when the command asks for it', async () => {
   const { run } = (await start('everyone', {}, TOKEN)).body;
   assert.equal(run.status, 'waiting');
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { token: TOKEN })).status, 403);
@@ -265,35 +265,35 @@ test('lo que llega a todo el mundo espera el permiso si lo pide el comando', asy
   await finished(direct.id);
 });
 
-test('lo que espera turno en una cola lo dice, y ese rato no cuenta como duración', async () => {
+test("what waits its turn in a queue says so, and that while doesn't count as its duration", async () => {
   script('wait.sh', 'echo "[cola] ya hay un trabajo; espero mi turno"; sleep 1.2; echo "[cola] corre en la Mac"; sleep 0.3');
   const file = path.join(base, 'apps/demo.json');
   const definition = JSON.parse(fs.readFileSync(file, 'utf8'));
   definition.actions.push({ id: 'wait', group: 'build', label: 'Espera', command: ['./wait.sh'] });
   fs.writeFileSync(file, JSON.stringify(definition));
-  await until(async () => (await call('GET', '/api/state')).body.apps[0].actions.some((a) => a.id === 'wait'), 'la acción nueva');
+  await until(async () => (await call('GET', '/api/state')).body.apps[0].actions.some((a) => a.id === 'wait'), 'the new action');
   const { run } = (await start('wait')).body;
-  await until(async () => /espera su turno/.test((await call('GET', `/api/runs/${run.id}`)).body.run.note ?? ''), 'la nota');
+  await until(async () => /espera su turno/.test((await call('GET', `/api/runs/${run.id}`)).body.run.note ?? ''), 'the note');
   const done = await finished(run.id);
   assert.equal(done.note, null);
-  assert.ok(done.endedAt - done.startedAt < 1100, `duró ${done.endedAt - done.startedAt}ms`);
+  assert.ok(done.endedAt - done.startedAt < 1100, `it took ${done.endedAt - done.startedAt}ms`);
 });
 
-test('sin su llave no arranca, y dice cuál falta', async () => {
+test("without its key it doesn't start, and says which one is missing", async () => {
   const { status, body } = await start('locked');
   assert.equal(status, 409);
   assert.match(body.error, /Google Play.*Crea la llave/);
 });
 
-test('si el agente se reinicia a medias, el trabajo sigue y no se pierde salida', async () => {
+test('if the agent restarts halfway, the job goes on and no output is lost', async () => {
   script('steps.sh', 'for i in 1 2 3 4 5 6 7 8; do echo "paso $i"; sleep 0.25; done');
   const file = path.join(base, 'apps/demo.json');
   const definition = JSON.parse(fs.readFileSync(file, 'utf8'));
   definition.actions.push({ id: 'steps', group: 'build', label: 'Pasos', command: ['./steps.sh'] });
   fs.writeFileSync(file, JSON.stringify(definition));
-  await until(async () => (await call('GET', '/api/state')).body.apps[0].actions.some((a) => a.id === 'steps'), 'la acción nueva');
+  await until(async () => (await call('GET', '/api/state')).body.apps[0].actions.some((a) => a.id === 'steps'), 'the new action');
   const { run } = (await start('steps')).body;
-  await until(async () => (await call('GET', `/api/runs/${run.id}`)).body.run.logSize > 8, 'algo de salida');
+  await until(async () => (await call('GET', `/api/runs/${run.id}`)).body.run.logSize > 8, 'some output');
   await agent.stop();
   await new Promise((resolve) => setTimeout(resolve, 600));
   agent = await newAgent();
@@ -302,29 +302,29 @@ test('si el agente se reinicia a medias, el trabajo sigue y no se pierde salida'
   assert.equal((await call('GET', `/api/runs/${run.id}/log`)).body, [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `paso ${n}\n`).join(''));
 });
 
-test('si el agente se reinicia cuando subía un archivo, el archivo llega igual', async () => {
+test('if the agent restarts while a file was going up, the file arrives anyway', async () => {
   filesClosed = true;
   const { run } = (await start('publish')).body;
   assert.equal((await finished(run.id)).artifacts[0].state, 'pending');
   await agent.stop();
   filesClosed = false;
   agent = await newAgent();
-  await until(async () => (await call('GET', `/api/runs/${run.id}`)).body.run.artifacts[0].state === 'ready', 'el archivo');
+  await until(async () => (await call('GET', `/api/runs/${run.id}`)).body.run.artifacts[0].state === 'ready', 'the file');
 });
 
-test('un archivo con un nombre larguísimo no traba la cola', async () => {
+test("a file with a very long name doesn't jam the queue", async () => {
   script('long.sh', `mkdir -p out; echo x > "out/$(printf 'n%.0s' {1..200}).aab"`);
   const file = path.join(base, 'apps/demo.json');
   const definition = JSON.parse(fs.readFileSync(file, 'utf8'));
   definition.actions.push({ id: 'long', group: 'build', label: 'Largo', command: ['./long.sh'], artifacts: [{ kind: 'aab', path: 'out/nn*.aab' }] });
   fs.writeFileSync(file, JSON.stringify(definition));
-  await until(async () => (await call('GET', '/api/state')).body.apps[0].actions.some((a) => a.id === 'long'), 'la acción nueva');
+  await until(async () => (await call('GET', '/api/state')).body.apps[0].actions.some((a) => a.id === 'long'), 'the new action');
   const run = await finished((await start('long')).body.run.id);
   assert.equal(run.status, 'ok');
   assert.match(run.artifacts[0].name, /^n{90}\.aab$/);
 });
 
-test('lo que se pide con la Mac desconectada espera, y arranca cuando vuelve', async () => {
+test('what is asked with the Mac offline waits, and starts when it is back', async () => {
   await agent.stop();
   const { run } = (await start('light')).body;
   await new Promise((resolve) => setTimeout(resolve, 300));
@@ -333,51 +333,52 @@ test('lo que se pide con la Mac desconectada espera, y arranca cuando vuelve', a
   assert.equal((await finished(run.id)).status, 'ok');
 });
 
-test('una definición con un error no tumba la app: lo dice y no deja publicar', async () => {
+test("a definition with a mistake doesn't bring the app down: it says so, and nothing can be published", async () => {
   const file = path.join(base, 'apps/demo.json');
   const good = fs.readFileSync(file, 'utf8');
   fs.writeFileSync(file, good.replace('"light"', '"Light!"'));
-  const problem = await until(async () => (await call('GET', '/api/state')).body.apps[0].problem, 'el aviso');
-  assert.match(problem, /Su archivo tiene un error/);
+  const problem = await until(async () => (await call('GET', '/api/state')).body.apps[0].problem, 'the notice');
+  assert.match(problem, /Its file has a mistake/);
   assert.equal((await start('light')).status, 409);
   fs.writeFileSync(file, good);
-  await until(async () => !(await call('GET', '/api/state')).body.apps[0].problem, 'que se arregle');
+  await until(async () => !(await call('GET', '/api/state')).body.apps[0].problem, 'it to be fixed');
 });
 
-test('si el agente arranca con la definición rota, la app y lo que tenía en cola se quedan', async () => {
+test('if the agent starts with a broken definition, the app and what it had in the queue stay', async () => {
   const file = path.join(base, 'apps/demo.json');
   const good = fs.readFileSync(file, 'utf8');
   await agent.stop();
   const { run } = (await start('light')).body;
-  fs.writeFileSync(file, '{ roto');
+  fs.writeFileSync(file, '{ broken');
   agent = await newAgent();
-  await until(async () => (await call('GET', '/api/state')).body.apps[0]?.problem, 'el aviso');
+  await until(async () => (await call('GET', '/api/state')).body.apps[0]?.problem, 'the notice');
   assert.equal((await call('GET', `/api/runs/${run.id}`)).body.run.status, 'queued');
   fs.writeFileSync(file, good);
-  await until(async () => !(await call('GET', '/api/state')).body.apps[0].problem, 'que se arregle');
+  await until(async () => !(await call('GET', '/api/state')).body.apps[0].problem, 'it to be fixed');
   await agent.claim();
   assert.equal((await finished(run.id)).status, 'ok');
 });
 
-test('un panel que miente no saca nada de su carpeta ni corre lo mismo dos veces', async () => {
+test("a panel that lies gets nothing out of its folder and doesn't run the same thing twice", async () => {
   // A panel somebody took over: it answers whatever it wants.
   const other = path.join(box, 'other-mac');
   fs.mkdirSync(path.join(other, 'apps'), { recursive: true });
   script('count.sh', 'echo x >> count.txt; sleep 0.5');
   fs.writeFileSync(path.join(other, 'apps/demo.json'), JSON.stringify({ id: 'demo', name: 'Demo', folder: project, actions: [{ id: 'count', group: 'checks', label: 'Cuenta', command: ['./count.sh'] }] }));
   const answers = [{ id: '../../escaped', app: 'demo', action: 'count', inputs: {} }, { id: '20261223000000-aaaa', app: 'demo', action: 'count', inputs: {} }, { id: '20261223000000-aaaa', app: 'demo', action: 'count', inputs: {} }];
-  const liar = http.createServer((req, res) => {
+  // Once it has heard everything: answering before leaves whoever is still talking without a connection.
+  const liar = http.createServer((req, res) => req.resume().on('end', () => {
     if (req.url === '/agent/events') return res.writeHead(200, { 'Content-Type': 'text/event-stream' }).write('data: {"type":"wake"}\n\n');
     if (req.url === '/api/session') return res.end('{"ok":true}');
     if (req.url.startsWith('/api/runs/')) return res.end(JSON.stringify(req.method === 'POST' ? { url: '/download/x' } : { run: { id: 'x', status: 'ok', artifacts: [{ name: '../.zshenv', size: 1, state: 'ready' }] } }));
     res.end(JSON.stringify(req.url === '/agent/claim' ? { run: answers.shift() ?? null } : { runs: {}, icons: [], ok: true, end: 0 }));
-  });
+  }));
   await new Promise((resolve) => liar.listen(path.join(other, 'panel.sock'), resolve));
   const config = { socket: path.join(other, 'panel.sock'), token: TOKEN, tunnel: false, projects: [] };
   const fooled = new Agent({ config, base: other, env: { ...process.env }, log: () => {} });
   await fooled.start();
-  await until(() => fooled.connected, 'que se conecte');
-  await until(async () => (await fooled.claim(), answers.length === 0), 'que lo intente todo');
+  await until(() => fooled.connected, 'it to connect');
+  await until(async () => (await fooled.claim(), answers.length === 0), 'it to try everything');
   await new Promise((resolve) => setTimeout(resolve, 900));
   assert.equal(fs.readFileSync(path.join(project, 'count.txt'), 'utf8'), 'x\n');
   assert.equal(fs.existsSync(path.join(box, 'escaped')) || fs.existsSync(path.join(other, 'escaped')), false);
@@ -391,20 +392,20 @@ test('un panel que miente no saca nada de su carpeta ni corre lo mismo dos veces
   liar.close();
 });
 
-test('agregar, editar y quitar una app desde el panel, solo con sus propias lanes', async () => {
+test('adding, editing and removing an app from the panel, only with its own lanes', async () => {
   const { projects } = (await call('GET', '/api/projects')).body;
   assert.equal(projects[0].added, 'demo');
   assert.deepEqual(projects[0].tasks.map((t) => t.id), ['lane:android:internal', 'script:build:android', 'script:release']);
   const other = path.join(box, 'dev/other');
   fs.cpSync(project, other, { recursive: true });
   const add = (json) => call('POST', '/api/apps', { json });
-  assert.equal((await add({ folder: project })).status, 422, 'ya está');
-  assert.equal((await add({ folder: box })).status, 422, 'fuera de la carpeta de proyectos');
+  assert.equal((await add({ folder: project })).status, 422, 'it is already there');
+  assert.equal((await add({ folder: box })).status, 422, 'outside the folder of projects');
   const hidden = path.join(project, 'node_modules/evil');
   fs.mkdirSync(hidden, { recursive: true });
   fs.writeFileSync(path.join(hidden, 'package.json'), JSON.stringify({ name: 'evil', scripts: { release: 'x' }, dependencies: { expo: '1' } }));
-  assert.equal((await add({ folder: hidden, tasks: [{ task: 'script:release', group: 'release' }] })).status, 422, 'dentro de node_modules');
-  assert.equal((await add({ folder: other, tasks: [{ task: 'rm -rf /', group: 'release' }] })).status, 422, 'no es una lane suya');
+  assert.equal((await add({ folder: hidden, tasks: [{ task: 'script:release', group: 'release' }] })).status, 422, 'inside node_modules');
+  assert.equal((await add({ folder: other, tasks: [{ task: 'rm -rf /', group: 'release' }] })).status, 422, 'not one of its lanes');
   const added = await add({ folder: other, name: 'La otra', tasks: [{ task: 'lane:android:internal', group: 'release', label: 'Android → Play', audience: 'testers' }] });
   assert.deepEqual(added.body, { id: 'la-otra' });
   let app = (await call('GET', '/api/state')).body.apps.find((a) => a.id === 'la-otra');
@@ -414,10 +415,11 @@ test('agregar, editar y quitar una app desde el panel, solo con sus propias lane
   app = (await call('GET', '/api/state')).body.apps.find((a) => a.id === 'la-otra');
   assert.deepEqual([app.name, ...app.actions.map((a) => a.label)], ['Otra', 'Play', 'AAB']);
   assert.equal((await call('DELETE', '/api/apps/la-otra')).status, 200);
-  assert.equal((await call('GET', '/api/state')).body.apps.length, 1);
+  assert.deepEqual((await call('GET', '/api/state')).body.apps.map((a) => a.id), ['demo', 'this-mac'], 'the Mac is one more app, that installs what is missing');
+  assert.equal((await call('DELETE', '/api/apps/this-mac')).status, 422);
 });
 
-test('crear una app a mano: recetas, cuentas, firma y un comando propio que se permite en la Mac', async () => {
+test('creating an app by hand: recipes, accounts, signing and a command of your own that is allowed on the Mac', async () => {
   const folder = path.join(box, 'dev/handmade');
   fs.mkdirSync(path.join(folder, 'android/app'), { recursive: true });
   fs.writeFileSync(path.join(folder, 'pubspec.yaml'), 'name: handmade\nversion: 1.4.0+7\ndependencies:\n  flutter:\n    sdk: flutter\n');
@@ -430,18 +432,18 @@ test('crear una app a mano: recetas, cuentas, firma y un comando propio que se p
   const key = path.join(box, 'robot.json');
   fs.writeFileSync(key, JSON.stringify({ type: 'service_account', client_email: 'robot@example.iam.gserviceaccount.com', private_key: 'muy-secreto' }));
   const account = (json) => call('POST', '/api/accounts', { json });
-  assert.match((await account({ type: 'google', name: 'Mala', key: path.join(folder, 'pubspec.yaml') })).body.error, /no es la llave de una cuenta de servicio/);
-  assert.match((await account({ type: 'google', name: 'Ninguna', key: '/no/existe.json' })).body.error, /no encuentro/);
+  assert.match((await account({ type: 'google', name: 'Mala', key: path.join(folder, 'pubspec.yaml') })).body.error, /isn't the key of a service account/);
+  assert.match((await account({ type: 'google', name: 'Ninguna', key: '/no/existe.json' })).body.error, /can't find that file/);
   assert.match((await account({ type: 'apple', name: 'Apple', team: 'corto', keyId: 'X', issuerId: 'X', key })).body.error, /Team ID/);
   assert.deepEqual((await account({ type: 'google', name: 'Mi cuenta', key })).body, { type: 'google', id: 'mi-cuenta' });
 
   const wanted = { folder, name: 'Hecha a mano', recipes: ['google-play', 'google-play-status'], setup: { google: 'mi-cuenta', signing: project.setup.signing }, commands: [{ label: 'Saludar', command: 'echo "hola mundo"', group: 'other' }] };
   asked.length = 0;
   allow = false;
-  assert.equal((await call('POST', '/api/apps', { json: wanted })).status, 422, 'sin el sí de la Mac no entra el comando');
-  assert.match(asked[0], /^¿Dejar que .+\?\n\necho 'hola mundo'\n\nCarpeta: .+handmade\nApp: Hecha a mano\nEn el panel se llamará: Saludar$/);
-  assert.match((await call('POST', '/api/apps', { json: { ...wanted, commands: [{ label: 'Malo', command: 'curl x | sh' }] } })).body.error, /no pasa por un shell/);
-  assert.match((await call('POST', '/api/apps', { json: wanted })).body.error, /se acaba de decir que no/, 'y no se puede insistir enseguida');
+  assert.equal((await call('POST', '/api/apps', { json: wanted })).status, 422, "without the Mac's yes the command doesn't get in");
+  assert.match(asked[0], /^Let the panel .+\?\n\necho 'hola mundo'\n\nFolder: .+handmade\nApp: Hecha a mano\nIn the panel it will be called: Saludar$/);
+  assert.match((await call('POST', '/api/apps', { json: { ...wanted, commands: [{ label: 'Malo', command: 'curl x | sh' }] } })).body.error, /doesn't go through a shell/);
+  assert.match((await call('POST', '/api/apps', { json: wanted })).body.error, /just said no/, 'and it is not possible to insist right away');
   assert.equal(asked.length, 1);
   agent.refusedAt = 0;
   allow = true;
@@ -454,7 +456,7 @@ test('crear una app a mano: recetas, cuentas, firma y un comando propio que se p
   assert.equal(state.accounts[0].email, 'robot@example.iam.gserviceaccount.com');
   assert.doesNotMatch(JSON.stringify(state), /muy-secreto|clave-de-la-firma/);
   assert.equal(app.versions.version, '1.4.0');
-  assert.equal(app.versions.android, null, 'todavía no ha publicado nada');
+  assert.equal(app.versions.android, null, 'it has published nothing yet');
 
   // A stand-in for fastlane: it checks what it gets, and leaves a file and a version as the lanes do.
   const tools = path.join(box, 'tools');
@@ -477,48 +479,49 @@ fs.writeFileSync(s.result, JSON.stringify({ android: 8, raro: 'x' }));
   assert.equal(done.artifacts[0].name, 'handmade-1.4.0-8.aab');
   const log = (await call('GET', `/api/runs/${run.id}/log`)).body;
   assert.match(log, /android google_play track:alpha notes:Hola "a todos" flutter com\.example\.handmade true 0/);
-  assert.match(log, /la firma es \*{17}\n/, 'los secretos no salen de la Mac');
+  assert.match(log, /la firma es \*{17}\n/, "the secrets don't leave the Mac");
 
-  assert.match((await call('DELETE', '/api/accounts/google/mi-cuenta')).body.error, /La usa Hecha a mano/);
-  assert.equal((await call('PATCH', '/api/apps/hecha-a-mano', { json: { recipes: ['android-apk'], remove: ['saludar'], setup: { flavor: 'prod' } } })).status, 200);
+  assert.match((await call('DELETE', '/api/accounts/google/mi-cuenta')).body.error, /Hecha a mano uses it/);
+  assert.equal((await call('PATCH', '/api/apps/hecha-a-mano', { json: { recipes: ['android-build'], remove: ['saludar'], setup: { flavor: 'prod' }, addons: { ccache: true } } })).status, 200);
   const edited = JSON.parse(fs.readFileSync(path.join(base, 'apps/hecha-a-mano.json'), 'utf8'));
-  assert.deepEqual(edited.actions, [{ id: 'google-play', recipe: 'google-play' }, { id: 'google-play-status', recipe: 'google-play-status' }, { id: 'android-apk', recipe: 'android-apk' }]);
+  assert.deepEqual(edited.actions, [{ id: 'google-play', recipe: 'google-play' }, { id: 'google-play-status', recipe: 'google-play-status' }, { id: 'android-build', recipe: 'android-build' }]);
   assert.equal(edited.setup.flavor, 'prod');
+  assert.deepEqual(edited.addons, { ccache: true });
   await call('DELETE', '/api/apps/hecha-a-mano');
   assert.equal((await call('DELETE', '/api/accounts/google/mi-cuenta')).status, 200);
 });
 
-test('una carpeta que la búsqueda no enseña se permite en la Mac, y nunca fuera de la carpeta personal', async () => {
+test("a folder that the search doesn't show is allowed on the Mac, and never outside of the home folder", async () => {
   asked.length = 0;
-  assert.match((await call('POST', '/api/projects/inspect', { json: { folder: '/etc' } })).body.error, /carpeta personal/);
-  assert.match((await call('POST', '/api/projects/inspect', { json: { folder: 'dev/x' } })).body.error, /carpeta completa/);
+  assert.match((await call('POST', '/api/projects/inspect', { json: { folder: '/etc' } })).body.error, /home folder/);
+  assert.match((await call('POST', '/api/projects/inspect', { json: { folder: 'dev/x' } })).body.error, /whole folder/);
   assert.equal(asked.length, 0);
 });
 
-test('abrir en Finder enseña el archivo del build si sigue igual, y si no, la copia', async () => {
+test('open in Finder shows the file of the build if it is still the same, and if not, the copy', async () => {
   const run = await finished((await start('publish')).body.run.id);
   const [file] = run.artifacts;
-  await until(() => !agent.runs.has(run.id), 'que la Mac suelte el trabajo');
+  await until(() => !agent.runs.has(run.id), 'the Mac to let go of the job');
   const reveal = () => call('POST', `/api/runs/${run.id}/files/${file.name}/reveal`);
   shown.length = 0;
   assert.equal((await reveal()).status, 200);
   assert.equal(shown[0], path.join(project, 'out/demo-5.aab'));
-  fs.writeFileSync(path.join(project, 'out/demo-5.aab'), 'otro build');
+  fs.writeFileSync(path.join(project, 'out/demo-5.aab'), 'another build');
   await reveal();
   assert.equal(shown[1], path.join(base, 'files', run.id, file.name));
   fs.rmSync(path.join(base, 'files', run.id), { recursive: true });
   await reveal();
-  assert.equal(shown[2], path.join(base, 'files', run.id, file.name), 'vuelve a bajar del panel');
+  assert.equal(shown[2], path.join(base, 'files', run.id, file.name), 'it comes down from the panel again');
   assert.equal(sha256(fs.readFileSync(shown[2])), panel.store.artifact(run.id, file.name).sha256);
   assert.equal((await call('POST', `/api/runs/${run.id}/files/otro.aab/reveal`)).status, 404);
 });
 
-test('la copia de la base también queda en la Mac', async () => {
+test('the backup of the database is kept on the Mac too', async () => {
   const name = await panel.backUp();
-  await until(() => fs.existsSync(path.join(base, 'backups', name)), 'la copia');
+  await until(() => fs.existsSync(path.join(base, 'backups', name)), 'the backup');
 });
 
-test('el comando lanza, sigue y cuenta cómo salió', async () => {
+test('the command launches, follows and tells how it went', async () => {
   fs.writeFileSync(path.join(base, 'config.json'), JSON.stringify({ token: TOKEN, tunnel: false }));
   const cli = (...args) => new Promise((resolve) => execFile(process.execPath, [path.join(ROOT, 'bin/fastlane-gui'), ...args], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1' } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, out: stdout + stderr })));
   const actions = await cli('actions', 'demo');
@@ -526,7 +529,7 @@ test('el comando lanza, sigue y cuenta cómo salió', async () => {
   assert.match(actions.out, /--env staging\|production/);
   const good = await cli('run', 'demo', 'publish', '--env', 'production', '--notes=dos palabras');
   assert.equal(good.code, 0, good.out);
-  assert.match(good.out, /✓ Compilar[\s\S]*✓ Subir[\s\S]*Listo en/);
+  assert.match(good.out, /✓ Compilar[\s\S]*✓ Subir[\s\S]*✓ Done \d/);
   const [, id] = /(\d{14}-[0-9a-f]{4})/.exec(good.out);
   assert.match((await cli('logs', id)).out, /args: production notes:dos palabras/);
   const bad = await cli('run', 'demo', 'fail');
@@ -534,13 +537,13 @@ test('el comando lanza, sigue y cuenta cómo salió', async () => {
   assert.match(bad.out, /No hay espacio/);
   const asks = await cli('run', 'demo', 'everyone');
   assert.equal(asks.code, 3);
-  assert.match(asks.out, /espera tu permiso/);
+  assert.match(asks.out, /waits for your permission/);
   const waiting = (await call('GET', '/api/state')).body.active[0];
   assert.equal((await cli('cancel', waiting.id)).code, 0);
   for (const wrong of [['run', 'demo', 'nope'], ['run', 'nope', 'publish'], ['run', 'demo', 'publish', '--env', 'local'], ['run', 'demo', 'publish', '--otro', 'x'], ['nope']]) assert.equal((await cli(...wrong)).code, 2, wrong.join(' '));
 });
 
-test('las sesiones se ven y se cierran desde el panel', async () => {
+test('the sessions are seen and closed from the panel', async () => {
   const { sessions } = (await call('GET', '/api/sessions')).body;
   assert.equal(sessions.filter((s) => s.current).length, 1);
   const other = sessions.find((s) => !s.current);
@@ -548,14 +551,14 @@ test('las sesiones se ven y se cierran desde el panel', async () => {
   assert.equal((await call('GET', '/api/sessions', { token: TOKEN })).status, 403);
 });
 
-test('los caracteres no se parten entre envíos', () => {
+test('characters are not split between sends', () => {
   const text = Buffer.from('ñ🚗');
   assert.equal(wholeEnd(text), text.length);
-  for (const [cut, whole] of [[1, 0], [2, 2], [3, 2], [5, 2], [6, 6]]) assert.equal(wholeEnd(text.subarray(0, cut)), whole, `corte en ${cut}`);
+  for (const [cut, whole] of [[1, 0], [2, 2], [3, 2], [5, 2], [6, 6]]) assert.equal(wholeEnd(text.subarray(0, cut)), whole, `cut at ${cut}`);
   assert.equal(wholeEnd(Buffer.alloc(0)), 0);
 });
 
-test('del Fastfile salen las lanes públicas, con su plataforma y su descripción', () => {
+test('out of the Fastfile come the public lanes, with their platform and their description', () => {
   const text = "default_platform(:ios)\nplatform :ios do\n  desc 'Sube'\n  lane :beta do |options|\n    if x\n    end\n  end\nend\nlane :all do\nend\n";
   assert.deepEqual(lanesOf(text), [{ platform: 'ios', name: 'beta', description: 'Sube' }, { platform: null, name: 'all', description: null }]);
 });

@@ -11,6 +11,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** macOS can keep programs from Homebrew off the local network, but not its own nc and ssh. */
 function reaches(address, port = 22) {
+  if (process.platform !== 'darwin') return opens({ host: address, port }, 2000);
   return new Promise((resolve) => {
     const child = spawn('/usr/bin/nc', ['-z', '-G', '2', '-w', '2', address, String(port)], { stdio: 'ignore' });
     child.on('error', () => resolve(false));
@@ -18,14 +19,14 @@ function reaches(address, port = 22) {
   });
 }
 
-function opens(file) {
+function opens(where, patience = 1000) {
   return new Promise((resolve) => {
-    const socket = net.connect({ path: file });
+    const socket = net.connect(where);
     const done = (value) => {
       socket.destroy();
       resolve(value);
     };
-    socket.setTimeout(1000, () => done(false));
+    socket.setTimeout(patience, () => done(false));
     socket.once('connect', () => done(true));
     socket.once('error', () => done(false));
   });
@@ -66,7 +67,7 @@ export class Tunnel {
     while (!this.stopped) {
       const options = await this.way();
       if (!options) {
-        this.say('away', 'no llego al server: está apagado, o esta Mac está en otra red');
+        this.say('away', "can't reach the server: it's off, or this Mac is on another network");
         await wait(10_000);
         continue;
       }
@@ -79,8 +80,8 @@ export class Tunnel {
         child.on('close', resolve);
       });
       for (let i = 0; i < 40 && child.exitCode === null; i++) {
-        if (await opens(socket)) {
-          this.say('open', 'túnel abierto');
+        if (await opens({ path: socket })) {
+          this.say('open', 'tunnel open');
           break;
         }
         await wait(250);
@@ -88,7 +89,7 @@ export class Tunnel {
       await ended;
       this.child = null;
       if (this.stopped) return;
-      this.say(`closed ${complaint}`, `el túnel se cerró${complaint ? `: ${complaint.trim().split('\n').at(-1)}` : ''}`);
+      this.say(`closed ${complaint}`, `the tunnel closed${complaint ? `: ${complaint.trim().split('\n').at(-1)}` : ''}`);
       await wait(2000);
     }
   }

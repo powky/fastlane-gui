@@ -1,8 +1,9 @@
 // The pieces the screens share: icons of apps, states, a run in progress, a row of history, the question before publishing.
 
-import { bytes, clock, duration, isActive, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
+import { askedWith, bytes, clock, duration, isActive, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
 import { api } from './api.js';
-import { $, button, h, icon, swap, toast } from './dom.js';
+import { $, button, h, icon, raw, remember, remembered, swap, toast, write } from './dom.js';
+import { t } from '../shared/i18n.mjs';
 import { lastLine, watch } from './log.js';
 import { appOf, keepRun, S } from './state.js';
 
@@ -21,7 +22,7 @@ export const badge = (status) => h('span', { class: `badge ${status}`, title: ST
 
 export const platformTag = (platform) => platform && h('span', { class: 'tag' }, PLATFORM[platform]);
 
-export const AUDIENCE = { testers: 'Llega a tus testers', everyone: 'Llega a todo el mundo' };
+export const AUDIENCE = { testers: 'Reaches your testers', everyone: 'Reaches everyone' };
 
 /** The version an action would leave next: 0.2.0 (3). */
 export function nextVersion(app, action) {
@@ -33,28 +34,19 @@ export function nextVersion(app, action) {
   return `${v.version} (Android ${v.android + 1}, iOS ${v.ios + 1})`;
 }
 
-/** What a run was asked with, in words: «Staging». */
-export function inputsOf(run) {
-  const action = appOf(run.app)?.actions.find((a) => a.id === run.action);
-  return Object.entries(run.inputs ?? {})
-    .map(([id, value]) => {
-      const input = action?.inputs.find((i) => i.id === id);
-      return input?.type === 'text' ? null : input?.options.find((o) => o.value === value)?.label ?? value;
-    })
-    .filter(Boolean)
-    .join(', ');
-}
+/** What a run was asked with, in words: «APK, staging, main». */
+export const inputsOf = (run) => askedWith(appOf(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
 
-const PHASE = { pending: 'falta', active: 'en curso', done: 'hecho', skipped: 'no hizo falta', failed: 'falló', cancelled: 'cancelado' };
+const PHASE = { pending: 'to do', active: 'in progress', done: 'done', skipped: 'not needed', failed: 'failed', cancelled: 'cancelled' };
 
 export function phaseList(phases) {
-  return h('ol', { class: 'phases' }, phases.map((p) => h('li', { class: p.state }, h('i', {}, p.state === 'done' ? icon('check') : p.state === 'failed' ? icon('cross') : null), h('span', {}, p.label), h('span', { class: 'sr' }, `, ${PHASE[p.state]}`))));
+  return h('ol', { class: 'phases' }, phases.map((p) => h('li', { class: p.state }, h('i', {}, p.state === 'done' ? icon('check') : p.state === 'failed' ? icon('cross') : null), h('span', {}, p.label), h('span', { class: 'sr' }, ', ', PHASE[p.state]))));
 }
 
 export async function cancelRun(run) {
   try {
     await api.post(`/api/runs/${run.id}/cancel`);
-    toast(run.status === 'running' ? 'Cancelando…' : 'Fuera de la cola');
+    toast(run.status === 'running' ? 'Cancelling…' : 'Out of the queue');
   } catch (error) {
     toast(error.message);
   }
@@ -62,10 +54,10 @@ export async function cancelRun(run) {
 
 /** Why a queued run hasn't started. */
 export function waitingFor(run) {
-  if (!S.agent.online) return 'Empieza cuando tu Mac se conecte, si vuelve en menos de 12h';
+  if (!S.agent.online) return "Starts when your Mac connects, if it's back within 12h";
   const ahead = S.active.find((r) => r.status === 'running' && r.place === 'mac' && r.id !== run.id);
-  if (run.place === 'mac' && ahead) return `Espera a que termine «${ahead.label}» de ${appOf(ahead.app)?.name ?? ahead.app}`;
-  return 'Empezando…';
+  if (run.place === 'mac' && ahead) return `Waiting for “${ahead.label}” in ${appOf(ahead.app)?.name ?? ahead.app} to finish`;
+  return 'Starting…';
 }
 
 /** A run that waits, is queued or is going, with its steps and the last thing it said. */
@@ -81,7 +73,7 @@ export function jobCard(first, { showApp = true } = {}) {
 
   function draw() {
     const app = appOf(run.app);
-    const details = [showApp && app?.name, inputsOf(run), versionLine(app, run)].filter(Boolean).join(' · ');
+    const details = raw([showApp && t(app?.name), inputsOf(run), versionLine(app, run)].filter(Boolean).join(' · '));
     const head = h(
       'header',
       {},
@@ -89,25 +81,25 @@ export function jobCard(first, { showApp = true } = {}) {
       h('div', { class: 'title' }, h('a', { href: `#/run/${run.id}`, class: 'strong', data: { key: `job-${run.id}` } }, run.label), h('span', { class: 'sub' }, details)),
       run.status === 'waiting'
         ? null
-        : h('div', { class: 'actions' }, button('Cancelar', { icon: 'stop', kind: 'stop', small: true, disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: `cancel-${run.id}` } })),
+        : h('div', { class: 'actions' }, button('Cancel', { icon: 'stop', kind: 'stop', small: true, disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: `cancel-${run.id}` } })),
     );
     el.className = `card job ${run.status}`;
     if (run.status === 'waiting') {
       swap(
         el,
         head,
-        h('p', { class: 'note' }, `Lo pidieron desde la terminal de tu Mac ${when(run.requestedAt)}. ${run.audience === 'everyone' ? 'Llega a todo el mundo, así que no sale sin tu permiso.' : ''}`),
+        h('p', { class: 'note' }, `Requested from your Mac's terminal ${when(run.requestedAt)}. ${run.audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : ''}`),
         h(
           'div',
           { class: 'buttons' },
-          button('Rechazar', { kind: 'ghost', onclick: () => cancelRun(run) }),
-          button('Permitir y publicar', { kind: 'danger', onclick: () => api.post(`/api/runs/${run.id}/approve`).catch((error) => toast(error.message)) }),
+          button('Decline', { kind: 'ghost', onclick: () => cancelRun(run) }),
+          button('Allow and publish', { kind: 'danger', onclick: () => api.post(`/api/runs/${run.id}/approve`).catch((error) => toast(error.message)) }),
         ),
       );
     } else if (run.status === 'queued') {
       swap(el, head, h('p', { class: 'note' }, waitingFor(run)));
     } else {
-      const note = !S.agent.online ? 'Tu Mac se desconectó. El trabajo sigue allá y esto se pone al día cuando vuelva.' : run.cancelRequested ? 'Cancelando…' : run.note;
+      const note = !S.agent.online ? "Your Mac went offline. The job goes on there, and this catches up when it's back." : run.cancelRequested ? 'Cancelling…' : run.note;
       // With a note it is waiting its turn in a queue: there is nothing to measure yet.
       swap(el, head, run.phases.length ? phaseList(run.phases) : null, !run.note && [progress, h('div', { class: 'timing' }, elapsed, eta)], note ? h('p', { class: 'note' }, note) : tail);
       stopWatching ??= watch(run.id, lastLine((line) => (tail.textContent = line)));
@@ -122,8 +114,8 @@ export function jobCard(first, { showApp = true } = {}) {
     progress.classList.toggle('unknown', !run.estimateMs);
     if (run.estimateMs) {
       bar.style.transform = `scaleX(${Math.min(0.97, spent / run.estimateMs)})`;
-      eta.textContent = spent > run.estimateMs * 1.15 ? `más que de costumbre (~${duration(run.estimateMs)})` : `de ~${duration(run.estimateMs)}`;
-    } else eta.textContent = 'primera vez: sin estimado';
+      write(eta, spent > run.estimateMs * 1.15 ? `longer than usual (~${duration(run.estimateMs)})` : `of ~${duration(run.estimateMs)}`);
+    } else write(eta, 'first time: no estimate yet');
   }
 
   draw();
@@ -162,7 +154,7 @@ export function jobList({ app = null } = {}) {
     update(change) {
       const runs = mine();
       el.hidden = !runs.length;
-      title.textContent = runs.every((r) => r.status === 'waiting') ? 'Espera tu permiso' : 'En curso';
+      write(title, runs.every((r) => r.status === 'waiting') ? 'Waiting for you' : 'Running');
       for (const [id, card] of cards) {
         if (runs.some((r) => r.id === id)) continue;
         card.dispose();
@@ -184,17 +176,17 @@ export function jobList({ app = null } = {}) {
   };
 }
 
-const FILE_NAME = { aab: 'AAB', apk: 'APK', ipa: 'IPA' };
+const FILE_NAME = { aab: 'AAB', apk: 'APK', ipa: 'IPA', zip: 'ZIP' };
 
 export function runRow(run, { showApp = true } = {}) {
   const app = appOf(run.app);
   const version = versionOf(run);
-  const line = [showApp && (app?.name ?? run.app), inputsOf(run), ...(run.artifacts ?? []).map((a) => `${FILE_NAME[a.kind] ?? a.kind} ${bytes(a.size)}${a.state === 'pruned' ? ' (ya no se guarda)' : ''}`)].filter(Boolean).join(' · ');
+  const line = [showApp && t(app?.name ?? run.app), inputsOf(run), ...(run.artifacts ?? []).map((a) => `${FILE_NAME[a.kind] ?? a.kind} ${bytes(a.size)}${a.state === 'pruned' ? t(' (no longer kept)') : ''}`)].filter(Boolean).join(' · ');
   return h(
     'a',
     { class: 'row run', href: `#/run/${run.id}`, data: { key: `run-${run.id}` } },
     badge(run.status),
-    h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, run.label), version && h('span', { class: 'version num' }, version)), line && h('span', { class: 'sub' }, line)),
+    h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, run.label), version && h('span', { class: 'version num' }, version)), line && h('span', { class: 'sub' }, raw(line))),
     h('span', { class: 'meta num' }, h('span', { class: 'ago', data: { ts: run.startedAt ?? run.requestedAt } }, when(run.startedAt ?? run.requestedAt)), h('span', {}, run.startedAt && run.endedAt ? duration(run.endedAt - run.startedAt) : STATUS[run.status])),
   );
 }
@@ -209,11 +201,11 @@ export function historyList({ app = null } = {}) {
   let failed = null;
   const list = h('div', { class: 'card list' });
   const foot = h('div', { class: 'more' });
-  const filter = segmented([{ value: 'main', label: 'Publicaciones y builds' }, { value: 'all', label: 'Todo' }], 'main', (value) => {
+  const filter = segmented([{ value: 'main', label: 'Releases and builds' }, { value: 'all', label: 'Everything' }], 'main', (value) => {
     all = value === 'all';
     fetchPage(true);
-  }, 'Qué mostrar');
-  const el = h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, 'Historial'), filter), list, foot);
+  }, 'What to show');
+  const el = h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, 'History'), filter), list, foot);
   const fits = (run) => (!app || run.app === app) && (all || MAIN_GROUPS.split(',').includes(run.group));
 
   async function fetchPage(fresh = false) {
@@ -233,12 +225,12 @@ export function historyList({ app = null } = {}) {
   }
 
   function draw() {
-    if (failed && !runs) swap(list, h('p', { class: 'empty' }, `No pude leer el historial: ${failed}`));
+    if (failed && !runs) swap(list, h('p', { class: 'empty' }, `Couldn't read the history: ${failed}`));
     else if (!runs) swap(list, [1, 2, 3].map(() => h('div', { class: 'row skeleton' }, h('i'), h('span'))));
     else if (!runs.length) {
-      swap(list, h('p', { class: 'empty' }, all ? 'Todavía no has corrido nada desde aquí.' : 'Todavía no hay publicaciones. Cada una queda aquí con su salida, su versión y el archivo que dejó.'));
+      swap(list, h('p', { class: 'empty' }, all ? "You haven't run anything from here yet." : 'No releases yet. Each one stays here with its output, its version and the file it left.'));
     } else swap(list, runs.map((run) => runRow(run, { showApp: !app })));
-    swap(foot, more && button('Ver más', { kind: 'ghost', small: true, onclick: () => fetchPage() }));
+    swap(foot, more && button('Show more', { kind: 'ghost', small: true, onclick: () => fetchPage() }));
   }
 
   draw();
@@ -295,18 +287,63 @@ export function openDialog(content) {
   return dialog;
 }
 
+/** The answers to one question: side by side when they fit, or in a list. */
+function choice(input, value, onChange) {
+  const few = input.options.length <= 4 && input.options.reduce((sum, option) => sum + t(option.label).length, 0) <= 46;
+  const control = few
+    ? segmented(input.options, value, onChange, input.label)
+    : h('select', { 'aria-label': input.label, onchange: (event) => onChange(event.target.value) }, input.options.map((option) => h('option', { value: option.value, selected: option.value === value }, option.label)));
+  return h(few ? 'div' : 'label', { class: 'field' }, h('span', { class: 'label' }, input.label), control, input.help && h('small', {}, input.help));
+}
+
+/** Which code to build: your folder as it is, or a branch, which goes to a copy of its own. `detail` says its commit. */
+function branchChoice(app, input, value, onChange, detail) {
+  const select = h('select', { 'aria-label': input.label, onchange: (event) => onChange(event.target.value) });
+  const draw = (branches) => {
+    input.options = branches;
+    const now = app.git ? `Your folder as it is now (${app.git.branch})` : 'Your folder as it is now';
+    const list = (remote) => branches.filter((branch) => branch.remote === remote).map((branch) => h('option', { value: branch.value, selected: branch.value === (select.value || value) }, raw(branch.label)));
+    const [here, there] = [list(false), list(true)];
+    swap(select, h('option', { value: '' }, now), here.length > 0 && h('optgroup', { label: 'Branches on this Mac' }, here), there.length > 0 && h('optgroup', { label: 'Branches on the server' }, there));
+  };
+  const look = button('Look for new branches', { kind: 'link', small: true, onclick: async () => {
+    look.disabled = true;
+    try {
+      // The first time, the Mac asks whether the panel can build what comes from the server.
+      if (!input.options.some((branch) => branch.remote)) toast('If your Mac asks something on its screen, answer it there');
+      draw((await api.post(`/api/apps/${app.id}/branches`)).branches);
+      toast('The branches are up to date');
+    } catch (error) {
+      toast(error.message);
+    }
+    look.disabled = false;
+  } });
+  draw(input.options);
+  return h('div', { class: 'field' }, h('span', { class: 'label' }, input.label), select, detail, h('small', {}, "A branch is built in a copy of its own: your folder isn't touched. ", app.git && look));
+}
+
+/** Whether an action opens its question. A check or a test that only could take another branch just runs. */
+export const asksFirst = (action) => ['release', 'ota', 'build'].includes(action.group) || action.inputs.some((input) => input.type !== 'branch') || Boolean(action.confirm) || action.bumps.length > 0;
+
 /** The question before running something: which app, what goes out, for whom, and from which code. */
-export function askToRun(app, action, given = {}) {
-  const values = Object.fromEntries(action.inputs.map((input) => [input.id, given[input.id] ?? input.default ?? '']));
+export function askToRun(app, action, given = null, { ask = false } = {}) {
+  // Yesterday's answer is a good first one, except for the branch: that one always starts at your folder.
+  const last = given ? null : JSON.parse(remembered(`last:${app.id}:${action.id}`, '{}'));
+  const values = Object.fromEntries(action.inputs.map((input) => {
+    const said = given?.[input.id] ?? (input.type === 'choice' ? last?.[input.id] : undefined);
+    const good = said !== undefined && (input.type === 'text' || said === '' || input.options.some((option) => option.value === said));
+    return [input.id, good ? said : input.default ?? ''];
+  }));
   const everyone = action.audience === 'everyone';
   const publishes = action.group === 'release' || action.group === 'ota';
-  const needsQuestion = publishes || action.inputs.length > 0 || action.confirm || action.bumps.length > 0;
+  const needsQuestion = ask || asksFirst(action);
 
   const start = async () => {
     const go = $('#dialog .go');
     if (go) go.disabled = true;
     try {
       const { run } = await api.post('/api/runs', { app: app.id, action: action.id, inputs: values });
+      remember(`last:${app.id}:${action.id}`, JSON.stringify(Object.fromEntries(action.inputs.filter((input) => input.type === 'choice').map((input) => [input.id, values[input.id]]))));
       keepRun(run);
       if ($('#dialog').open) $('#dialog').close();
       if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
@@ -314,14 +351,41 @@ export function askToRun(app, action, given = {}) {
     } catch (error) {
       if (!go) return toast(error.message);
       go.disabled = false;
-      $('#dialog .problem').textContent = error.message;
+      write($('#dialog .problem'), error.message);
     }
   };
   if (!needsQuestion) return start();
 
-  const version = nextVersion(app, action);
-  const { git } = app;
   const fact = (label, ...value) => h('div', {}, h('dt', {}, label), h('dd', {}, ...value));
+  const facts = h('dl', { class: 'facts' });
+  const code = action.inputs.some((input) => input.type === 'branch') ? h('span', { class: 'commit' }) : null;
+  let asked = 0;
+  function drawFacts(branch = null) {
+    // A number that already went out is never repeated, even when the branch is behind.
+    const versions = branch?.versions ? { ...branch.versions, ...Object.fromEntries(action.bumps.map((one) => [one, Math.max(branch.versions[one] ?? 0, app.versions[one] ?? 0) || null])) } : app.versions;
+    const version = nextVersion({ versions }, action);
+    const git = branch ? { branch: branch.label, commit: branch.commit, subject: branch.subject, changes: 0 } : app.git;
+    const commit = git && [h('span', { class: 'mono' }, raw(code ? git.commit : `${git.branch} · ${git.commit}`)), (branch || code) && git.subject && h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)];
+    if (code) swap(code, commit);
+    swap(
+      facts,
+      version && fact('Version', h('span', { class: 'num strong' }, raw(version))),
+      action.audience && fact('Who gets it', h('span', { class: everyone ? 'bad strong' : '' }, everyone ? 'Everyone' : 'Your testers')),
+      git && !code && fact('Code', ...commit.filter(Boolean)),
+      action.estimateMs && fact('Usually takes', duration(action.estimateMs)),
+    );
+    facts.hidden = !facts.children.length;
+  }
+  async function pickBranch(input, value) {
+    values.branch = value;
+    const branch = input.options.find((option) => option.value === value) ?? null;
+    drawFacts(branch);
+    const turn = ++asked;
+    if (!branch || !app.git) return;
+    const more = await api.get(`/api/apps/${app.id}/branch?ref=${encodeURIComponent(value)}`).catch(() => null);
+    if (more && turn === asked) drawFacts({ ...branch, ...more });
+  }
+  drawFacts();
   openDialog(
     h(
       'form',
@@ -332,25 +396,20 @@ export function askToRun(app, action, given = {}) {
           start();
         },
       },
-      h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, `${publishes ? 'Publicar' : 'Correr en'} ${app.name}`), h('p', { class: 'sub' }, action.label))),
+      h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system ? action.label : [publishes ? 'Publish' : 'Run in', ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, action.label))),
       action.inputs.map((input) =>
         input.type === 'choice'
-          ? h('div', { class: 'field' }, h('span', { class: 'label' }, input.label), segmented(input.options, values[input.id], (value) => (values[input.id] = value), input.label), input.help && h('small', {}, input.help))
-          : h('label', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' opcional')),
+          ? choice(input, values[input.id], (value) => (values[input.id] = value))
+          : input.type === 'branch'
+          ? branchChoice(app, input, values.branch, (value) => pickBranch(input, value), code)
+          : h('label', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')),
               h('textarea', { rows: 3, maxlength: input.max, required: input.required, value: values[input.id], oninput: (event) => (values[input.id] = event.target.value) }), input.help && h('small', {}, input.help)),
       ),
-      h(
-        'dl',
-        { class: 'facts' },
-        version && fact('Versión', h('span', { class: 'num strong' }, version)),
-        action.audience && fact('Quién la recibe', h('span', { class: everyone ? 'bad strong' : '' }, everyone ? 'Todo el mundo' : 'Tus testers')),
-        git && fact('Código', h('span', { class: 'mono' }, `${git.branch} · ${git.commit}`), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 cambio sin commit' : `${git.changes} cambios sin commit`)),
-        action.estimateMs && fact('Suele tardar', duration(action.estimateMs)),
-      ),
+      facts,
       action.confirm && h('p', { class: 'sub' }, action.confirm),
-      !S.agent.online && h('p', { class: 'note' }, 'Tu Mac no está conectada: esto queda en la cola y empieza cuando vuelva, si es en menos de 12h.'),
+      !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h."),
       h('p', { class: 'problem', role: 'alert' }),
-      h('div', { class: 'buttons' }, button('Cancelar', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publicar para todos' : publishes ? 'Publicar' : 'Correr')),
+      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : publishes ? 'Publish' : app.system ? 'Install' : 'Run')),
     ),
   );
 }
@@ -358,7 +417,7 @@ export function askToRun(app, action, given = {}) {
 /** One line about the Mac that builds. */
 export function macLine() {
   const { online, host, seenAt } = S.agent;
-  if (!S.online) return { state: 'off', text: 'Sin conexión con el panel' };
-  if (online) return { state: 'on', text: 'Mac conectada', title: host };
-  return { state: 'off', text: seenAt ? `Mac desconectada ${when(seenAt)}` : 'Tu Mac nunca se ha conectado', title: host };
+  if (!S.online) return { state: 'off', text: 'No connection to the panel' };
+  if (online) return { state: 'on', text: 'Mac connected', title: host };
+  return { state: 'off', text: seenAt ? `Mac offline, last seen ${when(seenAt)}` : 'Your Mac has never connected', title: host };
 }

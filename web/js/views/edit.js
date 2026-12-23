@@ -1,8 +1,9 @@
 // Changing an app: its name, what it publishes with, its actions, or taking it out of the panel.
 
+import { ADDONS } from '../../shared/addons.mjs';
 import { GROUPS } from '../../shared/definition.mjs';
 import { api } from '../api.js';
-import { button, h, icon, swap, toast } from '../dom.js';
+import { button, h, icon, raw, swap, toast, write } from '../dom.js';
 import { appIcon, openDialog, segmented } from '../parts.js';
 import { appOf, S } from '../state.js';
 import { busy, commandList, field, input, recipePicker, setupFields, taskPicker } from './form.js';
@@ -11,8 +12,8 @@ export function editView([id]) {
   const el = h('div', { class: 'page narrow' });
   const app = appOf(id);
   if (!app) {
-    el.append(h('h1', {}, 'Esa app no está en el panel'));
-    return { el, title: 'Editar', update() {} };
+    el.append(h('h1', {}, "That app isn't in the panel"));
+    return { el, title: 'Edit', update() {} };
   }
 
   const changes = new Map();
@@ -20,9 +21,10 @@ export function editView([id]) {
   const recipes = new Set();
   const tasks = new Map();
   const commands = [];
-  const draft = { name: app.name, kind: app.setup?.kind ?? null, packages: { ...app.packages }, setup: { ...app.setup }, schemes: [], found: {} };
+  const draft = { name: app.name, kind: app.setup?.kind ?? null, packages: { ...app.packages }, setup: { ...app.setup }, options: app.options ?? {}, edited: true, found: {} };
+  const addons = {};
   const needs = setupFields(draft);
-  const needsTitle = h('h2', {}, 'Con qué se publica');
+  const needsTitle = h('h2', {}, "What it's published with");
   const problem = h('p', { class: 'problem', role: 'alert' });
   const change = (action, name, value) => changes.set(action.id, { ...(changes.get(action.id) ?? { id: action.id }), [name]: value });
 
@@ -35,30 +37,30 @@ export function editView([id]) {
   const row = (action) => {
     const reach = h('div', { class: 'field' });
     let { group } = action;
-    const drawReach = () => swap(reach, !action.recipe && ['release', 'ota'].includes(group) && [h('span', { class: 'label' }, 'A quién llega'), segmented([{ value: '', label: 'Nadie' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Todos' }], action.audience ?? '', (value) => change(action, 'audience', value || null), 'A quién llega')]);
+    const drawReach = () => swap(reach, !action.recipe && ['release', 'ota'].includes(group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented([{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }], action.audience ?? '', (value) => change(action, 'audience', value || null), 'Who it reaches')]);
     drawReach();
     const item = h(
       'details',
       { class: 'row task' },
-      h('summary', {}, h('span', { class: 'main' }, h('span', { class: 'strong' }, action.label), action.recipe ? h('span', { class: 'sub' }, 'Lista para usar') : h('code', { class: 'mono' }, action.command)), h('span', { class: 'sub' }, action.hidden ? 'escondida' : GROUPS.find((g) => g.id === action.group).label), icon('down', 'chevron')),
+      h('summary', {}, h('span', { class: 'main' }, h('span', { class: 'strong' }, action.label), action.recipe ? h('span', { class: 'sub' }, 'Ready-made') : h('code', { class: 'mono' }, raw(action.command))), h('span', { class: 'sub' }, action.hidden ? 'hidden' : GROUPS.find((g) => g.id === action.group).label), icon('down', 'chevron')),
       h(
         'div',
         { class: 'task-fields' },
-        field('Nombre en el panel', input(action.label, (value) => change(action, 'label', value), { maxlength: 60 })),
-        field('Sección', h('select', { onchange: (event) => {
+        field('Name in the panel', input(action.label, (value) => change(action, 'label', value), { maxlength: 60 })),
+        field('Section', h('select', { onchange: (event) => {
           group = event.target.value;
           change(action, 'group', group);
           drawReach();
         } }, GROUPS.map((g) => h('option', { value: g.id, selected: g.id === action.group }, g.label)))),
         reach,
-        field('Descripción', input(action.description, (value) => change(action, 'description', value || null)), { wide: true, optional: true }),
+        field('Description', input(action.description, (value) => change(action, 'description', value || null)), { wide: true, optional: true }),
         h('div', { class: 'buttons wide' },
-          button(action.hidden ? 'Mostrar' : 'Esconder', { kind: 'ghost', small: true, onclick: (event) => {
+          button(action.hidden ? 'Show' : 'Hide', { kind: 'ghost', small: true, onclick: (event) => {
             const hidden = !(changes.get(action.id)?.hidden ?? action.hidden);
             change(action, 'hidden', hidden);
-            event.currentTarget.textContent = hidden ? 'Mostrar' : 'Esconder';
+            write(event.currentTarget, hidden ? 'Show' : 'Hide');
           } }),
-          button('Quitar', { kind: 'stop', small: true, onclick: () => {
+          button('Remove', { kind: 'stop', small: true, onclick: () => {
             removed.add(action.id);
             item.remove();
             drawNeeds();
@@ -69,17 +71,17 @@ export function editView([id]) {
   };
 
   const more = h('div', { class: 'section' });
-  const findMore = button('Agregar más acciones', { icon: 'plus', kind: 'ghost', onclick: async () => {
-    if (!S.agent.online) return toast('Tu Mac no está conectada');
+  const findMore = button('Add more actions', { icon: 'plus', kind: 'ghost', onclick: async () => {
+    if (!S.agent.online) return toast('Your Mac is offline');
     try {
-      const { project } = await busy(findMore, 'Mirando el proyecto', () => api.post('/api/projects/inspect', { folder: app.folder }));
-      Object.assign(draft, { kind: draft.kind ?? project.kind, schemes: project.setup?.schemes ?? [], found: project.setup ?? {} });
+      const { project } = await busy(findMore, 'Looking at the project', () => api.post('/api/projects/inspect', { folder: app.folder }));
+      Object.assign(draft, { kind: draft.kind ?? project.kind, options: project.options ?? {}, found: project.setup ?? {} });
       draft.packages = { ...project.packages, ...Object.fromEntries(Object.entries(draft.packages).filter(([, value]) => value)) };
       draft.setup.signing ??= project.setup?.signing ?? null;
       const known = app.actions.map((a) => a.command);
-      const ready = recipePicker(project.kind, recipes, drawNeeds, { except: app.actions.map((a) => a.recipe).filter(Boolean) });
+      const ready = recipePicker(project.platforms, recipes, drawNeeds, { except: app.actions.map((a) => a.recipe).filter(Boolean) });
       const lanes = taskPicker((project.tasks ?? []).filter((t) => !known.some((command) => command === t.command || command.startsWith(`${t.command} `))), tasks);
-      swap(more, ready && [h('h2', {}, 'Listo para usar'), ready], lanes && [h('h2', {}, 'Del proyecto'), lanes], h('h2', {}, 'Un comando tuyo'), commandList(commands));
+      swap(more, ready && [h('h2', {}, 'Ready to use'), ready], lanes && [h('h2', {}, 'From the project'), lanes], h('h2', {}, 'A command of your own'), commandList(commands));
       drawNeeds();
     } catch (error) {
       toast(error.message);
@@ -87,22 +89,22 @@ export function editView([id]) {
   } });
   more.append(findMore);
 
-  const save = button('Guardar', { kind: 'primary', onclick: async () => {
+  const save = button('Save', { kind: 'primary', onclick: async () => {
     problem.textContent = '';
     try {
-      const body = { name: draft.name, packages: draft.packages, setup: needs.value, actions: [...changes.values()].filter((a) => !removed.has(a.id)), remove: [...removed], recipes: [...recipes], tasks: [...tasks.values()], commands };
-      await busy(save, commands.length ? 'Confírmalo en tu Mac' : 'Guardando', () => api.patch(`/api/apps/${id}`, body));
-      toast('Guardado');
+      const body = { name: draft.name, packages: draft.packages, setup: needs.value, actions: [...changes.values()].filter((a) => !removed.has(a.id)), remove: [...removed], recipes: [...recipes], tasks: [...tasks.values()], commands, addons };
+      await busy(save, commands.length ? 'Confirm it on your Mac' : 'Saving', () => api.patch(`/api/apps/${id}`, body));
+      toast('Saved');
       location.hash = `#/app/${id}`;
     } catch (error) {
-      problem.textContent = error.message;
+      write(problem, error.message);
     }
   } });
 
   const askToRemove = () => {
     const dialog = openDialog(
-      h('div', { class: 'ask' }, h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, `¿Quitar ${app.name} del panel?`), h('p', { class: 'sub' }, 'Su carpeta no se toca y su historial se queda. Puedes agregarla otra vez cuando quieras.'))),
-        h('div', { class: 'buttons' }, button('Cancelar', { kind: 'ghost', onclick: () => dialog.close() }), button('Quitar del panel', { kind: 'danger', onclick: async () => {
+      h('div', { class: 'ask' }, h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, `Remove ${app.name} from the panel?`), h('p', { class: 'sub' }, 'Its folder is not touched and its history stays. You can add it again whenever you want.'))),
+        h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => dialog.close() }), button('Remove from the panel', { kind: 'danger', onclick: async () => {
           try {
             await api.delete(`/api/apps/${id}`);
             dialog.close();
@@ -117,16 +119,21 @@ export function editView([id]) {
 
   drawNeeds();
   el.append(
-    h('header', { class: 'page-head' }, appIcon(app, 48), h('div', { class: 'title' }, h('h1', {}, `Editar ${app.name}`), h('p', { class: 'sub' }, app.folder))),
+    h('header', { class: 'page-head' }, appIcon(app, 48), h('div', { class: 'title' }, h('h1', {}, `Edit ${app.name}`), h('p', { class: 'sub' }, raw(app.folder)))),
     h('div', { class: 'section steps' },
-      h('div', { class: 'card form' }, field('Nombre', input(app.name, (value) => (draft.name = value), { maxlength: 40 }))),
+      h('div', { class: 'card form' }, field('Name', input(app.name, (value) => (draft.name = value), { maxlength: 40 }))),
       needsTitle,
       needs.el,
-      h('h2', {}, 'Acciones'),
-      app.actions.length ? h('div', { class: 'card list tasks' }, app.actions.map(row)) : h('p', { class: 'card empty' }, 'Todavía no tiene ninguna.'),
+      h('h2', {}, 'Actions'),
+      app.actions.length ? h('div', { class: 'card list tasks' }, app.actions.map(row)) : h('p', { class: 'card empty' }, 'It has none yet.'),
       more,
+      app.addons.length > 0 && [
+        h('h2', {}, 'Build faster'),
+        h('div', { class: 'card list' }, app.addons.map(({ id, on, missing }) =>
+          h('div', { class: 'row task' }, h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked: on, onchange: (event) => (addons[id] = event.target.checked) }), h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, ADDONS[id].label), missing && h('span', { class: 'tag' }, 'not installed')), h('span', { class: 'sub' }, ADDONS[id].description)))))),
+      ],
       problem,
-      h('div', { class: 'buttons' }, button('Quitar del panel', { kind: 'stop', class: 'left', onclick: askToRemove }), h('a', { class: 'btn ghost', href: `#/app/${id}` }, 'Cancelar'), save)),
+      h('div', { class: 'buttons' }, button('Remove from the panel', { kind: 'stop', class: 'left', onclick: askToRemove }), h('a', { class: 'btn ghost', href: `#/app/${id}` }, 'Cancel'), save)),
   );
-  return { el, title: `Editar ${app.name}`, app: id, update() {} };
+  return { el, title: `Edit ${app.name}`, app: id, update() {} };
 }

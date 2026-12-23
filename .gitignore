@@ -2,7 +2,7 @@ node_modules/
 .DS_Store
 *.log
 
-# Nada de esto va nunca en el repositorio.
+# None of this ever goes in the repository.
 .env
 .env.*
 !.env.example

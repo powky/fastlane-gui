@@ -5,482 +5,401 @@
 <h1 align="center">fastlane-gui</h1>
 
 <p align="center">
-  Publica todas tus apps en Google Play y TestFlight desde un panel web,
-  en la computadora o en el teléfono. Tu Mac compila, y tus llaves nunca
-  salen de ella.
+  Build, sign and publish all your mobile apps from a browser or your phone.<br>
+  Your Mac does the work, and your keys never leave it.
 </p>
+
+<p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
 
 <p align="center">
-  <a href="#instalarlo">Instalarlo</a> ·
-  <a href="#los-secretos-que-necesita">Los secretos que necesita</a> ·
-  <a href="#agregar-una-app">Agregar una app</a> ·
-  <a href="#seguridad">Seguridad</a> ·
-  <a href="#probarlo-sin-publicar-nada">Pruébalo con datos de ejemplo</a>
+  <a href="#install-it">Install it</a> ·
+  <a href="#any-kind-of-app">Any kind of app</a> ·
+  <a href="#in-your-homelab">Homelab</a> ·
+  <a href="#let-your-ai-set-it-up">Let your AI set it up</a> ·
+  <a href="#the-secrets-it-needs">The secrets it needs</a> ·
+  <a href="#security">Security</a>
 </p>
 
-![El panel con un build en marcha: los pasos que lleva, cuánto le falta, las apps con sus versiones y el historial de publicaciones](docs/images/home.png)
+![The panel with a build going: its steps, how much is left, the apps with their versions and the history of releases](docs/images/home.png)
 
-[fastlane](https://fastlane.tools) hace todo el trabajo de compilar, firmar y
-subir una app, pero vive en la terminal. fastlane-gui le pone encima un panel
-para todas tus apps: eliges una, le das a **Publicar** y miras cómo va.
+[fastlane](https://fastlane.tools) does all the work of building, signing and uploading an app, but it lives in the
+terminal. fastlane-gui puts a panel on top of it for all your apps: you pick one, press **Publish** and watch it go.
 
-<sub>Todas las capturas usan apps inventadas, las mismas que puedes
-[probar](#probarlo-sin-publicar-nada) sin publicar nada.</sub>
+<sub>Every screenshot uses made-up apps, the same ones you can [try](#try-it-without-publishing-anything).</sub>
 
-## Qué hace
+## Install it
 
-- **Publica con un botón.** En la pista interna o cerrada de Google Play y en
-  TestFlight. Antes de empezar te enseña qué versión sale, quién la recibe y
-  de qué commit.
-- **No necesita que sepas fastlane.** Trae acciones listas para Expo, React
-  Native, Flutter, Android y Xcode: dices dónde está la app y con qué cuenta
-  se publica.
-- **Respeta lo que ya tienes.** Si tu proyecto tiene un `Fastfile` o scripts
-  en `package.json`, los encuentra y los pone como botones.
-- **Enseña por dónde va**, con sus pasos, un estimado y la salida en vivo. Si
-  falla, saca de la salida las líneas que dicen por qué.
-- **Guarda todo.** Cada publicación queda con su salida, su versión, su commit
-  y su AAB, APK o IPA, en una base SQLite que se copia cada día.
-- **Aguanta los cortes.** Si se cae la red o se reinicia el panel, el build
-  sigue y todo se pone al día después.
-- **Se maneja también desde la terminal**, así que sirve para tus scripts y
-  para agentes como Claude Code.
-
-## Cómo se ve
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/app.png" alt="La pantalla de una app: su versión, los números de build, el código y las acciones para publicar">
-      <p align="center"><b>Cada app</b>, con lo que puede publicar</p>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/publish.png" alt="La pregunta antes de publicar: la pista, las novedades, la versión, quién la recibe y el commit">
-      <p align="center"><b>Antes de publicar</b>, qué sale y para quién</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/run.png" alt="Una publicación terminada, con sus pasos, el archivo que dejó y su salida completa">
-      <p align="center"><b>Cada publicación</b>, con su salida y su archivo</p>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/create.png" alt="El formulario para crear una app: qué quieres hacer con ella y con qué se publica">
-      <p align="center"><b>Crear una app</b> sin escribir un Fastfile</p>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <img src="docs/images/phone-home.png" alt="Las apps y un build en marcha, en el teléfono" width="200">
-  &nbsp;
-  <img src="docs/images/phone-app.png" alt="Una app, en el teléfono" width="200">
-  &nbsp;
-  <img src="docs/images/phone-run.png" alt="Una publicación terminada, en el teléfono" width="200">
-  &nbsp;
-  <img src="docs/images/phone-create.png" alt="Crear una app desde el teléfono" width="200">
-</p>
-
-## Lo que hace falta
-
-- **Una Mac.** Apple solo deja compilar para iOS en macOS.
-- **[Node](https://nodejs.org) 24 o más nuevo.** Nada más que instalar con
-  npm: el panel no tiene dependencias.
-- **[fastlane](https://docs.fastlane.tools/getting-started/ios/setup/)**:
-  `brew install fastlane`.
-- **Para Android:** Java y el SDK de Android, como para compilar tu app. Flutter
-  pide además las *Command-line Tools* del SDK; `flutter doctor` te dice si
-  faltan.
-- **Para iOS:** Xcode, con tu cuenta de Apple abierta en Settings → Accounts.
-- **Si quieres**, un server Linux que esté siempre encendido, para que el
-  panel responda aunque la Mac duerma.
-
-## Los secretos que necesita
-
-**Ninguno va en este repositorio.** Los archivos se quedan en tu Mac, y al panel
-solo le dices en qué ruta están. Lo único que llega a saber de ellos es si
-existen y, de la cuenta de Google, el correo que tienes que invitar.
-
-### Los de las tiendas
-
-| Secreto | Para qué | De dónde sale | Dónde queda |
-| --- | --- | --- | --- |
-| **Llave JSON de una cuenta de servicio** | Publicar en Google Play | [Google Cloud](https://console.cloud.google.com/iam-admin/serviceaccounts) | Donde tú quieras, en tu Mac |
-| **Llave de subida** (`.jks` o `.p12`) y su **`key.properties`** | Firmar los builds de Android | La tuya de siempre, o la crea el panel | En tu proyecto, o en `~/.fastlane-gui/keys/` |
-| **Llave de API** (`.p8`) | Subir a TestFlight | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) | Donde tú quieras, en tu Mac |
-| **Key ID**, **Issuer ID** y **Team ID** | Decir de quién es esa llave y con qué equipo se firma. No son secretos | App Store Connect y [Apple Developer](https://developer.apple.com/account) | `~/.fastlane-gui/accounts.json`, en tu Mac |
-
-Solo necesitas los de la tienda donde publicas. Una misma cuenta sirve para
-todas tus apps: se guarda una vez, en **Ajustes → Cuentas de las tiendas**.
-
-<details>
-<summary><b>Google Play, paso a paso</b></summary>
-
-1. En [Google Cloud](https://console.cloud.google.com), crea un proyecto o usa
-   uno que ya tengas, y activa la **Google Play Android Developer API**.
-2. En **IAM y administración → Cuentas de servicio**, crea una. No le des
-   ningún rol: sus permisos se dan en Play Console.
-3. En esa cuenta, **Claves → Agregar clave → JSON**. Se descarga un archivo:
-   guárdalo fuera de cualquier repositorio, por ejemplo en `~/llaves/`, con
-   `chmod 600`.
-4. En [Play Console](https://play.google.com/console), **Usuarios y permisos →
-   Invitar a usuarios nuevos**, con el correo de la cuenta de servicio (el
-   panel te lo enseña con un botón para copiarlo). Dale solo las apps que va a
-   publicar, y solo el permiso **Lanzar apps a los segmentos de pruebas**: con
-   ese no puede publicar en producción.
-5. **La primera versión de una app nueva se sube a mano** en Play Console.
-   Hasta entonces la API no la conoce.
-
-Para comprobarlo, corre **Qué hay en Google Play** en la app: no cambia nada.
-
-</details>
-
-<details>
-<summary><b>La firma de Android, paso a paso</b></summary>
-
-Es la *llave de subida*: con ella Google comprueba que el bundle es tuyo. Si la
-app ya está en Google Play, tiene que ser la misma de siempre.
-
-El panel la lee de un `key.properties`, el mismo archivo que usan las guías de
-Flutter y de Android:
-
-```properties
-storeFile=/Users/tu-usuario/llaves/mi-app/upload-keystore.jks
-storePassword=…
-keyAlias=upload
-keyPassword=…
-```
-
-- Si tu proyecto ya tiene uno en `android/`, el panel lo encuentra.
-- Si la app es nueva, **Crear una llave nueva** la hace por ti con una
-  contraseña al azar. Queda en `~/.fastlane-gui/keys/<paquete>/`.
-
-**Guarda la llave y su `key.properties` en tu gestor de contraseñas.** Si los
-pierdes, tienes que pedirle a Google que te cambie la llave de subida.
-
-La contraseña llega a Gradle por el entorno: no sale en la salida ni en la
-lista de procesos.
-
-</details>
-
-<details>
-<summary><b>App Store Connect, paso a paso</b></summary>
-
-1. En [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api),
-   **Usuarios y acceso → Integraciones → App Store Connect API**, crea una
-   llave de equipo con el rol **App Manager**.
-2. Descarga el `.p8`. **Apple solo lo deja bajar una vez**: guárdalo en tu Mac,
-   fuera de cualquier repositorio, y en tu gestor de contraseñas.
-3. Anota el **Key ID**, que está junto a la llave, y el **Issuer ID**, arriba
-   en esa misma página.
-4. El **Team ID** está en [developer.apple.com](https://developer.apple.com/account)
-   → Membership.
-5. La app tiene que existir en App Store Connect, con su bundle ID.
-
-Quien firma es tu cuenta de Apple abierta en Xcode; la llave es para subir y
-para saber qué número de build sigue.
-
-</details>
-
-### Los del panel
-
-| Secreto | Para qué | De dónde sale | Dónde queda |
-| --- | --- | --- | --- |
-| **Contraseña del panel** | Entrar desde el teléfono u otra computadora | La creas tú en **Ajustes** | En la base, como huella scrypt |
-| **Token de la Mac** | Que solo tu Mac pueda recibir trabajos | Lo inventa `install.sh` | `~/.fastlane-gui/config.json`, y en la base solo su huella |
-| **Tu llave de ssh** | Llegar al server, si usas uno | La que ya usas para entrar | `~/.ssh`, donde siempre |
-
-Los `.env` de tus proyectos se quedan donde están. El agente los lee en tu Mac,
-solo para [tapar sus valores](#seguridad) en la salida.
-
-## Instalarlo
+On a Mac, or on Linux if you only build for Android:
 
 ```bash
-git clone https://github.com/powky/fastlane-gui.git
-cd fastlane-gui
+curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash
 ```
 
-### Todo en tu Mac
-
-Lo más simple. El panel responde mientras la Mac esté despierta.
-
-```bash
-./install.sh
-```
-
-### Con un server que siempre está encendido
-
-El panel, la cola y el historial viven en el server, y la Mac se conecta sola
-por un túnel de ssh. Si la Mac duerme, lo que pidas espera hasta 12h a que
-vuelva.
-
-```bash
-./install.sh --server usuario@mi-server
-```
-
-El server necesita Linux con systemd, Node 24 o más nuevo, y que puedas entrar
-por ssh con tu llave. Con `--jump usuario@otro-equipo` la Mac prueba ese camino
-cuando no llega directo, por ejemplo por una VPN.
-
-### Entrar
+Then open it, already signed in:
 
 ```bash
 fastlane-gui open
 ```
 
-Abre el panel en tu Mac, ya con tu sesión, en
-[fastlane.localhost:4970](http://fastlane.localhost:4970).
+That's all. It has no dependencies: it only needs [Node](https://nodejs.org) 24 or newer, and offers to install it if
+you don't have it. What your apps need to build, like Java, the Android SDK or CocoaPods, [it finds and installs for
+you](#it-installs-what-is-missing).
 
-**Desde el teléfono u otra computadora** hacen falta dos cosas, porque de fábrica
-el panel solo le responde a tu Mac:
-
-1. Ábrelo a tu red con `./install.sh --lan`. Queda en `http://<dirección>:4970`,
-   con la dirección del server o la de tu Mac, según dónde viva. Con `--local`
-   se vuelve a cerrar.
-2. Crea una contraseña en **Ajustes**. Hasta que la crees, nadie más puede
-   entrar.
-
-### Actualizarlo y quitarlo
+<details>
+<summary><b>I'd rather read it before running it</b></summary>
 
 ```bash
-git pull && ./install.sh
+git clone https://github.com/powky/fastlane-gui.git
+cd fastlane-gui
+./install.sh
 ```
 
-Recuerda tus opciones, y no toca tus apps, el historial ni lo que esté
-compilando. Para quitarlo de la Mac, `./install.sh --uninstall`: deja tus datos
-en `~/.fastlane-gui`. Si usas un server, ahí se apaga con
-`systemctl --user disable --now fastlane-gui`.
+`./install.sh --help` says everything it can do. It leaves the program in `~/.local/lib/fastlane-gui`, your
+configuration in `~/.fastlane-gui`, and a background service that macOS or systemd keeps running.
 
-## Agregar una app
+</details>
 
-**Agregar app** busca los proyectos que tienes en `~/dev` y te deja elegir uno.
-Con **Crear a mano** le dices tú la carpeta. En los dos casos eliges qué
-quieres hacer con ella:
+## Let your AI set it up
 
-- **Acciones listas para usar.** No hace falta que el proyecto tenga fastlane.
+Paste this to Claude Code, Codex, Cursor or whichever you use:
 
-  | Acción | Expo | React Native | Flutter | Android | Xcode |
-  | --- | :-: | :-: | :-: | :-: | :-: |
-  | Prueba en Google Play (interna o cerrada) | ✓ | ✓ | ✓ | ✓ | |
-  | TestFlight | ✓ | ✓ | ✓ | | ✓ |
-  | Bundle de Google Play, sin subirlo | ✓ | ✓ | ✓ | ✓ | |
-  | APK para instalar a mano | ✓ | ✓ | ✓ | ✓ | |
-  | Qué hay en Google Play | ✓ | ✓ | ✓ | ✓ | |
+```text
+Read https://raw.githubusercontent.com/powky/fastlane-gui/main/AGENTS.md and set up fastlane-gui on this computer with my apps.
+```
 
-  El número de build sale de la tienda: el último que tenga, más uno. Si tu
-  proyecto ya se numera solo, se respeta. No se escribe nada en él, salvo lo que
-  deja su propia compilación.
-- **Lo que el proyecto ya sabe hacer**: las lanes de su `Fastfile` y los scripts
-  de su `package.json`.
-- **Un comando tuyo.** Como va a correr en tu Mac, tu Mac te pregunta antes de
-  aceptarlo.
+[AGENTS.md](AGENTS.md) tells it what the tool is, every step of the setup and how to check it, what it must never do, and
+how to build and publish for you afterwards. It never needs your passwords: only the paths of your keys.
 
-Pasar a producción se queda en Play Console y en App Store Connect, con tu
-clic.
+## What it does
 
-## Desde la terminal
+- **Publishes with a button** to the testing tracks of Google Play and to TestFlight. Before starting it shows which
+  version goes out, who gets it and from which commit.
+- **Makes signed files without uploading them**: an APK for a phone, an AAB, both, an IPA, or the app for the simulator.
+- **Lets you choose what to build**: the flavor and build type on Android, the scheme and configuration on iOS, the
+  profile of `eas.json`, and [the branch](#another-branch-without-touching-yours).
+- **Respects what you already have.** The lanes of your `Fastfile` and the scripts of your `package.json` become
+  buttons.
+- **Shows how it is going**, with its steps, an estimate and the output live. If it fails, it picks out the lines that say
+  why.
+- **Keeps everything**: the output, the version, the commit and the file of each release, in a SQLite database that is
+  backed up every day.
+- **Survives cuts.** If the network falls or the panel restarts, the build goes on and everything catches up later.
+- **Speaks English and Spanish**, on a computer and on a phone.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/app.png" alt="The page of an app: its version, its build numbers, its code and what it can publish">
+      <p align="center"><b>Each app</b>, with what it can do</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/build.png" alt="The question before building: the flavor, APK or AAB, the processors and the branch">
+      <p align="center"><b>What to build</b>: flavor, format and branch</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/run.png" alt="A finished build, with its steps, the APK and the AAB it left and its whole output">
+      <p align="center"><b>Each build</b>, with its output and its files</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/missing.png" alt="The page of a Flutter app that says that Flutter is missing, with a button to install it">
+      <p align="center"><b>What is missing</b>, with a button to install it</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/phone-home.png" alt="The apps and a build going, on a phone" width="200">
+  &nbsp;
+  <img src="docs/images/phone-app.png" alt="An app, on a phone" width="200">
+  &nbsp;
+  <img src="docs/images/phone-build.png" alt="Choosing what to build, on a phone" width="200">
+  &nbsp;
+  <img src="docs/images/phone-run.png" alt="A finished build, on a phone" width="200">
+</p>
+
+## Any kind of app
+
+**Add an app** looks for the projects in `~/dev` and recognizes each one by its files. It doesn't matter whether it has
+fastlane or not.
+
+| Project | It takes care of |
+| --- | --- |
+| **Expo** | The packages, `expo prebuild` when `android/` and `ios/` aren't in git, and CocoaPods |
+| **React Native** | The packages and CocoaPods |
+| **Flutter** | Its packages, the Dart that `build_runner` generates, and CocoaPods |
+| **Capacitor** | The packages, building the web and `cap sync` |
+| **Kotlin or Java** | Gradle, with the Java that your version of Gradle takes |
+| **Swift or Objective-C** | CocoaPods, Carthage, Swift packages, and the project if XcodeGen or Tuist make it |
+| **Kotlin Multiplatform** | Both sides |
+| **Anything else** | You write its command, and your Mac asks you before taking it |
+
+The packages are installed with the manager of the project: npm, pnpm, Yarn or Bun, also in a monorepo. They are only
+installed again when the lock file changes.
+
+| It can | Expo | React Native | Flutter | Capacitor | Kotlin | Swift |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| Publish to Google Play testing | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| Publish to TestFlight | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Signed APK, AAB or both | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| Signed IPA | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| App for the simulator | ✓ | ✓ | ✓ | ✓ | | ✓ |
+
+When it publishes, the build number comes from the store: the last one it has, plus one. If your project already numbers
+itself, it is respected. Nothing is written in your project except what its own build leaves. Going to production stays
+in Play Console and App Store Connect, with your click.
+
+### Another branch, without touching yours
+
+Choose a branch, from your Mac or from the server, and it is built in a copy of its own. Your folder stays as it is,
+with whatever you had half done: at most, a build number that went out is written down in it. The copy brings the files
+that git ignores and a build needs, like `.env` or `google-services.json`, and keeps its dependencies for the next time.
+The branches of the server show up after **Look for new branches**.
+
+### It installs what is missing
 
 ```bash
-fastlane-gui                                   # la Mac, lo que corre y tus apps
-fastlane-gui actions mi-app                    # lo que puede hacer, y con qué datos
-fastlane-gui run mi-app google-play --track internal --notes "Arreglos"
-fastlane-gui logs last                         # la salida del último
+fastlane-gui doctor          # what your apps need, what is there and where
+fastlane-gui doctor --fix    # installs what is missing with Homebrew
+```
+
+It looks at what each project asks for (its Gradle, its `.nvmrc`, its Podfile, its lock file) and not at a fixed list.
+Where it found each thing stays remembered, and every build starts with it: it doesn't matter if your terminal doesn't
+know where Java or the Android SDK are. The panel says it too, with a button to install.
+
+### Faster builds, if you want
+
+The panel suggests the ones that fit each app, and you turn them on with a click. They only change how it builds, never
+your project.
+
+| Add-on | What it does | For |
+| --- | --- | --- |
+| **ccache** | Remembers the C++ that was already compiled | Expo, React Native, Flutter, Android |
+| **Gradle cache** | Reuses what each step left, and runs steps at the same time | Android |
+| **More memory for Gradle** | 4GB instead of 2GB, with 16GB of memory or more | Android |
+| **Only phone processors** | Leaves out x86, which almost only emulators use | Expo, React Native |
+| **Keep the native folder** | Doesn't run `prebuild` again when nothing native changed | Expo |
+| **Xcode compilation cache** | Remembers the Swift, C and Objective-C that was already compiled | iOS, with Xcode 26 or newer |
+
+With a real Expo app on a Mac with an M3 and 16GB, building again after changing only JavaScript went **from 4min 51s to
+43s** with ccache, the Gradle cache, more memory and the native folder kept.
+
+## In your homelab
+
+The panel can live on a server that is always on, and the Mac connects to it on its own. If the Mac sleeps, what you ask
+for waits up to 12h for it to come back.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash -s -- --server you@server --lan
+```
+
+```
+ your phone ────►  server, always on               your Mac
+ your laptop       the panel, its queue and  ◄──── the agent, your code and your keys
+                   its database             ssh    gradle · xcodebuild · fastlane
+```
+
+It works with systemd or with Docker. **[The homelab guide](docs/homelab.md)** has all of it: Docker, only Linux for
+Android, your own domain with HTTPS, Tailscale, backups and moving to another server.
+
+## The secrets it needs
+
+**None of them goes in this repository or to the panel.** The files stay on your Mac, and all you say is where they are.
+You only need the ones of the store you publish to. For an APK, only the Android key, which it can make for you.
+
+| Secret | What for | Where it comes from | Where it stays |
+| --- | --- | --- | --- |
+| **JSON key of a service account** | Publishing on Google Play | [Google Cloud](https://console.cloud.google.com/iam-admin/serviceaccounts) | Wherever you want, on your Mac |
+| **Upload key** (`.jks` or `.p12`) and its **`key.properties`** | Signing the Android builds | The one you always use, or the panel makes it | In your project, or in `~/.fastlane-gui/keys/` |
+| **API key** (`.p8`) | Uploading to TestFlight | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api) | Wherever you want, on your Mac |
+| **Key ID**, **Issuer ID** and **Team ID** | Saying whose key it is and which team signs. They aren't secret | App Store Connect and [Apple Developer](https://developer.apple.com/account) | `~/.fastlane-gui/accounts.json`, on your Mac |
+
+An account works for all your apps: it is saved once, in **Settings → Store accounts**.
+
+<details>
+<summary><b>Google Play, step by step</b></summary>
+
+1. In [Google Cloud](https://console.cloud.google.com), create a project or use one you have, and enable the **Google
+   Play Android Developer API**.
+2. In **IAM & Admin → Service Accounts**, create one. Don't give it any role: its permissions are given in Play Console.
+3. In that account, **Keys → Add key → JSON**. It downloads a file: keep it outside any repository, for example in
+   `~/keys/`, with `chmod 600`.
+4. In [Play Console](https://play.google.com/console), **Users and permissions → Invite new users**, with the email of
+   the service account, which the panel shows with a button to copy it. Give it only the apps it is going to publish, and
+   only the permission **Release apps to testing tracks**: with that one it can't publish to production.
+5. **The first version of a new app is uploaded by hand** in Play Console. Until then the API doesn't know it.
+
+To check it, run **What's on Google Play** in the app: it changes nothing.
+
+</details>
+
+<details>
+<summary><b>Android signing, step by step</b></summary>
+
+It is the *upload key*: Google uses it to check that the bundle is yours. If the app is already on Google Play, it has to
+be the same one as always.
+
+The panel reads it from a `key.properties`, the same file that the guides of Flutter and Android use:
+
+```properties
+storeFile=/Users/you/keys/my-app/upload-keystore.jks
+storePassword=…
+keyAlias=upload
+keyPassword=…
+```
+
+- If your project already has one in `android/`, the panel finds it.
+- If the app is new, **Create a new key** makes it for you with a random password, in `~/.fastlane-gui/keys/<package>/`.
+
+**Keep the key and its `key.properties` in your password manager.** If you lose them, you have to ask Google to change
+your upload key.
+
+The password reaches Gradle through the environment: it doesn't show in the output or in the list of processes.
+
+</details>
+
+<details>
+<summary><b>App Store Connect, step by step</b></summary>
+
+1. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), **Users and Access → Integrations →
+   App Store Connect API**, create a team key with the **App Manager** role.
+2. Download the `.p8`. **Apple only lets you do it once**: keep it on your Mac, outside any repository, and in your
+   password manager.
+3. Write down the **Key ID**, next to the key, and the **Issuer ID**, at the top of that same page.
+4. The **Team ID** is at [developer.apple.com](https://developer.apple.com/account) → Membership.
+5. The app has to exist in App Store Connect, with its bundle ID.
+
+What signs is your Apple account, open in Xcode → Settings → Accounts. The key is for uploading, and for knowing which
+build number comes next.
+
+</details>
+
+<details>
+<summary><b>The ones of the panel</b></summary>
+
+| Secret | What for | Where it comes from | Where it stays |
+| --- | --- | --- | --- |
+| **Password of the panel** | Getting in from a phone or another computer | You create it in **Settings** | In the database, as a scrypt hash |
+| **Token of the Mac** | So only your Mac can take jobs | `install.sh` makes it up | `~/.fastlane-gui/config.json`, and only its hash in the database |
+| **Your ssh key** | Reaching the server, if you use one | The one you already use | `~/.ssh`, where it always is |
+
+The `.env` files of your projects stay where they are. The agent reads them on your Mac, only to
+[hide their values](#security) in the output.
+
+</details>
+
+## From your phone
+
+At first the panel only answers to your Mac. To get in from another device:
+
+1. Open it to your network with `./install.sh --lan`. It is at `http://<address>:4970`, with the address of the server or
+   of your Mac, depending on where it lives. `--local` closes it again.
+2. Create a password in **Settings**. Until you do, nobody else can get in.
+
+## From the terminal
+
+```bash
+fastlane-gui                                   # the Mac, what is running and your apps
+fastlane-gui actions my-app                    # what it can do, and with which inputs
+fastlane-gui run my-app android-build --format apk --flavor staging --branch main
+fastlane-gui run my-app google-play --track internal --notes "Fixes"
+fastlane-gui files last ~/Desktop              # brings the file it left
 fastlane-gui help
 ```
 
-`run` sigue el trabajo hasta que termina y sale con 0 solo si salió bien, así
-que se puede encadenar en un script. Con `--json` responde en JSON.
+`run` follows the job until it ends and exits with 0 only if it went well, so it can go in a script. With `--json` it
+answers in JSON. What reaches everyone waits for your permission in the panel, and the command ends with 3.
 
-Un agente como Claude Code puede publicar con el mismo comando. Lo que llega a
-todo el mundo se queda esperando tu permiso en el panel, y el comando termina
-con 3.
+To update everything, `fastlane-gui update`. To remove it, `./install.sh --uninstall`: it leaves your data in
+`~/.fastlane-gui`.
 
-## Seguridad
+## Security
 
-Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
+A panel that launches commands on your Mac deserves care. This is how it is made:
 
-- **Tus llaves no salen de la Mac.** El panel recibe nombres y rutas. Además,
-  el agente tapa con asteriscos los valores de tus `.env` y las contraseñas de
-  tu firma en la salida, antes de mandarla. Es una red para accidentes: un
-  programa que quiera disfrazar un valor todavía puede.
-- **El panel no puede mandar comandos.** Pide acciones por su nombre, y el
-  comando de cada una está en tu Mac. Desde la web solo se agrega lo que tu
-  proyecto ya tiene o lo que tú permites en la pantalla de la Mac, que te
-  enseña cada comando entero antes de aceptarlo.
-- **Agregar una app no corre nada de ella.** Solo lee sus archivos. Ni a git le
-  pregunta hasta que lanzas algo.
-- **De fábrica no está en la red.** Solo le responde a tu Mac, hasta que lo
-  instales con `--lan`.
-- **Lo que llega a todo el mundo es siempre un clic.** Una acción marcada para
-  «Todos» que se pida desde la terminal espera tu permiso en el panel. Es un
-  freno contra descuidos, no contra quien ya controle tu Mac.
-- **La Mac se conecta de adentro hacia afuera**, por ssh, y no abre ningún puerto
-  a la red. El agente y el comando hablan con el panel por un archivo que solo
-  tú puedes abrir.
-- **Las sesiones** van en un encabezado y no en una cookie, porque las cookies
-  se comparten entre todos los puertos de una dirección. Se cierran tras 90
-  días sin uso, y cinco contraseñas malas seguidas hacen esperar.
+- **Your keys don't leave the Mac.** The panel gets names and paths. The agent also covers with asterisks the values of
+  your `.env` files and the passwords of your signing in the output, before sending it. It is a net for accidents: a
+  program that wants to disguise a value still can.
+- **The panel can't send commands.** It asks for actions by name, and the command of each one is on your Mac. From the web
+  you can only add what your project already has, or what you allow on the screen of the Mac, which shows you each command
+  whole before taking it.
+- **Adding an app runs nothing of it.** It only reads its files, apart and with a limit of time and memory. Not even git
+  is asked until you launch something.
+- **The branches of the server are allowed once for each app**, on the screen of the Mac: whoever can push to that
+  repository decides what their code does when it is built.
+- **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
+  choosing, and nobody accepts the licenses of the Android SDK for you.
+- **It starts closed to the network.** It only answers to your Mac until you install it with `--lan`.
+- **What reaches everyone is always a click.** An action marked for everyone and asked from the terminal waits for your
+  permission in the panel. It is a brake against slips, not against whoever already controls your Mac.
+- **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to
+  the panel through a file that only you can open.
+- **Sessions** go in a header and not in a cookie, because cookies are shared between all the ports of an address. They
+  close after 90 days without use, and five wrong passwords in a row make you wait.
 
-Lo que tienes que saber:
+What you have to know:
 
-- **En tu red va sin HTTPS.** Entre la Mac y el server todo va por ssh, pero lo
-  que abre el teléfono viaja sin cifrar por el wifi. **No lo abras a
-  Internet:** para entrar desde fuera usa una VPN como Tailscale o WireGuard.
-- **El server es de confianza.** Quien pueda correr programas ahí con tu
-  usuario puede lanzar las acciones que ya existen, aunque no inventar otras ni
-  leer tus llaves.
-- **Si compartes tu Mac con otras cuentas**, una de ellas podría ocupar el puerto
-  del panel mientras está apagado y enseñarte una página falsa. El token de la
-  Mac no le llega, pero la sesión que guarda tu navegador sí.
+- **On your network it goes without HTTPS.** Between the Mac and the server everything goes by ssh, but what your phone
+  opens travels unencrypted over the wifi, unless you put [a reverse proxy](docs/homelab.md#your-own-domain-with-https)
+  in front. **Don't open it to the Internet:** to get in from outside use a VPN.
+- **The server is trusted.** Whoever can run programs there with your user can launch the actions that already exist, but
+  not make up others or read your keys.
+- **If you share your Mac with other accounts**, one of them could take the port of the panel while it is off and show you
+  a false page. The token of the Mac doesn't reach it, but the session that your browser keeps does.
 
-¿Encontraste un problema? Repórtalo en privado, en **Security → Report a
-vulnerability**.
+Did you find a problem? Report it in private, in **Security → Report a vulnerability**.
 
-## Cómo está hecho
-
-```
- navegador ──────► panel (server/)  ◄──── túnel de ssh ────  agente (agent/)  ──► fastlane
- teléfono           cola · SQLite                              en tu Mac            gradle · xcodebuild
-```
-
-- **[`server/`](server)**: el panel, su API, la cola y la base.
-- **[`agent/`](agent)**: lo que corre en la Mac. Toma trabajos de la cola, los
-  lanza y manda la salida y los archivos.
-- **[`recipes/`](recipes/fastlane/Fastfile)**: las lanes detrás de las acciones
-  listas para usar.
-- **[`web/`](web)**: la interfaz, sin framework ni compilación.
-- **[`shared/`](shared)**: lo que usan los tres, como el formato de una app.
-
-Cada trabajo escribe su salida en un archivo de la Mac y deja su código de
-salida en otro. Por eso el agente puede reiniciarse a mitad de un build y
-seguirlo donde iba.
-
-<details>
-<summary><b>El archivo de una app</b></summary>
-
-Queda en `~/.fastlane-gui/apps/<id>.json`, en la Mac. Lo escribe el panel, y
-también se puede editar a mano: se lee al guardarlo, y si tiene un error el
-panel lo dice sin tumbar la app.
-
-```json
-{
-  "id": "mi-app",
-  "name": "Mi app",
-  "folder": "~/dev/mi-app",
-  "icon": "assets/icon.png",
-  "packages": { "android": "com.example.app", "ios": "com.example.app" },
-  "versions": { "version": { "file": "app.json", "json": "expo.version" }, "android": { "last": true } },
-  "setup": { "kind": "expo", "google": "mi-cuenta", "signing": "~/llaves/mi-app/key.properties" },
-  "actions": [
-    { "id": "google-play", "recipe": "google-play" },
-    {
-      "id": "screenshots",
-      "group": "other",
-      "label": "Subir capturas",
-      "command": ["fastlane", "ios", "screenshots", "device:{device}"],
-      "inputs": [{ "id": "device", "type": "choice", "label": "Aparato", "options": [{ "value": "phone", "label": "iPhone" }, { "value": "pad", "label": "iPad" }] }],
-      "artifacts": [{ "kind": "zip", "path": "fastlane/screenshots/*.zip" }]
-    }
-  ]
-}
-```
-
-En las acciones que no son recetas:
-
-- **`command`**: el programa y sus argumentos, por separado. No pasa por un
-  shell. `{dato}` se cambia por lo que se elija, y si está vacío se quita el
-  argumento entero.
-- **`where`**: `mac` va de uno en uno, para lo que compila; `mac-light` corre
-  enseguida, para lo que tarda segundos; `auto` lo decide
-  tu propia cola, si tienes una.
-- **`group`**: `release`, `build`, `ota`, `versions`, `checks`, `tests` u
-  `other`.
-- **`audience`**: `testers` o `everyone`. Sin él, no publica nada.
-- **`bumps`**: los números que sube (`android`, `ios`), para enseñar la versión
-  que sale.
-- **`keys`**: lo que tiene que estar en la Mac para poder lanzarla.
-- **`phases`**: sus pasos, como `[["Compilando", "> Task :"], …]`: un nombre y
-  la expresión que lo anuncia en la salida.
-
-En `versions`, cada número sale de un archivo, con `json` (un camino) o
-`pattern` (una expresión con un grupo), o es el último que publicó una receta
-(`"last": true`).
-
-</details>
-
-<details>
-<summary><b>Tu propia cola</b></summary>
-
-Si ya tienes algo que reparte el trabajo pesado de tu Mac, o que lo manda a otro
-equipo, el agente puede pasar por ahí. En `~/.fastlane-gui/config.json`:
-
-```json
-{
-  "queue": {
-    "mac": ["mi-cola", "--local", "{folder}", "--"],
-    "auto": ["mi-cola", "{folder}", "--"],
-    "waiting": [["turno (\\d+) de (\\d+)", "En cola, turno $1 de $2"]],
-    "running": "empezando"
-  }
-}
-```
-
-`waiting` y `running` son cómo anuncia tu cola la espera y el arranque: el
-panel lo enseña y no cuenta ese rato como compilación.
-
-Ahí mismo van `projects`, las carpetas donde se buscan proyectos, y
-`reconnect`, un comando que abre el camino al server cuando no se llega.
-
-</details>
-
-<details>
-<summary><b>Datos y copias</b></summary>
-
-- **El panel** guarda su base, los archivos de los últimos 4 trabajos de cada
-  app que dejaron alguno y 14 copias diarias. En un server, en
-  `~/.local/share/fastlane-gui`; en la Mac, en `~/.fastlane-gui/panel`.
-- **La Mac** guarda en `~/.fastlane-gui` tus apps, tus cuentas, el token, los
-  archivos de los últimos 12 trabajos y 7 copias de la base.
-
-Para volver a una copia: apaga el panel, borra `panel.db-wal` y `panel.db-shm`,
-pon la copia como `panel.db` y enciéndelo.
-
-</details>
-
-## Probarlo sin publicar nada
+## Try it without publishing anything
 
 ```bash
 npm run demo
 ```
 
-Abre [localhost:4971](http://localhost:4971) con las apps inventadas de las
-capturas. La contraseña es `demo demo demo`. Nada se compila ni se publica: un
-fastlane de mentira imprime lo que imprimiría el de verdad.
+It opens [localhost:4971](http://localhost:4971) with the made-up apps of the screenshots. The password is
+`demo demo demo`. Nothing is built, published or installed: a pretend fastlane prints what the real one would.
 
-Las pruebas levantan un panel y un agente de verdad, y repiten los ataques que
-se encontraron al [revisar su seguridad](test/security.test.mjs):
+## How it is made
 
-```bash
-npm test
-```
+- **[`server/`](server)**: the panel, its API, the queue and the database.
+- **[`agent/`](agent)**: what runs on the Mac. It takes jobs from the queue, runs them, and sends the output and the
+  files.
+- **[`recipes/`](recipes/fastlane/Fastfile)**: the lanes behind the ready-made actions.
+- **[`cli/`](cli)**: the command of the terminal.
+- **[`web/`](web)**: the page, without a framework or a build step.
+- **[`shared/`](shared)**: what all of them use, like the format of an app and the texts in both languages.
 
-## Qué está probado
+Each app is a JSON file on your Mac that you can also edit by hand, and the agent can hand its work to a queue of your
+own: **[the app file and the configuration](docs/reference.md)**.
 
-- **Google Play**, con una app de Expo de verdad: la receta la compiló, la firmó
-  y la subió, y Google Play la aceptó en su modo de validación, que revisa todo
-  sin publicar.
-- **Flutter y Android** (con las versiones 8 y 9 del plugin de Gradle): el bundle
-  sale firmado y con el número que le toca.
-- **TestFlight:** la receta todavía no se ha corrido con una cuenta de verdad. Si
-  la pruebas, cuéntame cómo te fue en un
-  [issue](https://github.com/powky/fastlane-gui/issues).
-- **React Native sin Expo:** usa los mismos pasos que Android, pero nadie la ha
-  probado con un proyecto real.
-- El panel corre en macOS y en Linux, y las pruebas pasan con Node 24 y 26.
+`npm test` starts a real panel and a real agent, and repeats the attacks that were found when
+[its security was reviewed](test/security.test.mjs). Contributions are welcome: [AGENTS.md](AGENTS.md#working-on-the-code)
+has the rules of the code, for people too.
 
-La interfaz está en español.
+## What has been tested
 
-## Licencia
+- **Real builds of each kind**, several of them from another branch:
 
-[MIT](LICENSE). fastlane-gui no es parte de fastlane ni está afiliado a sus
-autores, a Google ni a Apple.
+  | | Signed APK and AAB | App for the simulator |
+  | --- | :-: | :-: |
+  | Expo | ✓ | ✓ |
+  | React Native without Expo | ✓ | ✓ |
+  | Flutter, with flavors | ✓ | |
+  | Capacitor | ✓ | ✓ |
+  | Kotlin, with flavors and build types | ✓ | |
+  | Swift, with XcodeGen or with CocoaPods | | ✓ |
+
+- **Google Play**, with a real Expo app: it was built, signed and uploaded, and Google Play accepted it in its validation
+  mode, which checks everything without publishing.
+- **The installation** on macOS, on a server with systemd, on a server with Docker and without Node, and everything on one
+  Linux, which also built and signed an Android app.
+- The tests pass on Linux and macOS, with Node 24 and 26.
+
+**Not tried yet with a real one:** TestFlight and the signed IPA, which need a paid Apple account; Kotlin Multiplatform,
+Tuist and Carthage, which it recognizes; and installing the Android SDK with `doctor --fix`.
+
+If you try something that isn't here, tell me how it went in an [issue](https://github.com/powky/fastlane-gui/issues).
+
+## License
+
+[MIT](LICENSE). fastlane-gui isn't part of fastlane, and isn't affiliated with its authors, Google or Apple.

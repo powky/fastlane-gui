@@ -14,8 +14,10 @@ import path from 'node:path';
 import { PhaseTracker, phasesOf, troubleIn } from '../shared/phases.mjs';
 import { expand, writeFile } from './config.mjs';
 import { versionsOf } from './facts.mjs';
-import { sha256File } from './files.mjs';
+import { readText, sha256File } from './files.mjs';
+import { repositoryOf } from './git.mjs';
 import { mask, secretsOf } from './redact.mjs';
+import { raiseVersion } from './versions.mjs';
 
 const WRAPPER = 'trap : TERM INT HUP; "$@"; code=$?; printf %s "$code" > "$FASTLANE_GUI_CODE.part" && mv "$FASTLANE_GUI_CODE.part" "$FASTLANE_GUI_CODE"';
 const CHUNK = 256 * 1024;
@@ -99,12 +101,12 @@ export class Run {
     return this.info.id;
   }
 
-  begin({ run, app, action, argv, cwd = null, output = null, result = null, shown, env, before, git }) {
+  begin({ run, app, action, inputs, argv, cwd, workdir, kind, ready, checkout, bring, output, result, shown, env, before, git }) {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const startedAt = Date.now();
     this.info = {
-      id: run.id, app: app.id, label: run.label, folder: app.folder, where: action.where, phases: phasesOf(app, action), artifacts: action.artifacts, versions: app.versions, shown, startedAt, before,
-      git, stage: 'running', signing: app.setup?.signing ?? null, output, resultFile: result,
+      id: run.id, app: app.id, label: run.label, folder: app.folder, where: action.where, phases: phasesOf({ ...app, kind }, action, inputs), artifacts: action.artifacts, versions: app.versions, shown, startedAt, before,
+      git, stage: 'running', signing: app.setup?.signing ?? null, output, resultFile: result, workdir, ready, checkout, bring,
     };
     this.hide();
     this.tracker = new PhaseTracker(this.info.phases, this.queue);
@@ -113,10 +115,10 @@ export class Run {
     const out = fs.openSync(this.output, 'a', 0o600);
     try {
       const child = spawn('/bin/bash', ['-c', WRAPPER, 'fastlane-gui', ...argv], {
-        cwd: cwd ?? expand(app.folder), env: { ...env, FASTLANE_GUI_CODE: this.codeFile, FASTLANE_GUI_RUN: run.id }, detached: true, stdio: ['ignore', out, out],
+        cwd, env: { ...env, FASTLANE_GUI_CODE: this.codeFile, FASTLANE_GUI_RUN: run.id }, detached: true, stdio: ['ignore', out, out],
       });
       child.on('error', (error) => {
-        fs.appendFileSync(this.output, `✖ No se pudo arrancar: ${error.message}\n`);
+        fs.appendFileSync(this.output, `✖ Couldn't start: ${error.message}\n`);
         writeFile(this.codeFile, '127');
       });
       child.unref();
@@ -131,20 +133,41 @@ export class Run {
       if (this.info.pid) kill(-this.info.pid, 'SIGKILL');
       throw error;
     }
-    if (process.platform === 'darwin' && this.info.pid) spawn('/usr/bin/caffeinate', ['-i', '-w', String(this.info.pid)], { detached: true, stdio: 'ignore' }).unref();
+    if (process.platform === 'darwin' && this.info.pid) spawn('/usr/bin/caffeinate', ['-i', '-w', String(this.info.pid)], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
     this.announced = false;
     this.timer = setInterval(() => this.tick(), 250);
   }
 
   /** What has to be hidden in the output, read when the run starts. */
   hide() {
-    const { folder, signing } = this.info;
-    this.secrets = secretsOf(expand(folder), signing ? [expand(signing)] : []);
+    const { folder, signing, workdir } = this.info;
+    const apart = signing ? [expand(signing)] : [];
+    // The copy of a branch has the files of your folder, and maybe some of its own. In a monorepo there are more at the top.
+    const places = [expand(folder), workdir].filter(Boolean).flatMap((one) => [one, repositoryOf(one)?.top]);
+    const all = [...new Set(places.filter(Boolean))].flatMap((one) => secretsOf(one, apart)).sort((a, b) => b.length - a.length);
+    this.secrets = all;
     this.longest = Math.max(0, ...this.secrets.map((secret) => secret.length));
+  }
+
+  /** The commit that is being built, which the copy of the branch says once it has it. */
+  built() {
+    try {
+      this.info.git = { ...this.info.git, ...JSON.parse(readText(this.info.ready)), changes: 0 };
+      this.save();
+      this.phasesDirty = true;
+    } catch {
+      /* it stays with the one that was asked for */
+    }
   }
 
   /** A piece of the output without its secrets, also the ones that begin before it or end after it. */
   clean(from, to) {
+    // Its command starts after this file is there, so nothing of it gets out before knowing what to hide.
+    if (this.info.ready && !this.checkedOut && fs.existsSync(this.info.ready)) {
+      this.checkedOut = true;
+      this.hide();
+      this.built();
+    }
     const start = Math.max(0, from - this.longest);
     return mask(this.read(start, Math.min(this.size(), to + this.longest)), this.secrets).subarray(from - start, to - start);
   }
@@ -250,12 +273,12 @@ export class Run {
     const status = this.info.cancelled ? 'cancelled' : code === null ? 'interrupted' : code === 0 ? 'ok' : 'failed';
     this.tracker.finish(status);
     const size = this.size();
-    const error = status === 'failed' ? troubleIn(this.clean(Math.max(0, size - 200_000), size).toString('utf8')) : status === 'interrupted' ? 'El proceso se cerró sin decir cómo terminó.' : null;
-    if (status === 'ok' && this.info.resultFile && fs.existsSync(this.info.resultFile)) this.onResult(this.info.app, JSON.parse(fs.readFileSync(this.info.resultFile, 'utf8')));
-    this.info.result = {
-      status, exitCode: code, endedAt, error, phases: this.tracker.list(), artifacts: status === 'ok' ? await this.keepFiles() : [],
-      after: versionsOf({ folder: this.info.folder, versions: this.info.versions }, this.last(this.info.app)),
-    };
+    const error = status === 'failed' ? troubleIn(this.clean(Math.max(0, size - 200_000), size).toString('utf8')) : status === 'interrupted' ? 'The process closed without saying how it ended.' : null;
+    if (status === 'ok' && this.info.resultFile && fs.existsSync(this.info.resultFile)) this.onResult(this.info.app, JSON.parse(fs.readFileSync(this.info.resultFile, 'utf8')), this.info.folder);
+    const after = versionsOf({ versions: this.info.versions }, this.last(this.info.app), this.info.workdir ?? expand(this.info.folder));
+    // A number that went out from the copy of a branch counts for your folder too, or the next one would repeat it.
+    if (status === 'ok') for (const platform of this.info.bring ?? []) if (Number.isSafeInteger(after[platform])) raiseVersion(expand(this.info.folder), this.info.versions[platform], after[platform]);
+    this.info.result = { status, exitCode: code, endedAt, error, phases: this.tracker.list(), artifacts: status === 'ok' ? await this.keepFiles() : [], after };
     this.info.stage = 'finishing';
     this.save();
     this.onEnd(this);
@@ -263,7 +286,7 @@ export class Run {
 
   /** Takes what the run left. Copies on the Mac's disk are instant and take no space until the next build changes them. */
   async keepFiles() {
-    const folder = this.info.output ?? expand(this.info.folder);
+    const folder = this.info.output ?? this.info.workdir ?? expand(this.info.folder);
     const kept = [];
     for (const { kind, path: pattern } of this.info.artifacts) {
       const found = fs
@@ -287,7 +310,7 @@ export class Run {
     if (this.info.stage !== 'running' || this.info.cancelled) return;
     this.info.cancelled = true;
     this.save();
-    fs.appendFileSync(this.output, '\n— Cancelado desde el panel —\n');
+    fs.appendFileSync(this.output, '\n— Cancelled from the panel —\n');
     this.terminate();
   }
 
@@ -360,12 +383,12 @@ export class Run {
       }
       if (this.phasesDirty && this.info.stage === 'running') {
         this.phasesDirty = false;
-        await this.client.post(`${base}/phases`, { phases: this.tracker.list(), note: this.tracker.note, startedAt: this.info.startedAt });
+        await this.client.post(`${base}/phases`, { phases: this.tracker.list(), note: this.tracker.note, startedAt: this.info.startedAt, git: this.info.git });
       }
       if (this.info.stage === 'finishing') {
         const { result } = this.info;
         try {
-          await this.client.post(`${base}/finish`, { ...result, artifacts: result.artifacts.map(({ source, sent, ...file }) => file), logSize: this.size() });
+          await this.client.post(`${base}/finish`, { ...result, artifacts: result.artifacts.map(({ source, sent, ...file }) => file), git: this.info.git, logSize: this.size() });
         } catch (error) {
           if (error.status === 409 && Number.isInteger(error.body.end)) {
             this.sent = error.body.end;
@@ -373,9 +396,9 @@ export class Run {
           }
           // Insisting with something the panel can't read would hold the queue for ever: it closes without its files.
           if (![400, 413, 422].includes(error.status) || !result.artifacts.length) throw error;
-          this.log(`${this.id}: cierra sin sus archivos (${error.message})`);
+          this.log(`${this.id}: closes without its files (${error.message})`);
           result.artifacts = [];
-          result.error = [result.error, `El panel no aceptó sus archivos: ${error.message}`].filter(Boolean).join('\n');
+          result.error = [result.error, `The panel didn't take its files: ${error.message}`].filter(Boolean).join('\n');
           this.save();
           return;
         }
@@ -430,7 +453,7 @@ export class Run {
       const kept = fs.readdirSync(path.dirname(target)).sort();
       for (const old of kept.slice(0, -KEEP_COPIES)) fs.rmSync(path.join(path.dirname(target), old), { recursive: true, force: true });
     } catch (error) {
-      this.log(`${this.id}: no guardé la copia de sus archivos (${error.message})`);
+      this.log(`${this.id}: didn't keep a copy of its files (${error.message})`);
     }
   }
 

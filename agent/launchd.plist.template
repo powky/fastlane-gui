@@ -12,6 +12,7 @@
   <dict>
     <key>PORT</key><string>__PORT__</string>
     <key>HOST</key><string>__HOST__</string>
+    <key>FASTLANE_GUI_HOSTS</key><string>__HOSTS__</string>
     <!-- Where the agent finds a panel that lives on this same Mac. -->
     <key>FASTLANE_GUI_SOCKET</key><string>__HOME__/.fastlane-gui/panel.sock</string>
   </dict>

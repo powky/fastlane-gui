@@ -4,16 +4,17 @@
 // The server keeps a copy to show, and asks for actions by name: it can never send a command.
 // The README describes every field.
 
+import { ADDONS } from './addons.mjs';
 import { KINDS, NEEDS, RECIPES } from './recipes.mjs';
 
 export const GROUPS = [
-  { id: 'release', label: 'Publicar' },
-  { id: 'build', label: 'Compilar' },
-  { id: 'ota', label: 'Actualizaciones OTA' },
-  { id: 'versions', label: 'Versiones' },
-  { id: 'checks', label: 'Chequeos' },
-  { id: 'tests', label: 'Pruebas' },
-  { id: 'other', label: 'Otros' },
+  { id: 'release', label: 'Publish' },
+  { id: 'build', label: 'Build' },
+  { id: 'ota', label: 'OTA updates' },
+  { id: 'versions', label: 'Versions' },
+  { id: 'checks', label: 'Checks' },
+  { id: 'tests', label: 'Tests' },
+  { id: 'other', label: 'Other' },
 ];
 
 export const PLATFORMS = ['android', 'ios', 'both'];
@@ -37,36 +38,36 @@ function fail(path, message) {
 }
 
 function object(value, path, keys) {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) fail(path, 'tiene que ser un objeto');
-  for (const key of Object.keys(value)) if (!keys.includes(key)) fail(path, `no conozco «${key}»`);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) fail(path, 'has to be an object');
+  for (const key of Object.keys(value)) if (!keys.includes(key)) fail(path, `“${key}” is unknown`);
   return value;
 }
 
 function text(value, path, { max = 200, optional = false, pattern = null } = {}) {
   if (value == null || value === '') {
     if (optional) return null;
-    fail(path, 'falta');
+    fail(path, 'is missing');
   }
-  if (typeof value !== 'string') fail(path, 'tiene que ser un texto');
-  if (value.length > max) fail(path, `pasa de ${max} caracteres`);
-  if (CONTROL.test(value)) fail(path, 'tiene caracteres de control');
-  if (pattern && !pattern.test(value)) fail(path, `«${value}» no sirve`);
+  if (typeof value !== 'string') fail(path, 'has to be text');
+  if (value.length > max) fail(path, `is longer than ${max} characters`);
+  if (CONTROL.test(value)) fail(path, 'has control characters');
+  if (pattern && !pattern.test(value)) fail(path, `“${value}” isn't valid`);
   return value;
 }
 
 function list(value, path, max, each) {
   if (value == null) return [];
-  if (!Array.isArray(value)) fail(path, 'tiene que ser una lista');
-  if (value.length > max) fail(path, `pasa de ${max} elementos`);
+  if (!Array.isArray(value)) fail(path, 'has to be a list');
+  if (value.length > max) fail(path, `has more than ${max} items`);
   return value.map((item, i) => each(item, `${path}[${i}]`));
 }
 
 function oneOf(value, path, options, fallback) {
   if (value == null) {
     if (fallback !== undefined) return fallback;
-    fail(path, 'falta');
+    fail(path, 'is missing');
   }
-  if (!options.includes(value)) fail(path, `«${value}» no es ninguno de: ${options.join(', ')}`);
+  if (!options.includes(value)) fail(path, `“${value}” is none of: ${options.join(', ')}`);
   return value;
 }
 
@@ -75,7 +76,7 @@ function regex(value, path) {
   try {
     new RegExp(value);
   } catch {
-    fail(path, 'no es una expresión regular válida');
+    fail(path, "isn't a valid regular expression");
   }
   return value;
 }
@@ -84,14 +85,14 @@ function regex(value, path) {
 function inside(value, path, options) {
   const file = text(value, path, { max: 300, ...options });
   if (file === null) return null;
-  if (/^[/~]/.test(file) || file.split('/').includes('..')) fail(path, 'tiene que quedar dentro de la carpeta de la app');
+  if (/^[/~]/.test(file) || file.split('/').includes('..')) fail(path, "has to stay inside the app's folder");
   return file;
 }
 
 function unique(items, path, key = 'id') {
   const seen = new Set();
   for (const item of items) {
-    if (seen.has(item[key])) fail(path, `«${item[key]}» está repetido`);
+    if (seen.has(item[key])) fail(path, `“${item[key]}” is there twice`);
     seen.add(item[key]);
   }
   return items;
@@ -99,7 +100,7 @@ function unique(items, path, key = 'id') {
 
 const phaseList = (value, path) =>
   list(value, path, 40, (item, at) => {
-    if (!Array.isArray(item) || item.length !== 2) fail(at, 'tiene que ser [nombre, expresión]');
+    if (!Array.isArray(item) || item.length !== 2) fail(at, 'has to be [name, expression]');
     return [text(item[0], at, { max: 60 }), regex(item[1], at)];
   });
 
@@ -109,7 +110,7 @@ function checkVersion(value, path) {
   // The last number a recipe left, which the Mac keeps.
   if (value.last === true) return { last: true };
   const file = inside(value.file, `${path}.file`);
-  if (Boolean(value.json) === Boolean(value.pattern)) fail(path, 'lleva «json» o «pattern», uno de los dos');
+  if (Boolean(value.json) === Boolean(value.pattern)) fail(path, 'takes “json” or “pattern”, one of the two');
   return value.json
     ? { file, json: text(value.json, `${path}.json`) }
     : { file, pattern: regex(value.pattern, `${path}.pattern`) };
@@ -137,14 +138,16 @@ function checkKey(value, path) {
 
 function checkSetup(value) {
   if (value == null) return null;
-  object(value, 'setup', ['kind', 'google', 'signing', 'apple', 'scheme', 'flavor']);
+  object(value, 'setup', ['kind', 'google', 'signing', 'apple', 'scheme', 'configuration', 'flavor', 'buildType']);
   return {
     kind: oneOf(value.kind, 'setup.kind', Object.keys(KINDS)),
     google: text(value.google, 'setup.google', { optional: true, pattern: ID }),
     signing: text(value.signing, 'setup.signing', { optional: true, max: 300, pattern: /^(~\/|\/)/ }),
     apple: text(value.apple, 'setup.apple', { optional: true, pattern: ID }),
     scheme: text(value.scheme, 'setup.scheme', { optional: true, max: 80 }),
-    flavor: text(value.flavor, 'setup.flavor', { optional: true, max: 40, pattern: /^\w+$/ }),
+    configuration: text(value.configuration, 'setup.configuration', { optional: true, max: 80 }),
+    flavor: text(value.flavor, 'setup.flavor', { optional: true, max: 80, pattern: /^\w+$/ }),
+    buildType: text(value.buildType, 'setup.buildType', { optional: true, max: 40, pattern: /^\w+$/ }),
   };
 }
 
@@ -155,6 +158,9 @@ function neededKeys(setup, actions) {
     .filter((need) => needs.has(need))
     .map((need) => ({ id: need, label: NEEDS[need].label, need, ...(need === 'signing' ? { files: setup?.signing ? [setup.signing] : [] } : { account: setup?.[need] ?? null }) }));
 }
+
+/** What some recipes were called in the first version. */
+const RENAMED = { 'android-bundle': 'android-build', 'android-apk': 'android-build' };
 
 /** An action made from a recipe: everything comes from it, except how you want to call it and where it goes. */
 function fromRecipe(value, path) {
@@ -183,7 +189,7 @@ function checkInput(value, path) {
         help: text(option.help, `${at}.help`, { optional: true }),
       };
     });
-    if (input.options.length < 2) fail(`${path}.options`, 'lleva al menos dos');
+    if (input.options.length < 2) fail(`${path}.options`, 'takes at least two');
     unique(input.options, `${path}.options`, 'value');
     input.default = oneOf(value.default, `${path}.default`, input.options.map((o) => o.value), input.options[0].value);
   } else {
@@ -200,13 +206,13 @@ function checkAction(raw, path, app) {
   ]);
   const inputs = unique(list(value.inputs, `${path}.inputs`, 8, checkInput), `${path}.inputs`);
   const command = list(value.command, `${path}.command`, 40, (part, at) => text(part, at, { max: 400 }));
-  if (!command.length) fail(`${path}.command`, 'falta');
-  if (/[{}]/.test(command[0])) fail(`${path}.command[0]`, 'el programa no puede salir de un dato');
+  if (!command.length) fail(`${path}.command`, 'is missing');
+  if (/[{}]/.test(command[0])) fail(`${path}.command[0]`, "the program can't come from an input");
   for (const part of command) {
-    for (const [, id] of part.matchAll(PLACEHOLDER)) if (!inputs.some((i) => i.id === id)) fail(`${path}.command`, `usa {${id}}, que no está en inputs`);
+    for (const [, id] of part.matchAll(PLACEHOLDER)) if (!inputs.some((i) => i.id === id)) fail(`${path}.command`, `uses {${id}}, which isn't in inputs`);
   }
   if (typeof value.phases === 'string' && !app.phases[value.phases] && !app.presets.includes(value.phases)) {
-    fail(`${path}.phases`, `no conozco «${value.phases}»`);
+    fail(`${path}.phases`, `“${value.phases}” is unknown`);
   }
   return {
     id: text(value.id, `${path}.id`, { pattern: ID }),
@@ -231,15 +237,24 @@ function checkAction(raw, path, app) {
   };
 }
 
+/** What each add-on is for this app: on (true), or not wanted (false), so it isn't suggested again. */
+function checkAddons(value) {
+  if (value == null) return {};
+  object(value, 'addons', Object.keys(ADDONS));
+  for (const [id, on] of Object.entries(value)) if (typeof on !== 'boolean') fail(`addons.${id}`, 'has to be true or false');
+  return value;
+}
+
 /** The definition with every field present, or a DefinitionError that says what is wrong and where. */
-export function checkDefinition(raw, presets = []) {
-  object(raw, 'app', ['id', 'name', 'folder', 'icon', 'packages', 'links', 'versions', 'setup', 'keys', 'phases', 'actions']);
+export function checkDefinition(given, presets = []) {
+  const raw = Array.isArray(given?.actions) ? { ...given, actions: given.actions.map((action) => (RENAMED[action?.recipe] ? { ...action, recipe: RENAMED[action.recipe] } : action)) } : given;
+  object(raw, 'app', ['id', 'name', 'folder', 'icon', 'packages', 'links', 'versions', 'setup', 'keys', 'phases', 'actions', 'addons', 'carry', 'prepare', 'system']);
   const packages = raw.packages == null ? {} : object(raw.packages, 'packages', ['android', 'ios']);
   const versions = raw.versions == null ? {} : object(raw.versions, 'versions', ['version', 'runtime', 'android', 'ios']);
   const phases = {};
   for (const [name, value] of Object.entries(raw.phases ?? {})) phases[text(name, 'phases', { pattern: ID })] = phaseList(value, `phases.${name}`);
   const setup = checkSetup(raw.setup);
-  if (!setup && (raw.actions ?? []).some((action) => action?.recipe)) fail('setup', 'falta, y las recetas lo necesitan');
+  if (!setup && (raw.actions ?? []).some((action) => action?.recipe)) fail('setup', 'is missing, and the ready-made actions need it');
   const keys = unique(list([...(raw.keys ?? []), ...neededKeys(setup, raw.actions)], 'keys', 12, checkKey), 'keys');
   return {
     id: text(raw.id, 'id', { pattern: ID }),
@@ -258,6 +273,13 @@ export function checkDefinition(raw, presets = []) {
     setup,
     keys,
     phases,
+    addons: checkAddons(raw.addons),
+    // For the builds of another branch: files that git ignores and the build needs, besides the usual ones.
+    carry: list(raw.carry, 'carry', 40, (item, at) => inside(item, at)),
+    // Commands to run before building, for a project that needs something out of the ordinary.
+    prepare: list(raw.prepare, 'prepare', 10, (command, at) => list(command, at, 40, (part, place) => text(part, place, { max: 400 }))),
+    // This Mac itself, whose actions install what is missing. Only the agent makes it.
+    system: raw.system === true,
     actions: unique(list(raw.actions, 'actions', 80, (item, at) => checkAction(item, at, { keys, phases, presets })), 'actions'),
   };
 }
@@ -271,7 +293,12 @@ export function trimDefinition(app) {
     for (const field of ['label', 'description', 'group']) if (action[field] !== recipe[field]) own[field] = action[field];
     return own;
   });
-  return compact({ ...app, keys: (app.keys ?? []).filter((key) => !key.need), actions });
+  const { addons = {}, ...rest } = app;
+  // The keys that its recipes ask for come back on their own. One written by hand stays, whatever it needs.
+  const back = new Set(neededKeys(app.setup, app.actions).map((key) => key.id));
+  const out = compact({ ...rest, keys: (app.keys ?? []).filter((key) => !back.has(key.id)), actions });
+  // Here a no counts as much as a yes: it is what keeps an add-on from being suggested again.
+  return Object.keys(addons).length ? { ...out, addons } : out;
 }
 
 function compact(value) {
@@ -285,27 +312,59 @@ function compact(value) {
   );
 }
 
+/** The questions that depend on the project: where its answers come from, and which one is the usual. */
+const ASK = {
+  flavor: { label: 'Flavor', from: 'flavors' },
+  buildType: { label: 'Build type', from: 'buildTypes', usual: 'release' },
+  scheme: { label: 'Scheme', from: 'schemes' },
+  configuration: { label: 'Configuration', from: 'configurations', usual: 'Release' },
+  profile: { label: 'Profile', from: 'profiles', none: true, help: 'The variables of that profile of eas.json.' },
+};
+
+/** Everything an action asks: its own inputs, plus what `options` says of the project: flavors, schemes, branches… */
+export function inputsFor(app, action, options = {}) {
+  const recipe = RECIPES[action.recipe];
+  const asks = (recipe?.asks ?? []).flatMap((id) => {
+    const { label, from, usual, none, help } = ASK[id];
+    const values = options[from] ?? [];
+    if (values.length < (none ? 1 : 2)) return [];
+    const preferred = [app.setup?.[id], usual, none ? '' : values[0]].find((value) => value === '' || values.includes(value)) ?? '';
+    return [{ id, type: 'choice', label, help: help ?? null, options: [...(none ? [{ value: '', label: 'None' }] : []), ...values.map((value) => ({ value, label: value }))], default: preferred }];
+  });
+  const branches = recipe?.inside === false || action.where === 'mac-light' || app.system ? [] : options.branches ?? [];
+  return [...asks, ...action.inputs, ...(branches.length ? [{ id: 'branch', type: 'branch', label: 'Code', options: branches, default: '' }] : [])];
+}
+
 export class InputError extends Error {}
 
 /** The inputs of a run: every one the action takes, with its default when it wasn't given. */
-export function checkInputs(action, given = {}) {
-  if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new InputError('Los datos tienen que ser un objeto');
-  for (const id of Object.keys(given)) if (!action.inputs.some((i) => i.id === id)) throw new InputError(`«${action.label}» no lleva «${id}»`);
+export function checkInputs(action, given = {}, inputs = action.inputs) {
+  if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new InputError('The inputs have to be an object');
+  for (const id of Object.keys(given)) if (!inputs.some((i) => i.id === id)) throw new InputError(`“${action.label}” doesn't take “${id}”`);
   const out = {};
-  for (const input of action.inputs) {
+  for (const input of inputs) {
     const value = given[input.id];
+    if (input.type === 'branch') {
+      // By its name too, which is what somebody writes in the terminal. Empty is the folder as it is.
+      const found = value ? input.options.find((o) => o.value === value) ?? input.options.find((o) => o.label === value || o.also === value) : { value: '' };
+      // The ones of the server aren't in the list until this Mac allows them.
+      const server = /^(refs\/remotes\/)?origin\//.test(value) && !input.options.some((o) => o.remote);
+      if (!found) throw new InputError(server ? 'The branches of the server have to be allowed once on the Mac: ask for new branches first' : `“${String(value).slice(0, 80)}” isn't a branch of this project`);
+      out[input.id] = found.value;
+      continue;
+    }
     if (input.type === 'choice') {
       out[input.id] = value ?? input.default;
       if (!input.options.some((o) => o.value === out[input.id])) {
-        throw new InputError(`${input.label}: elige ${input.options.map((o) => o.value).join(' o ')}`);
+        throw new InputError(`${input.label}: choose ${input.options.map((o) => o.value).join(' or ')}`);
       }
       continue;
     }
-    if (value != null && typeof value !== 'string') throw new InputError(`${input.label}: tiene que ser un texto`);
+    if (value != null && typeof value !== 'string') throw new InputError(`${input.label}: has to be text`);
     const clean = String(value ?? '').replace(/\r\n?/g, '\n').trim();
-    if (CONTROL.test(clean)) throw new InputError(`${input.label}: tiene caracteres de control`);
-    if (clean.length > input.max) throw new InputError(`${input.label}: pasa de ${input.max} caracteres`);
-    if (!clean && input.required) throw new InputError(`${input.label}: falta`);
+    if (CONTROL.test(clean)) throw new InputError(`${input.label}: has control characters`);
+    if (clean.length > input.max) throw new InputError(`${input.label}: is longer than ${input.max} characters`);
+    if (!clean && input.required) throw new InputError(`${input.label}: is missing`);
     out[input.id] = clean;
   }
   return out;
@@ -319,7 +378,7 @@ export function buildCommand(action, inputs) {
     // «notes:{notes}» without notes is left out whole.
     if (used.length && used.some((id) => !inputs[id])) continue;
     const value = part.replace(PLACEHOLDER, (_, id) => inputs[id]);
-    if (/^\{\w+\}$/.test(part) && value.startsWith('-')) throw new InputError(`«${value.slice(0, 20)}» no puede empezar con un guion`);
+    if (/^\{\w+\}$/.test(part) && value.startsWith('-')) throw new InputError(`“${value.slice(0, 20)}” can't start with a dash`);
     command.push(value);
   }
   return command;

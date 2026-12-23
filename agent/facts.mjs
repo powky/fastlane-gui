@@ -1,5 +1,6 @@
-// What the panel shows about each app, read from its folder: versions, git, whether its store keys are in place, icon.
-// Of the keys and the .env files it only says what is missing. No value ever leaves this Mac.
+// What the panel shows about each app, read from its folder: versions, git, whether its store keys are in place, icon,
+// what can be chosen when building it, and the programs it needs. Of the keys and the .env files it only says what is
+// missing. No value ever leaves this Mac.
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -7,8 +8,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { RECIPES } from '../shared/recipes.mjs';
+import { addonsOf } from './addons.mjs';
 import { expand } from './config.mjs';
+import { projectIn } from './detect.mjs';
 import { readText } from './files.mjs';
+import { branchesFromFiles, branchesOf, fileAt, gitOf } from './git.mjs';
+import { needsOf } from './tools.mjs';
+import { readVersion } from './versions.mjs';
 
 const MAX_ICON = 16 * 1024 * 1024;
 
@@ -18,32 +25,25 @@ function run(command, args, options = {}) {
   });
 }
 
-export function readVersion(folder, source) {
-  if (!source) return null;
-  try {
-    const text = readText(path.join(folder, source.file));
-    if (text === null) return null;
-    const value = source.json ? source.json.split('.').reduce((at, key) => at?.[key], JSON.parse(text)) : new RegExp(source.pattern, 'm').exec(text)?.[1];
-    if (value == null || typeof value === 'object') return null;
-    return /^\d{1,15}$/.test(String(value)) ? Number(value) : String(value).slice(0, 40);
-  } catch {
-    return null;
-  }
-}
-
 /** `last` is what the recipes left last time: { android: 35, ios: 30 }. */
-export function versionsOf(app, last = {}) {
-  const folder = expand(app.folder);
+export function versionsOf(app, last = {}, folder = expand(app.folder)) {
   return Object.fromEntries(Object.entries(app.versions).map(([name, source]) => [name, source?.last ? last[name] ?? null : readVersion(folder, source)]));
 }
 
-export async function gitOf(folder) {
-  const git = (...args) => run('git', ['-c', 'safe.bareRepository=explicit', '-C', folder, '--no-optional-locks', ...args]);
-  const [branch, head, status] = await Promise.all([git('rev-parse', '--abbrev-ref', 'HEAD'), git('log', '-1', '--format=%h%x00%s%x00%ct'), git('status', '--porcelain')]);
-  if (!branch || !head) return null;
-  const [commit, subject, time] = head.trim().split('\0');
-  return { branch: branch.trim(), commit, subject: subject.slice(0, 200), committedAt: Number(time) * 1000, changes: status ? status.split('\n').filter(Boolean).length : 0 };
+/** The same, with the files read by `reader`: nothing written in them can stop the agent. */
+export async function versionsNow(app, last, reader) {
+  const written = Object.fromEntries(Object.entries(app.versions).filter(([, source]) => source && !source.last));
+  const found = Object.keys(written).length ? await reader.versions(expand(app.folder), written).catch(() => ({})) : {};
+  return Object.fromEntries(Object.entries(app.versions).map(([name, source]) => [name, (source?.last ? last[name] : found[name]) ?? null]));
 }
+
+/** The same, as they are in a branch that isn't in the folder now. */
+export async function versionsIn(app, ref, last = {}) {
+  const folder = expand(app.folder);
+  return Object.fromEntries(await Promise.all(Object.entries(app.versions).map(async ([name, source]) => [name, source?.last ? last[name] ?? null : source && readVersion(folder, source, await fileAt(folder, ref, source.file))])));
+}
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const isFile = (file) => {
   try {
@@ -72,18 +72,29 @@ export function keysOf(app, accounts) {
   return app.keys.map((key) => {
     if (key.need && key.need !== 'signing') {
       const account = accounts.find((a) => a.type === key.need && a.id === key.account);
-      return { id: key.id, ok: account?.ok ?? false, missing: account ? account.missing : ['sin elegir'], ...(account ? { name: account.name, email: account.email } : {}) };
+      return { id: key.id, ok: account?.ok ?? false, missing: account ? account.missing : ['not chosen'], ...(account ? { name: account.name, email: account.email } : {}) };
     }
-    if (key.need === 'signing' && !key.files.length) return { id: key.id, ok: false, missing: ['sin elegir'] };
+    if (key.need === 'signing' && !key.files.length) return { id: key.id, ok: false, missing: ['not chosen'] };
     const missing = [...key.files.filter((file) => !isFile(expand(file))), ...(key.env ? envMissing(folder, key.env) : [])];
     return { id: key.id, ok: missing.length === 0, missing };
   });
 }
 
+/**
+ * The icon travels to the panel, so it has to be an image, and of this project: a link that comes out of its folder could
+ * point to any file of this Mac. Returns the file, or null.
+ */
 function iconFile(app) {
   if (!app.icon) return null;
-  const file = path.join(expand(app.folder), app.icon);
-  return isFile(file) && fs.statSync(file).size < MAX_ICON ? file : null;
+  try {
+    const folder = fs.realpathSync(expand(app.folder));
+    const file = fs.realpathSync(path.join(folder, app.icon));
+    if (!file.startsWith(`${folder}${path.sep}`) || !isFile(file) || fs.statSync(file).size > MAX_ICON) return null;
+    fs.accessSync(file, fs.constants.R_OK);
+    return file;
+  } catch {
+    return null;
+  }
 }
 
 export function iconHash(app) {
@@ -91,26 +102,53 @@ export function iconHash(app) {
   return file ? createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 24) : null;
 }
 
+const ifPng = (data) => (data.subarray(0, PNG.length).equals(PNG) ? data : null);
+
 /** The app's icon as a 256px PNG. */
 export async function iconImage(app) {
   const file = iconFile(app);
   if (!file) return null;
-  if (process.platform !== 'darwin') return fs.readFileSync(file);
+  if (process.platform !== 'darwin') return ifPng(fs.readFileSync(file));
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fastlane-gui-')), 'icon.png');
   try {
     await run('/usr/bin/sips', ['-s', 'format', 'png', '-Z', '256', file, '--out', out]);
-    return isFile(out) ? fs.readFileSync(out) : null;
+    return ifPng(fs.readFileSync(isFile(out) ? out : file));
   } finally {
     fs.rmSync(path.dirname(out), { recursive: true, force: true });
   }
 }
 
-/**
- * git runs programs that a folder can bring in its own configuration, so nobody asks it about an app until something of
- * that app has been launched from here: adding a folder runs nothing of it.
- */
-export async function factsOf(app, { accounts = [], last = {} } = {}) {
+/** The platforms that an app builds, by what its actions say. When none says it, the ones of the project. */
+function platformsOf(app, project) {
+  const said = new Set(app.actions.flatMap((action) => (action.platform === 'both' ? ['android', 'ios'] : action.platform ?? [])));
+  const used = project.platforms.filter((platform) => said.has(platform));
+  return used.length ? used : project.platforms;
+}
+
+/** How a project is read when nobody says otherwise. The agent does it in a thread apart: see reader.mjs. */
+const HERE = {
+  project: projectIn, branches: async (folder) => branchesFromFiles(folder),
+  versions: async (folder, sources) => Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, readVersion(folder, source)])),
+};
+
+/** Whether what an app does depends on what its project says. A command of its own runs all the same. */
+const depends = (app) => app.actions.some((action) => action.recipe && RECIPES[action.recipe].inside !== false);
+
+/** `last.ran` says whether something of the app was ever launched from here: before that, nobody asks git. */
+export async function factsOf(app, { accounts = [], last = {}, toolbox = null, reader = HERE } = {}) {
   const folder = expand(app.folder);
-  if (!fs.existsSync(folder)) return { problem: `No encuentro la carpeta ${app.folder}`, versions: {}, git: null, keys: [], iconHash: null };
-  return { versions: versionsOf(app, last), git: last.ran ? await gitOf(folder) : null, keys: keysOf(app, accounts), iconHash: iconHash(app) };
+  if (!fs.existsSync(folder)) return { problem: `Can't find the folder ${app.folder}`, versions: {}, git: null, keys: [], iconHash: null };
+  if (app.system) return { versions: {}, git: null, keys: [], iconHash: null, tools: toolbox?.report(Object.fromEntries(toolbox.names().map((id) => [id, {}]))) ?? [], options: {}, addons: [] };
+  const ask = Boolean(last.ran);
+  const branchesNow = ask ? branchesOf(folder, { server: last.server }) : reader.branches(folder).then((all) => all.filter((one) => !one.remote), () => []);
+  let problem = null;
+  const [project, git, branches, versions] = await Promise.all([
+    reader.project(folder).catch((error) => ((problem = `Couldn't read that project: ${error.message}`), null)), ask ? gitOf(folder) : null, branchesNow, versionsNow(app, last, reader),
+  ]);
+  const bundled = app.actions.some((action) => action.command[0] === 'bundle');
+  return {
+    // A lane of ours that doesn't know the flavors would build whatever came first.
+    ...(problem && depends(app) ? { problem } : {}), versions, git, keys: keysOf(app, accounts), iconHash: iconHash(app), kind: project?.kind ?? null, options: { ...project?.options, branches },
+    tools: project && toolbox?.known ? toolbox.report(needsOf({ ...project, bundled }, platformsOf(app, project))) : [], addons: addonsOf(app, project, toolbox?.known),
+  };
 }

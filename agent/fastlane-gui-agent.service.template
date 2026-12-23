@@ -1,0 +1,13 @@
+[Unit]
+Description=fastlane-gui: what builds your apps on this machine
+
+[Service]
+ExecStart=__NODE__ %h/.local/lib/fastlane-gui/agent/main.mjs
+WorkingDirectory=%h
+Restart=always
+RestartSec=5
+# A build that is going outlives the agent, which picks it up again.
+KillMode=process
+
+[Install]
+WantedBy=default.target

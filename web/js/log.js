@@ -2,7 +2,7 @@
 
 import { plain } from '../shared/phases.mjs';
 import { api } from './api.js';
-import { h } from './dom.js';
+import { h, raw } from './dom.js';
 
 const logs = new Map();
 const LONGEST = 4_000_000;
@@ -100,7 +100,8 @@ function paint(text, style) {
   const push = (piece) => {
     if (!piece) return;
     const names = [style.bold && 'b', style.dim && 'd', style.color && `c${style.color}`].filter(Boolean).join(' ');
-    out.append(names ? h('span', { class: names }, piece) : piece);
+    // What a build prints isn't ours to translate.
+    out.append(names ? h('span', { class: names }, raw(piece)) : piece);
   };
   let last = 0;
   for (const found of text.matchAll(CODES)) {

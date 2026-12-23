@@ -6,6 +6,7 @@
 //
 //   FASTLANE_GUI_DATA   where the database, the files and the copies live
 //   PORT / HOST         4970, and only for this computer; 0.0.0.0 opens it to the network
+//   FASTLANE_GUI_HOSTS  names of your own for it, separated by commas, when it sits behind a reverse proxy
 //   FASTLANE_GUI_SOCKET a file to answer on as well, for the Mac: another account can take a port, but not this
 
 import fs from 'node:fs';
@@ -29,18 +30,19 @@ const [command, ...args] = process.argv.slice(2);
 if (command === 'token') {
   const [name, hash] = args;
   if (!/^[\w-]{1,40}$/.test(name ?? '') || !/^[0-9a-f]{64}$/.test(hash ?? '')) {
-    console.error('uso: main.mjs token <nombre> <sha256>');
+    console.error('usage: main.mjs token <name> <sha256>');
     process.exit(2);
   }
   const store = new Store(path.join(DATA, 'panel.db'));
   store.setToken(name, hash);
   store.close();
-  console.log(`${name} puede conectarse`);
+  console.log(`${name} can connect`);
 } else if (command) {
-  console.error(`no conozco ${command}`);
+  console.error(`${command} is unknown`);
   process.exit(2);
 } else {
-  const panel = createPanel({ data: DATA, web: path.join(HERE, '../web'), shared: path.join(HERE, '../shared') });
+  const hosts = (process.env.FASTLANE_GUI_HOSTS ?? '').toLowerCase().split(',').map((name) => name.trim()).filter((name) => /^[a-z0-9.-]+$/.test(name));
+  const panel = createPanel({ data: DATA, web: path.join(HERE, '../web'), shared: path.join(HERE, '../shared'), hosts });
   const servers = [];
   const listen = (where, name) => {
     const server = http.createServer(panel.handle);
@@ -51,12 +53,12 @@ if (command === 'token') {
     server.on('error', (error) => {
       // A computer without IPv6 has no ::1, and nobody can take its place there.
       if (where.host === '::1' && ['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(error.code)) return;
-      console.error(error.code === 'EADDRINUSE' ? `${name} está ocupado` : error);
+      console.error(error.code === 'EADDRINUSE' ? `${name} is taken` : error);
       process.exit(1);
     });
     server.listen(where, () => {
       if (where.path) fs.chmodSync(where.path, 0o600);
-      console.log(`Panel de publicaciones en ${name}`);
+      console.log(`Release panel at ${name}`);
     });
     servers.push(server);
   };

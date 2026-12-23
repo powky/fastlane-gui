@@ -1,43 +1,57 @@
 // The steps an action goes through, read from its output: a line that matches a step starts it and closes the
 // ones before. The first step starts with the run.
 
+// Some steps are only for some projects ({ kinds }) or for a run of another branch ({ branch }).
+const JS = { kinds: ['expo', 'react-native'] };
+const GENERATED = { kinds: ['expo', 'capacitor'] };
+const START = [
+  ['Getting ready', /Driving the lane/],
+  ['Getting the branch', /^── (Branch|Rama)/, { branch: true }],
+  ['Installing dependencies', /^── (Dependencies|Dependencias)/],
+];
+const ANDROID = [
+  ['Regenerating android/', /expo prebuild|Clearing android|Created native director|cap sync/, GENERATED],
+  ['Compiling', /> Configure project|> Task :|Running Gradle task/],
+  ['Bundling the JS', /createBundle\w*JsAndAssets|Android Bundled/, JS],
+  ['Shrinking the code', /minify\w*WithR8/],
+  ['Signing', /sign\w*Bundle|package\w*(Bundle|Release)\b/],
+  ['Checking', /BUILD SUCCESSFUL|Built build\/app/],
+];
+const IOS = [
+  ['Regenerating ios/', /expo prebuild|Clearing ios|cap sync/, GENERATED],
+  ['Installing pods', /Installing CocoaPods|pod install|Installing pods/, { kinds: ['expo', 'react-native', 'flutter', 'capacitor'] }],
+];
+
 /** What a release looks like with the usual tools. A definition can bring its own. */
 export const PRESETS = {
-  'android-build': [
-    ['Preparando', 'BUNDLE|Driving the lane|npm run|expo prebuild|flutter build'],
-    ['Regenerando android/', 'expo prebuild|Clearing android|Created native director'],
-    ['Compilando', '> Configure project|> Task :|Running Gradle task'],
-    ['Empaquetando el JS', 'createBundleReleaseJsAndAssets|Android Bundled'],
-    ['Reduciendo el código', 'minifyReleaseWithR8'],
-    ['Firmando', 'signReleaseBundle|packageReleaseBundle|packageRelease\\b'],
-    ['Revisando', 'BUILD SUCCESSFUL|Bundle revisado'],
-  ],
-  'android-release': [
-    ['Revisando Google Play', 'BUNDLE|Driving the lane|validate_play_store_json_key|google_play_track'],
-    ['Regenerando android/', 'expo prebuild|Clearing android|Created native director'],
-    ['Compilando', '> Configure project|> Task :|Running Gradle task'],
-    ['Empaquetando el JS', 'createBundleReleaseJsAndAssets|Android Bundled'],
-    ['Reduciendo el código', 'minifyReleaseWithR8'],
-    ['Firmando', 'signReleaseBundle|packageReleaseBundle'],
-    ['Revisando', 'BUILD SUCCESSFUL|Bundle revisado'],
-    ['Subiendo a Google Play', 'Step: upload_to_play_store|Step: supply|Preparing aab at path'],
-  ],
+  'android-build': [...START, ...ANDROID],
+  'android-release': [...START, ['Checking Google Play', /validate_play_store_json_key|google_play_track/], ...ANDROID, ['Uploading to Google Play', /Step: upload_to_play_store|Step: supply|Preparing aab at path/]],
+  'ios-build': [...START, ...IOS, ['Archiving', /Step: build_app|Building workspace|xcodebuild.*archive|Running Xcode build/], ['Exporting', /exportArchive|Successfully exported/]],
+  'ios-simulator': [...START, ...IOS, ['Compiling', /── (Building for the simulator|Compilando para el simulador)|Running Xcode build/], ['Packing', /── (Packing|Empaquetando)/]],
   'ios-release': [
-    ['Preparando', 'Driving the lane|app_store_connect_api_key'],
-    ['Regenerando ios/', 'expo prebuild|Clearing ios'],
-    ['Instalando pods', 'Installing CocoaPods|pod install|Installing pods'],
-    ['Archivando', 'Step: build_app|Building workspace|xcodebuild.*archive'],
-    ['Exportando', 'exportArchive|Successfully exported'],
-    ['Subiendo a TestFlight', 'Step: upload_to_testflight|Step: pilot|Upload succeeded|Uploading package'],
+    ...START,
+    ['Checking App Store Connect', /app_store_connect_api_key/],
+    ...IOS,
+    ['Archiving', /Step: build_app|Building workspace|xcodebuild.*archive|Running Xcode build/],
+    ['Exporting', /exportArchive|Successfully exported/],
+    ['Uploading to TestFlight', /Step: upload_to_testflight|Step: pilot|Upload succeeded|Uploading package/],
   ],
 };
+/** What a run of another branch does before the steps of its action. */
+const BRANCH = [['Getting the branch', /^── (Branch|Rama)/], ['Installing dependencies', /^── (Dependencies|Dependencias)/]];
 
 export const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b[()][0-9A-Za-z]/g;
 export const plain = (text) => text.replace(ANSI, '');
 
-/** The phases of an action, from the app's own lists or the ones here. */
-export function phasesOf(app, action) {
-  return typeof action.phases === 'string' ? app.phases[action.phases] ?? PRESETS[action.phases] ?? [] : action.phases;
+/** The phases of an action, from the app's own lists or the ones here, for a run with these inputs. */
+export function phasesOf(app, action, inputs = {}) {
+  const list = typeof action.phases === 'string' ? app.phases[action.phases] ?? PRESETS[action.phases] ?? [] : action.phases;
+  const kind = app.setup?.kind ?? app.kind;
+  const steps = list
+    .filter(([, , only]) => !only || ((!only.kinds || !kind || only.kinds.includes(kind)) && (!only.branch || inputs.branch)))
+    .map(([label, source]) => [label, source]);
+  // As texts: the agent writes them down, to go on with them if it restarts in the middle.
+  return (inputs.branch && !action.recipe ? [...BRANCH, ...(steps.length ? steps : [['Running the command', '^── (Command|Comando)']])] : steps).map(([label, source]) => [label, source.source ?? source]);
 }
 
 const LONGEST_LINE = 64 * 1024;

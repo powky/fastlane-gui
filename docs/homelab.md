@@ -1,0 +1,159 @@
+<p align="right"><b>English</b> · <a href="homelab.es.md">Español</a></p>
+
+# Running it in your homelab
+
+A Mac is the only computer that can build for iOS, but it doesn't have to be awake for you to see your releases, ask for
+one or download yesterday's APK. Put the panel on the server that is always on, and let the Mac build.
+
+```
+ your phone ────►  server, always on               your Mac
+ your laptop       the panel, its queue and  ◄──── the agent, your code and your keys
+                   its database             ssh    gradle · xcodebuild · fastlane
+```
+
+- **The Mac is the one that connects**, through an ssh tunnel. You don't open any port on it, and it can be behind
+  whatever router.
+- **The keys and the commands stay on the Mac.** The server knows names, versions and results.
+- **If the Mac sleeps**, what you ask for waits in the queue for up to 12h. If the server restarts in the middle of a
+  build, the build goes on and catches up later.
+
+## What you need
+
+- A Linux server that your Mac can enter by `ssh` with a key, without typing a password. If it still asks for one:
+  `ssh-copy-id you@server`.
+- On the server, **either** Node 24 or newer with systemd, **or** Docker with compose.
+- 100MB of memory, and disk for the files of the latest builds.
+
+## The short way
+
+On the Mac:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash -s -- --server you@server --lan
+```
+
+It copies the panel to the server, leaves it running, and connects the Mac. `--lan` opens it to your network, to get in
+from your phone; without it, only the Mac can.
+
+Then open it from the Mac and create a password in **Settings**, which is what the other devices sign in with:
+
+```bash
+fastlane-gui open
+```
+
+From your phone it is at `http://<address of the server>:4970`.
+
+## With Docker
+
+The same, with `--docker`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash -s -- --server you@server --lan --docker
+```
+
+If the server has Docker and no Node, it chooses this by itself. The container only has the panel. It runs as your user,
+with a read-only file system and without any privilege.
+
+It leaves this on the server:
+
+| What | Where |
+| --- | --- |
+| `compose.yaml`, `Dockerfile` and `compose.env` with your options | `~/.local/lib/fastlane-gui` |
+| The database, the files of the builds and the daily backups | `~/.local/share/fastlane-gui` |
+| The container | `fastlane-gui` |
+
+To look at it: `docker logs -f fastlane-gui`.
+
+The Mac finds the panel through a socket file in that data folder, which is why the container uses your user. Keep the
+folder on a disk of the server itself: a socket doesn't work over NFS or SMB.
+
+## Only Linux, for Android
+
+If you only build for Android you don't need a Mac at all. On the server, or on any Linux computer with systemd:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash -s -- --lan
+```
+
+The panel and the agent live there together. `fastlane-gui doctor` says what is missing to build, and installs it with
+[Homebrew for Linux](https://brew.sh) if you have it. The Android SDK and Flutter are installed by hand there: it gives
+you the page of each one.
+
+There is no screen to answer on, so when the panel asks for permission, for example to take a command that you wrote,
+answer in a terminal of that computer:
+
+```bash
+fastlane-gui allow
+```
+
+## Your own domain, with HTTPS
+
+The panel speaks plain HTTP. That is enough at home, but anybody on the same wifi could read it. With a reverse proxy it
+goes encrypted. Tell the panel the name you are going to use, because it doesn't answer to names it doesn't know:
+
+```bash
+./install.sh --host releases.example.com
+```
+
+[Caddy](https://caddyserver.com) needs nothing else:
+
+```
+releases.example.com {
+    reverse_proxy 127.0.0.1:4970
+}
+```
+
+With nginx, turn off the buffering so the output arrives live, and leave room for the big files:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:4970;
+    proxy_set_header Host $host;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+With the proxy on the same server you don't need `--lan`: the panel can stay closed (`--local`) and let only the proxy
+in.
+
+**Don't open it to the whole Internet.** Behind it there is a computer that builds and signs your apps. To get in from
+outside use a VPN like [Tailscale](https://tailscale.com) or WireGuard. With Tailscale, `tailscale serve --bg 4970` on
+the server even gives you HTTPS: put the name that it prints in `--host`.
+
+## Building away from home
+
+If the Mac can't reach the server directly, `--jump` gives it another way in, for example a machine of your VPN:
+
+```bash
+./install.sh --jump you@100.64.0.5
+```
+
+It tries the direct way first, and goes back to it on its own.
+
+## Keeping it
+
+| To | Run |
+| --- | --- |
+| Update the panel and the agent | `fastlane-gui update`, on the Mac |
+| See why it doesn't connect | `fastlane-gui agent logs`, on the Mac |
+| See the panel's log | `journalctl --user -u fastlane-gui` or `docker logs fastlane-gui`, on the server |
+| Keep it on without signing in to the server | `sudo loginctl enable-linger $USER`, on the server |
+| Forget the password | `fastlane-gui reset-password`, on the Mac |
+
+**Backups.** Every night the panel makes a copy of its database, in `~/.local/share/fastlane-gui/backups`, and the Mac
+keeps the last 7. To go back to one, stop the panel, delete `panel.db-wal` and `panel.db-shm`, put the copy in place as
+`panel.db`, and start it.
+
+**Moving to another server.** Run `./install.sh --server you@new-server` on the Mac. To take the history with you, copy
+`~/.local/share/fastlane-gui` from the old one first.
+
+**Removing it.** On the server:
+
+```bash
+systemctl --user disable --now fastlane-gui        # or: docker rm -f fastlane-gui
+rm -r ~/.local/lib/fastlane-gui ~/.config/systemd/user/fastlane-gui.service
+```
+
+Your data stays in `~/.local/share/fastlane-gui` until you delete it. On the Mac, `./install.sh --uninstall`.

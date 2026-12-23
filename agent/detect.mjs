@@ -6,34 +6,17 @@ import path from 'node:path';
 
 import { ID } from '../shared/definition.mjs';
 import { expand, tilde } from './config.mjs';
-import { MAX_TEXT } from './files.mjs';
+import { repositoryOf } from './git.mjs';
+import { androidIn, iosIn, namesIn, read, readJson } from './native.mjs';
 
 const SKIP = new Set(['node_modules', 'Pods', 'build', 'dist', 'DerivedData', 'target', 'vendor', 'ios', 'android', 'fastlane', 'src', 'assets', 'docs', 'scripts', 'tools', 'test', 'tests']);
 const MAX_FOLDERS = 3000;
 const RELEASE_SCRIPT = /(^|[:_-])(release|publish|deploy|ship|beta|testflight|store|ota|build|bump|archive|aab|apk|ipa|check|lint|typecheck|test)([:_-]|$)/i;
 const HOOK = /^(pre|post)(.+)$/;
+/** What a folder with an app has in sight. */
+const PROJECT_FILE = /^(package\.json|pubspec\.yaml|settings\.gradle(\.kts)?|project\.yml|Project\.swift|Workspace\.swift|fastlane|android|ios|iosApp|.+\.(xcodeproj|xcworkspace))$/;
 
-/** The text of a file of a project, or null. A link to a device, which never ends, or something huge isn't one. */
-async function read(file) {
-  try {
-    const stat = await fs.stat(file);
-    return stat.isFile() && stat.size < MAX_TEXT ? await fs.readFile(file, 'utf8') : null;
-  } catch {
-    return null;
-  }
-}
-
-async function readJson(file) {
-  try {
-    return JSON.parse(await read(file));
-  } catch {
-    return null;
-  }
-}
-
-async function exists(file) {
-  return fs.access(file).then(() => true, () => false);
-}
+const exists = (file) => fs.access(file).then(() => true, () => false);
 
 /** The public lanes of a Fastfile: [{ platform, name, description }]. */
 export function lanesOf(text) {
@@ -60,11 +43,62 @@ export function lanesOf(text) {
   return lanes;
 }
 
-function packageRunner(files) {
-  if (files.includes('pnpm-lock.yaml')) return 'pnpm';
-  if (files.includes('yarn.lock')) return 'yarn';
-  if (files.includes('bun.lock') || files.includes('bun.lockb')) return 'bun';
-  return 'npm';
+const LOCKS = { 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun', 'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm' };
+
+/**
+ * Which package manager a project uses, and from which folder it installs: in a monorepo, the one with the lock file.
+ * It never looks above the repository: a stray lock file in your home folder has nothing to do with the project. With
+ * several lock files it is the one that package.json names, or the one that changed last.
+ */
+export async function jsOf(folder) {
+  const top = repositoryOf(folder)?.top ?? folder;
+  for (let at = folder; ; at = path.dirname(at)) {
+    const names = await namesIn(at);
+    const locks = Object.keys(LOCKS).filter((name) => names.includes(name));
+    if (locks.length) {
+      const said = /^(npm|pnpm|yarn|bun)@/.exec((await readJson(path.join(at, 'package.json')))?.packageManager ?? '')?.[1];
+      const dated = await Promise.all(locks.map(async (name) => ({ name, at: (await fs.stat(path.join(at, name)).catch(() => null))?.mtimeMs ?? 0 })));
+      const lock = dated.find(({ name }) => LOCKS[name] === said)?.name ?? dated.sort((a, b) => b.at - a.at)[0].name;
+      return { manager: LOCKS[lock], root: at, lock, modern: names.includes('.yarnrc.yml') };
+    }
+    if (at === top || at === path.dirname(at)) break;
+  }
+  return { manager: 'npm', root: folder, lock: null, modern: false };
+}
+
+/** The versions that a project asks for: { node, java, ruby, flutter, xcode }. */
+export async function pinsOf(folder) {
+  const first = async (...names) => {
+    for (const name of names) {
+      const found = /^\s*v?([\w.+-]+)/.exec((await read(path.join(folder, name))) ?? '')?.[1];
+      if (found) return found;
+    }
+    return null;
+  };
+  const tools = Object.fromEntries([...((await read(path.join(folder, '.tool-versions'))) ?? '').matchAll(/^(\w+)\s+(\S+)/gm)].map(([, name, version]) => [name, version]));
+  const mise = Object.fromEntries([...((await read(path.join(folder, 'mise.toml'))) ?? (await read(path.join(folder, '.mise.toml'))) ?? '').matchAll(/^(\w+)\s*=\s*"([^"]+)"/gm)].map(([, name, version]) => [name, version]));
+  const pins = {
+    node: (await first('.nvmrc', '.node-version')) ?? tools.nodejs ?? tools.node ?? mise.node,
+    java: (await first('.java-version')) ?? tools.java ?? mise.java,
+    ruby: (await first('.ruby-version')) ?? tools.ruby ?? mise.ruby,
+    flutter: (await readJson(path.join(folder, '.fvmrc')))?.flutter ?? tools.flutter ?? mise.flutter,
+    xcode: await first('.xcode-version'),
+  };
+  // «lts/jod» or «temurin-17.0.9»: what counts is the number.
+  const number = (value) => (['string', 'number'].includes(typeof value) ? /\d+(?:\.\d+)*/.exec(String(value).slice(0, 100))?.[0] ?? null : null);
+  return Object.fromEntries(Object.entries(pins).map(([name, value]) => [name, number(value)]).filter(([, value]) => value));
+}
+
+/** The build profiles of eas.json that set variables, with everything they inherit: { staging: { APP_ENV: 'staging' } }. */
+export async function easProfiles(folder) {
+  const build = (await readJson(path.join(folder, 'eas.json')))?.build;
+  if (!build || typeof build !== 'object') return {};
+  const envOf = (name, seen = []) => {
+    const profile = build[name];
+    if (!profile || typeof profile !== 'object' || seen.includes(name)) return {};
+    return { ...(profile.extends ? envOf(profile.extends, [...seen, name]) : {}), ...(profile.env && typeof profile.env === 'object' ? profile.env : {}) };
+  };
+  return Object.fromEntries(Object.keys(build).filter((name) => /^[\w.-]{1,40}$/.test(name)).map((name) => [name, envOf(name)]).filter(([, env]) => Object.keys(env).length));
 }
 
 async function expoIcon(folder, expo) {
@@ -73,11 +107,6 @@ async function expoIcon(folder, expo) {
     if (await exists(path.join(folder, icon))) return path.normalize(icon);
   }
   return null;
-}
-
-async function schemesIn(project) {
-  const found = await fs.readdir(path.join(project, 'xcshareddata/xcschemes')).catch(() => []);
-  return found.filter((name) => name.endsWith('.xcscheme')).map((name) => name.slice(0, -9)).sort();
 }
 
 async function xcodeIcon(folder) {
@@ -91,34 +120,49 @@ async function xcodeIcon(folder) {
   return best?.file ?? null;
 }
 
-/** What a folder is, or null when it isn't an app. */
+/** The icon of a native Android app: the one for the store when it is there, or the biggest of the launcher. */
+async function androidIcon(folder, { root, module }) {
+  const main = path.join(root, module, 'src/main');
+  for (const file of ['ic_launcher-playstore.png', ...['xxxhdpi', 'xxhdpi', 'xhdpi'].flatMap((size) => ['png', 'webp'].map((type) => `res/mipmap-${size}/ic_launcher.${type}`))]) {
+    if (await exists(path.join(folder, main, file))) return path.normalize(path.join(main, file));
+  }
+  return null;
+}
+
+/** At most so many things of a project, and none with a name that nobody would read. */
+const some = (list, most, name = (one) => one) => list.filter((one) => String(name(one)).length <= 100).slice(0, most);
+
+const appName = async (folder, { root, module }) => /<string name="app_name"[^>]*>([^<@]{1,60})<\/string>/.exec((await read(path.join(folder, root, module, 'src/main/res/values/strings.xml'))) ?? '')?.[1]?.trim() ?? null;
+
+/** What a folder is, or null when it isn't an app. It only reads: nothing of the project runs. */
 export async function projectIn(folder) {
-  const names = await fs.readdir(folder).catch(() => []);
+  const names = await namesIn(folder);
   const has = (name) => names.includes(name);
   const pkg = has('package.json') ? await readJson(path.join(folder, 'package.json')) : null;
   const fastfile = await read(path.join(folder, 'fastlane/Fastfile'));
-  const xcode = names.find((name) => name.endsWith('.xcodeproj'));
-  const project = { folder: tilde(folder), name: path.basename(folder), kind: null, packages: {}, icon: null, versions: {}, setup: {} };
+  const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
+  const project = { folder: tilde(folder), name: path.basename(folder), kind: null, platforms: [], packages: {}, icon: null, versions: {}, setup: {}, options: {}, android: null, ios: null, js: null };
 
-  const nativeAndroid = async (base) => {
-    const gradle = (await read(path.join(folder, base, 'app/build.gradle'))) ?? (await read(path.join(folder, base, 'app/build.gradle.kts'))) ?? '';
-    return { id: /applicationId\s*=?\s*["']([\w.]+)["']/.exec(gradle)?.[1], version: /versionName\s*=?\s*["']([^"']+)/.test(gradle) && gradle.includes('versionName') };
+  const iosIcon = async () => {
+    const icon = project.ios && (await xcodeIcon(path.join(folder, project.ios.root)));
+    return icon ? path.normalize(path.join(project.ios.root, icon)) : null;
   };
-  const nativeIos = async (base) => {
-    const inside = await fs.readdir(path.join(folder, base)).catch(() => []);
-    const found = inside.find((name) => name.endsWith('.xcodeproj'));
-    const text = found ? ((await read(path.join(folder, base, found, 'project.pbxproj'))) ?? '') : '';
-    const ids = [...text.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = "?([\w.-]+)"?;/g)].map(([, id]) => id);
-    // The app's own is the shortest: tests and extensions hang from it.
-    return { project: found ?? null, id: ids.sort((a, b) => a.length - b.length)[0], schemes: found ? await schemesIn(path.join(folder, base, found)) : [] };
+  const sides = async (android, ios) => {
+    [project.android, project.ios] = await Promise.all([android ? androidIn(folder, android) : null, ios ? iosIn(folder, ios) : null]);
+    project.platforms = [project.android && 'android', project.ios && 'ios'].filter(Boolean);
+    project.packages = { android: project.android?.id, ios: project.ios?.id };
   };
 
+  const capacitor = names.find((name) => /^capacitor\.config\.(ts|js|json)$/.test(name));
   if (pkg?.dependencies?.expo) {
     const expo = (await readJson(path.join(folder, 'app.json')))?.expo;
+    await sides(['android'], ['ios']);
     project.kind = 'expo';
     project.name = expo?.name ?? pkg.name ?? project.name;
-    project.packages = { android: expo?.android?.package, ios: expo?.ios?.bundleIdentifier };
+    project.packages = { android: expo?.android?.package ?? project.android?.id, ios: expo?.ios?.bundleIdentifier ?? project.ios?.id };
+    project.platforms = ['android', 'ios'];
     project.icon = await expoIcon(folder, expo);
+    project.options.profiles = Object.keys(await easProfiles(folder));
     if (expo) {
       project.versions = { version: { file: 'app.json', json: 'expo.version' } };
       if (typeof expo.runtimeVersion === 'string') project.versions.runtime = { file: 'app.json', json: 'expo.runtimeVersion' };
@@ -126,62 +170,67 @@ export async function projectIn(folder) {
       if (expo.ios?.buildNumber) project.versions.ios = { file: 'app.json', json: 'expo.ios.buildNumber' };
     }
   } else if (pkg?.dependencies?.['react-native']) {
-    const [android, ios] = [await nativeAndroid('android'), await nativeIos('ios')];
+    await sides(['android'], ['ios']);
     project.kind = 'react-native';
     project.name = ((await readJson(path.join(folder, 'app.json')))?.displayName ?? pkg.name) || project.name;
-    project.packages = { android: android.id, ios: ios.id };
-    project.setup.schemes = ios.schemes;
-    project.icon = await xcodeIcon(path.join(folder, 'ios')).then((icon) => icon && path.join('ios', icon));
-    if (ios.project) project.versions = { version: { file: `ios/${ios.project}/project.pbxproj`, pattern: 'MARKETING_VERSION = "?([\\w.]+)"?;' } };
+    project.icon = await iosIcon();
+    project.versions = { version: project.ios?.version ?? project.android?.version };
+  } else if (deps['@capacitor/core'] && capacitor) {
+    const config = (await read(path.join(folder, capacitor))) ?? '';
+    const said = (key) => new RegExp(`["']?${key}["']?\\s*:\\s*["']([^"']+)["']`).exec(config)?.[1];
+    await sides(['android'], ['ios/App', 'ios']);
+    project.kind = 'capacitor';
+    project.name = said('appName') ?? pkg.name ?? project.name;
+    project.packages = { android: project.packages.android ?? said('appId'), ios: project.packages.ios ?? said('appId') };
+    project.icon = (await iosIcon()) ?? (project.android && (await androidIcon(folder, project.android)));
+    project.versions = { version: project.android?.version ?? project.ios?.version };
   } else if (has('pubspec.yaml') && /^\s*flutter:/m.test((await read(path.join(folder, 'pubspec.yaml'))) ?? '')) {
     const pubspec = await read(path.join(folder, 'pubspec.yaml'));
+    await sides(['android'], ['ios']);
     project.kind = 'flutter';
     project.name = /^name:\s*(\S+)/m.exec(pubspec)?.[1] ?? project.name;
-    project.packages = { android: (await nativeAndroid('android')).id, ios: (await nativeIos('ios')).id };
-    project.icon = await xcodeIcon(path.join(folder, 'ios')).then((icon) => icon && path.join('ios', icon));
+    project.icon = await iosIcon();
     project.versions = {
       version: { file: 'pubspec.yaml', pattern: '^version:\\s*([\\d.]+)' },
       android: { file: 'pubspec.yaml', pattern: '^version:\\s*[\\d.]+\\+(\\d+)' },
       ios: { file: 'pubspec.yaml', pattern: '^version:\\s*[\\d.]+\\+(\\d+)' },
     };
-  } else if (xcode) {
-    const settings = `${xcode}/project.pbxproj`;
-    const text = (await read(path.join(folder, settings))) ?? '';
-    project.kind = 'xcode';
-    project.name = xcode.replace(/\.xcodeproj$/, '');
-    const ios = await nativeIos('.');
-    project.packages = { ios: ios.id };
-    project.setup.schemes = ios.schemes;
-    project.icon = await xcodeIcon(folder);
-    project.versions = { version: { file: settings, pattern: 'MARKETING_VERSION = "?([\\w.]+)"?;' }, ios: { file: settings, pattern: 'CURRENT_PROJECT_VERSION = "?(\\d+)"?;' } };
-  } else if (names.some((name) => /^settings\.gradle(\.kts)?$/.test(name)) && has('app')) {
-    const android = await nativeAndroid('.');
-    project.kind = 'android';
-    project.packages = { android: android.id };
-    for (const file of ['app/build.gradle', 'app/build.gradle.kts']) if (await exists(path.join(folder, file))) project.versions = { version: { file, pattern: 'versionName\\s*=?\\s*["\']([^"\']+)' } };
-  } else if (fastfile) {
-    project.kind = 'fastlane';
   } else {
-    return null;
+    // Native: Kotlin, Swift, both in one repository, or Kotlin Multiplatform with its iOS app on the side.
+    const inside = !has('settings.gradle') && !has('settings.gradle.kts');
+    await sides(inside && has('android') ? ['android'] : ['.'], ['.', 'iosApp', 'ios']);
+    if (project.platforms.length) {
+      project.kind = project.platforms.length === 1 ? (project.android ? 'android' : 'xcode') : project.android.root === '.' && project.ios.root !== '.' ? 'multiplatform' : 'native';
+      project.name = (project.android && (await appName(folder, project.android))) || project.ios?.name || project.name;
+      project.icon = (await iosIcon()) ?? (project.android && (await androidIcon(folder, project.android)));
+      project.versions = { version: project.android?.version ?? project.ios?.version, ...(project.kind === 'xcode' ? { ios: project.ios.number } : {}) };
+    } else if (fastfile) project.kind = 'fastlane';
+    else return null;
   }
 
   // Whatever the project calls itself, here it is a text.
   if (typeof project.name !== 'string' || !project.name.trim()) project.name = path.basename(folder);
+  project.name = project.name.trim().slice(0, 40);
+  if (pkg && ['expo', 'react-native', 'capacitor'].includes(project.kind)) project.js = await jsOf(folder);
+  project.pins = await pinsOf(folder);
+  Object.assign(project.options, {
+    flavors: some(project.android?.flavors.map((flavor) => flavor.name) ?? [], 60), buildTypes: some(project.android?.buildTypes ?? [], 20), schemes: some(project.ios?.schemes ?? [], 60),
+    configurations: some((project.ios?.configurations ?? []).filter((name) => project.kind !== 'flutter' || !/^(Profile|Release(-|$))/.test(name)), 30), profiles: some(project.options.profiles ?? [], 30),
+  });
 
   for (const file of ['android/key.properties', 'key.properties', 'android/keystore.properties', 'keystore.properties']) {
     if (!project.setup.signing && project.kind !== 'xcode' && (await exists(path.join(folder, file)))) project.setup.signing = tilde(path.join(folder, file));
   }
 
-  const runner = packageRunner(names);
+  const runner = pkg ? (await jsOf(folder)).manager : 'npm';
   const gemfile = has('Gemfile') && /fastlane/.test((await read(path.join(folder, 'Gemfile'))) ?? '');
   const scripts = pkg?.scripts ?? {};
   project.tasks = [
-    ...lanesOf(fastfile ?? '').map((lane) => ({
-      id: `lane:${lane.platform ?? ''}:${lane.name}`, kind: 'lane', name: lane.name, platform: ['android', 'ios'].includes(lane.platform) ? lane.platform : null, description: lane.description,
+    ...some(lanesOf(fastfile ?? ''), 100, (lane) => lane.name).map((lane) => ({
+      id: `lane:${lane.platform ?? ''}:${lane.name}`, kind: 'lane', name: lane.name, platform: ['android', 'ios'].includes(lane.platform) ? lane.platform : null, description: lane.description?.slice(0, 300) ?? null,
       command: [...(gemfile ? ['bundle', 'exec'] : []), 'fastlane', ...(lane.platform ? [lane.platform] : []), lane.name],
     })),
-    ...Object.keys(scripts)
-      .filter((name) => RELEASE_SCRIPT.test(name) && !(HOOK.test(name) && scripts[HOOK.exec(name)[2]]))
+    ...some(Object.keys(scripts).filter((name) => RELEASE_SCRIPT.test(name) && !(HOOK.test(name) && scripts[HOOK.exec(name)[2]])), 150)
       .map((name) => ({
         id: `script:${name}`, kind: 'script', name, platform: /android|aab|apk|play/i.test(name) ? 'android' : /ios|ipa|testflight/i.test(name) ? 'ios' : null, description: String(scripts[name]).slice(0, 200),
         command: [runner, 'run', name],
@@ -190,23 +239,31 @@ export async function projectIn(folder) {
   return project;
 }
 
-/** Every project under the given folders. Copies of a project that git keeps on the side (worktrees) don't count. */
-export async function scan(roots, known) {
+/**
+ * Every project under the given folders. Copies of a project that git keeps on the side (worktrees) don't count.
+ * `look` is how each folder is read: the agent does it in a thread apart.
+ */
+export async function scan(roots, known, look = projectIn) {
   const found = [];
   let seen = 0;
   const visit = async (folder, depth) => {
     if (++seen > MAX_FOLDERS) return;
     const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
     if (entries.some((e) => e.name === '.git' && e.isFile())) return;
-    // One that can't be understood doesn't leave the others out.
-    const project = await projectIn(folder).catch(() => null);
+    // The folder of this same program has a Fastfile, and there is no app in it.
+    if (entries.some((e) => e.name === 'recipes') && entries.some((e) => e.name === 'agent') && (await readJson(path.join(folder, 'package.json')))?.name === 'fastlane-gui') return;
+    // One that can't be understood doesn't leave the others out. Most folders have nothing: they aren't even asked.
+    if (!entries.some((entry) => PROJECT_FILE.test(entry.name))) return depth > 0 && visitInside(folder, entries, depth);
+    const project = await look(folder).catch(() => null);
     if (project) {
       found.push({ ...project, tasks: project.tasks.map(({ command, ...task }) => ({ ...task, command: command.join(' ') })), added: known.get(expand(project.folder)) ?? null });
       return;
     }
-    if (depth === 0) return;
+    if (depth > 0) await visitInside(folder, entries, depth);
+  };
+  const visitInside = async (folder, entries, depth) => {
     for (const entry of entries) {
-      if (entry.isDirectory() && !entry.name.startsWith('.') && !SKIP.has(entry.name)) await visit(path.join(folder, entry.name), depth - 1);
+      if (entry.isDirectory() && !entry.name.startsWith('.') && !SKIP.has(entry.name) && !/\.(xcodeproj|xcworkspace|xcassets|app)$/.test(entry.name)) await visit(path.join(folder, entry.name), depth - 1);
     }
   };
   for (const root of roots) await visit(expand(root), 3);
@@ -224,12 +281,15 @@ export function freeId(name, taken) {
   }
 }
 
-const FILES = {
-  expo: { android: [{ kind: 'aab', path: 'android/app/build/outputs/bundle/release/*.aab' }, { kind: 'apk', path: 'android/app/build/outputs/apk/release/*.apk' }], ios: [{ kind: 'ipa', path: '*.ipa' }, { kind: 'ipa', path: 'build/*.ipa' }] },
-  flutter: { android: [{ kind: 'aab', path: 'build/app/outputs/bundle/release/*.aab' }, { kind: 'apk', path: 'build/app/outputs/flutter-apk/*-release.apk' }], ios: [{ kind: 'ipa', path: 'build/ios/ipa/*.ipa' }] },
-  android: { android: [{ kind: 'aab', path: 'app/build/outputs/bundle/release/*.aab' }, { kind: 'apk', path: 'app/build/outputs/apk/release/*.apk' }] },
-  xcode: { ios: [{ kind: 'ipa', path: '*.ipa' }, { kind: 'ipa', path: 'build/*.ipa' }] },
-};
+/** Where the build of a project leaves what it makes, for a lane or a script of its own. */
+function filesOf({ kind, android, ios }, platform) {
+  if (platform === 'android') {
+    const base = kind === 'flutter' ? 'build/app/outputs' : path.normalize(path.join(android?.root ?? 'android', android?.module ?? 'app', 'build/outputs'));
+    return [{ kind: 'aab', path: `${base}/bundle/**/*.aab` }, { kind: 'apk', path: kind === 'flutter' ? `${base}/flutter-apk/*.apk` : `${base}/apk/**/*.apk` }];
+  }
+  if (platform === 'ios') return [...new Set(['*.ipa', 'build/*.ipa', 'build/ios/ipa/*.ipa', path.normalize(path.join(ios?.root ?? 'ios', '*.ipa'))])].map((file) => ({ kind: 'ipa', path: file }));
+  return [];
+}
 
 /** The action for a command somebody wrote and allowed on this Mac. */
 export function customAction(choice, argv, taken) {
@@ -255,9 +315,9 @@ export function actionFor(project, task, choice, taken) {
     where: heavy ? 'mac' : 'auto',
     command: task.command,
     audience: choice.audience ?? null,
-    confirm: publishes ? (choice.audience === 'everyone' ? 'Esto llega a todo el mundo.' : choice.audience === 'testers' ? 'Esto llega a tus testers.' : null) : null,
+    confirm: publishes ? (choice.audience === 'everyone' ? 'This reaches everyone.' : choice.audience === 'testers' ? 'This reaches your testers.' : null) : null,
     bumps: publishes && ['android', 'ios'].includes(platform) && project.versions?.[platform] ? [platform] : [],
-    artifacts: publishes || choice.group === 'build' ? (platform ? FILES[project.kind]?.[platform] ?? [] : []) : [],
+    artifacts: publishes || choice.group === 'build' ? filesOf(project, platform) : [],
     phases: platform === 'android' && heavy ? (publishes ? 'android-release' : 'android-build') : platform === 'ios' && heavy ? 'ios-release' : [],
   };
 }

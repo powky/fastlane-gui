@@ -1,6 +1,16 @@
-// Building the page: elements, icons and small text helpers.
+// Building the page: elements, icons and small text helpers. What people read is translated here, on its way in.
+
+import { t } from '../shared/i18n.mjs';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
+
+/** Text that isn't ours, like the name of an app or a commit: it goes in as it is, without looking for a translation. */
+export const raw = (text) => document.createTextNode(text ?? '');
+
+/** Changes the text of an element that is already there. */
+export const write = (el, text) => (el.textContent = t(text));
+
+const READ = new Set(['title', 'placeholder', 'aria-label', 'alt', 'label']);
 
 /** An element with its attributes, listeners (onclick…) and children. Text always goes in as text. */
 export function h(tag, props, ...children) {
@@ -11,16 +21,16 @@ export function h(tag, props, ...children) {
     else if (key === 'data') Object.assign(el.dataset, value);
     else if (key === 'value') el.value = value;
     else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else el.setAttribute(key, value === true ? '' : value);
+    else el.setAttribute(key, value === true ? '' : READ.has(key) ? t(value) : value);
   }
-  el.append(...children.flat(3).filter((child) => child != null && child !== false && child !== '').map((child) => (child instanceof Node ? child : String(child))));
+  el.append(...children.flat(3).filter((child) => child != null && child !== false && child !== '').map((child) => (child instanceof Node ? child : t(String(child)))));
   return el;
 }
 
 /** Replaces what is inside, and gives the focus back to the same control. */
 export function swap(el, ...children) {
   const key = el.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  el.replaceChildren(...children.flat(3).filter((child) => child != null && child !== false && child !== ''));
+  el.replaceChildren(...children.flat(3).filter((child) => child != null && child !== false && child !== '').map((child) => (child instanceof Node ? child : t(String(child)))));
   if (key) el.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -47,6 +57,9 @@ const ICONS = {
   link: stroke('<path d="M6.5 3.5H4.3c-1 0-1.8.8-1.8 1.8v6.4c0 1 .8 1.8 1.8 1.8h6.4c1 0 1.8-.8 1.8-1.8V9.5M9.3 2.8h3.9v3.9M13 3L7.7 8.3"/>', 1.6),
   finder: stroke('<path d="M2 4.3c0-.5.4-.9.9-.9h3.2l1.5 1.6h5.5c.5 0 .9.4.9.9v6c0 .5-.4.9-.9.9H2.9a.9.9 0 0 1-.9-.9z"/>', 1.6),
   search: stroke('<circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3l3 3"/>'),
+  branch: stroke('<circle cx="4.6" cy="3.6" r="1.7"/><circle cx="4.6" cy="12.4" r="1.7"/><circle cx="11.4" cy="5.2" r="1.7"/><path d="M4.6 5.3v5.4M11.4 6.9c0 2.4-2.6 2.6-4.3 3-1.2.3-2.1.6-2.4 1"/>', 1.5),
+  bolt: stroke('<path d="M9 1.8L3.6 9h4l-.7 5.2L12.4 7h-4z"/>', 1.5),
+  wrench: stroke('<path d="M13.6 4.3a3.4 3.4 0 0 1-4.4 4.2l-4.7 4.7a1.4 1.4 0 0 1-2-2l4.7-4.7a3.4 3.4 0 0 1 4.2-4.4L9.3 4.2l2.3 2.3z"/>', 1.4),
   laptop: stroke('<rect x="3" y="3.4" width="10" height="6.8" rx="1.3"/><path d="M1.6 12.8h12.8"/>', 1.6),
 };
 
@@ -61,16 +74,24 @@ export function button(label, { icon: name, kind = 'quiet', small = false, ...pr
   return h('button', { type: 'button', ...props, class: ['btn', kind, small && 'small', props.class].filter(Boolean).join(' ') }, name && icon(name), label);
 }
 
+let notice;
 let toastTimer;
+/** A notice that goes away on its own. */
 export function toast(message) {
-  const el = $('#toast');
-  el.textContent = message;
+  const el = (notice ??= $('#toast'));
+  const question = $('#dialog');
+  // With a question open, whatever is outside of it is covered and is not read aloud: the notice goes in, and out with it.
+  if (question.open && el.parentElement !== question) {
+    question.append(el);
+    question.addEventListener('close', () => document.body.append(el), { once: true });
+  }
+  swap(el, message);
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
 }
 
-export async function copyText(text, done = 'Copiado') {
+export async function copyText(text, done = 'Copied') {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -80,7 +101,7 @@ export async function copyText(text, done = 'Copiado') {
     area.select();
     const copied = document.execCommand('copy');
     area.remove();
-    if (!copied) return toast('No se pudo copiar');
+    if (!copied) return toast("Couldn't copy it");
   }
   toast(done);
 }

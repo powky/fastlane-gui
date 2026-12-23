@@ -12,10 +12,10 @@ export async function sha256File(file) {
 export const MAX_TEXT = 16 * 1024 * 1024;
 
 /** The text of a file, or null. A link to a device, which never ends, or something huge isn't one. */
-export function readText(file) {
+export function readText(file, encoding = 'utf8') {
   try {
     const stat = fs.statSync(file);
-    return stat.isFile() && stat.size < MAX_TEXT ? fs.readFileSync(file, 'utf8') : null;
+    return stat.isFile() && stat.size < MAX_TEXT ? fs.readFileSync(file, encoding) : null;
   } catch {
     return null;
   }

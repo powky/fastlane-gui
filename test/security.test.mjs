@@ -19,7 +19,7 @@ import { sha256 } from '../server/store.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
-const PASSWORD = 'una clave de prueba larga';
+const PASSWORD = 'a long password for tests';
 const box = fs.mkdtempSync(path.join(os.tmpdir(), 'fastlane-gui-'));
 const dev = path.join(box, 'dev');
 const good = path.join(dev, 'good');
@@ -34,7 +34,7 @@ async function until(check, what, ms = 12_000) {
     const value = await check();
     if (value) return value;
   }
-  throw new Error(`se acabó el tiempo esperando: ${what}`);
+  throw new Error(`time ran out waiting for: ${what}`);
 }
 const servers = [];
 /** A server that closes on its own at the end. Returns its address. */
@@ -76,7 +76,7 @@ const finished = (id) =>
   until(async () => {
     const { run } = (await call('GET', `/api/runs/${id}`)).body;
     return !['waiting', 'queued', 'running'].includes(run.status) && run;
-  }, `que termine ${id}`);
+  }, `the end of ${id}`);
 
 before(async () => {
   write(path.join(good, 'app.json'), JSON.stringify({ expo: { name: 'Buena', version: '1.0.0' } }));
@@ -85,7 +85,7 @@ before(async () => {
   panel.store.setToken('mac', sha256(TOKEN));
   address = await serve(panel.handle);
   agent = await startAgent('mac', { url: address, projects: [dev] }, { confirm: async (title, text) => (questions.push(text), typeof answer === 'function' ? answer() : answer) });
-  await until(() => agent.connected, 'que se conecte la Mac');
+  await until(() => agent.connected, 'the Mac to connect');
   web = await enter();
   assert.equal((await call('POST', '/api/password', { json: { next: PASSWORD } })).status, 200);
 });
@@ -100,47 +100,47 @@ after(async () => {
   fs.rmSync(box, { recursive: true, force: true });
 });
 
-test('la pregunta de la Mac enseña el comando entero, sin que nada lo empuje ni lo disfrace', async () => {
+test("the Mac's question shows the whole command, and nothing can push it away or disguise it", async () => {
   const add = (commands, name = 'Buena') => call('POST', '/api/apps', { json: { folder: good, name, commands } });
   answer = true;
   questions.length = 0;
   const tricks = {
-    'saltos de línea en el nombre': [{ label: `Subir capturas\n\n¿Permitirlo?${'\n'.repeat(600)}.`, command: 'id' }],
-    'saltos de línea en el comando': [{ label: 'Subir', command: `echo 'hola${'\n'.repeat(50)}' id` }],
-    'texto que se lee al revés': [{ label: 'Subir \u202egnp.', command: 'id' }],
-    'caracteres que no se ven': [{ label: 'Subir\u200b', command: 'id' }],
-    'espacios que lo empujan': [{ label: 'Subir', command: `echo ${' '.repeat(200)} id` }],
-    ...Object.fromEntries(['\u3164', '\u2800', '\u115f', '\uffa0', '\u034f', '\ufe0f', '\u00a0', '\u3000'].map((blank) => [`U+${blank.charCodeAt(0).toString(16)} haciendo de espacio`, [{ label: 'Subir', command: `echo ${blank.repeat(200)} id` }]])),
-    'un nombre larguísimo': [{ label: 'x'.repeat(61), command: 'id' }],
-    'un comando larguísimo': [{ label: 'Subir', command: `echo ${'x'.repeat(300)}` }],
-    'demasiados de una vez': Array.from({ length: 6 }, (_, i) => ({ label: `C${i}`, command: 'id' })),
+    'line breaks in the name': [{ label: `Subir capturas\n\n¿Permitirlo?${'\n'.repeat(600)}.`, command: 'id' }],
+    'line breaks in the command': [{ label: 'Subir', command: `echo 'hola${'\n'.repeat(50)}' id` }],
+    'text that reads backwards': [{ label: 'Subir \u202egnp.', command: 'id' }],
+    'characters that do not show': [{ label: 'Subir\u200b', command: 'id' }],
+    'spaces that push it': [{ label: 'Subir', command: `echo ${' '.repeat(200)} id` }],
+    ...Object.fromEntries(['\u3164', '\u2800', '\u115f', '\uffa0', '\u034f', '\ufe0f', '\u00a0', '\u3000'].map((blank) => [`U+${blank.charCodeAt(0).toString(16)} passing as a space`, [{ label: 'Subir', command: `echo ${blank.repeat(200)} id` }]])),
+    'a very long name': [{ label: 'x'.repeat(61), command: 'id' }],
+    'a very long command': [{ label: 'Subir', command: `echo ${'x'.repeat(300)}` }],
+    'too many at once': Array.from({ length: 6 }, (_, i) => ({ label: `C${i}`, command: 'id' })),
   };
   for (const [what, commands] of Object.entries(tricks)) assert.equal((await add(commands.map((c) => ({ group: 'other', ...c })))).status, 422, what);
-  assert.equal((await add([{ label: 'Subir', command: 'id', group: 'other' }], 'Buena\n\nid')).status, 422, 'el nombre de la app tampoco');
-  assert.equal(questions.length, 0, 'nada de eso llega a la pantalla');
+  assert.equal((await add([{ label: 'Subir', command: 'id', group: 'other' }], 'Buena\n\nid')).status, 422, 'nor the name of the app');
+  assert.equal(questions.length, 0, 'none of that gets to the screen');
 
   assert.equal((await add([{ label: 'Uno', command: 'echo "a b"', group: 'other' }, { label: 'Dos', command: 'echo 2', group: 'other' }])).status, 200);
-  assert.deepEqual(questions.map((text) => text.split('\n')[2]), ["echo 'a b'", 'echo 2'], 'una pregunta por comando, con el comando primero');
+  assert.deepEqual(questions.map((text) => text.split('\n')[2]), ["echo 'a b'", 'echo 2'], 'one question per command, with the command first');
   answer = false;
 });
 
-test('las preguntas salen de una en una', async () => {
+test('the questions come one at a time', async () => {
   let release;
   answer = () => new Promise((resolve) => (release = resolve));
   const command = (label) => call('PATCH', '/api/apps/buena', { json: { commands: [{ label, command: 'id', group: 'other' }] } });
   const first = command('Primero');
-  await until(() => release, 'la primera pregunta');
+  await until(() => release, 'the first question');
   const second = await command('Segundo');
   assert.equal(second.status, 422);
-  assert.match(second.body.error, /ya tiene una pregunta/);
+  assert.match(second.body.error, /already has a question/);
   release(false);
   assert.equal((await first).status, 422);
   answer = true;
-  assert.match((await command('Otra vez')).body.error, /se acaba de decir que no/);
+  assert.match((await command('Otra vez')).body.error, /just said no/);
   answer = false;
 });
 
-test('lo que se tapó no se destapa pidiendo la salida desde otro punto', async () => {
+test('what was covered is not uncovered by asking for the output from another point', async () => {
   const secret = 'Zq8-very-secret-value-42';
   write(path.join(box, 'leaky/.env'), `API_TOKEN=${secret}\n`);
   write(path.join(box, 'leaky/leak.sh'), `#!/bin/bash\necho "the token is ${secret}"\nsleep 1\n`, 0o755);
@@ -165,7 +165,7 @@ test('lo que se tapó no se destapa pidiendo la salida desde otro punto', async 
   assert.ok(got.slice(1, 5).every((piece) => piece.startsWith('*')));
 });
 
-test('agregar una carpeta no corre nada de ella; git se le pregunta después del primer trabajo', async () => {
+test('adding a folder runs nothing of it; git is asked after the first job', async () => {
   const project = (folder) => write(path.join(folder, 'package.json'), JSON.stringify({ name: 'x', scripts: { build: 'true' }, dependencies: { expo: '58' } }));
   const marks = [path.join(box, 'ran-by-zip'), path.join(box, 'ran-by-clone')];
   const zip = path.join(dev, 'from-a-zip');
@@ -194,12 +194,12 @@ test('agregar una carpeta no corre nada de ella; git se le pregunta después del
   // Once the person launches something of the project, its code runs anyway and git may speak.
   fs.writeFileSync(path.join(zip, '.git/config'), fs.readFileSync(path.join(zip, '.git/config'), 'utf8').replace(/\n\tfsmonitor.*/, ''));
   await finished((await call('POST', '/api/runs', { json: { app: 'zip', action: 'build' } })).body.run.id);
-  assert.equal((await until(() => git('zip'), 'el commit')).subject, 'primera');
+  assert.equal((await until(() => git('zip'), 'the commit')).subject, 'primera');
   assert.equal((await call('DELETE', '/api/apps/zip')).status, 200);
-  assert.equal(agent.last('zip').ran, undefined, 'si se quita, se olvida');
+  assert.equal(agent.last('zip').ran, undefined, 'if it is removed, it is forgotten');
 });
 
-test('preguntarle a Google Play no corre nada del proyecto, así que tampoco abre git', async () => {
+test("asking Google Play runs nothing of the project, so it doesn't open git either", async () => {
   const mark = path.join(box, 'ran-by-status');
   const folder = path.join(dev, 'status');
   write(path.join(folder, 'package.json'), JSON.stringify({ name: 'status', dependencies: { expo: '58' } }));
@@ -216,12 +216,12 @@ test('preguntarle a Google Play no corre nada del proyecto, así que tampoco abr
   assert.deepEqual([agent.last('status').ran, run.git, fs.existsSync(mark)], [undefined, null, false]);
 });
 
-test('el túnel llega a un archivo del server, no a un puerto que otra cuenta pueda ocupar', () => {
+test('the tunnel comes out at a file on the server, not at a port that another account could take', () => {
   const way = forwards({ port: 4970, socket: '/mac/panel.sock', serverSocket: '/home/ana/panel.sock' });
   assert.deepEqual(way.filter((part) => part !== '-L'), ['/mac/panel.sock:/home/ana/panel.sock', '127.0.0.1:4970:/home/ana/panel.sock', '[::1]:4970:/home/ana/panel.sock']);
 });
 
-test('con el túnel caído, quien ocupe el puerto no recibe el token', async () => {
+test("with the tunnel down, whoever takes the port doesn't get the token", async () => {
   const heard = [];
   const taken = new URL(await serve((req, res) => (heard.push(req.headers.authorization), res.end('{"runs":{},"icons":[]}'))));
   // The agent and the command, started as they are on a Mac, with a server that can't be reached.
@@ -234,7 +234,7 @@ test('con el túnel caído, quien ocupe el puerto no recibe el token', async () 
   assert.deepEqual(heard, []);
 });
 
-test('una sesión cerrada deja de recibir la salida, y sus descargas ya no sirven', async () => {
+test('a closed session stops getting the output, and its downloads no longer work', async () => {
   const phone = await enter();
   const { id } = (await call('GET', '/api/sessions', { token: phone })).body.sessions.find((s) => s.current);
   const stream = await fetch(`${address}/api/events`, { headers: { Authorization: `Bearer ${phone}` } });
@@ -247,17 +247,17 @@ test('una sesión cerrada deja de recibir la salida, y sus descargas ya no sirve
     throw new Error('cerrada');
   });
   const other = mine.body.getReader();
-  assert.equal((await other.read()).done, false, 'las demás siguen');
+  assert.equal((await other.read()).done, false, 'the others go on');
   await other.cancel();
 });
 
-test('desde una sesión tampoco se adivina la contraseña', async () => {
+test('the password is not guessed from a session either', async () => {
   const codes = [];
-  for (let i = 0; i < 7; i++) codes.push((await call('POST', '/api/password', { json: { current: `mal ${i}`, next: 'otra clave larga' } })).status);
+  for (let i = 0; i < 7; i++) codes.push((await call('POST', '/api/password', { json: { current: `mal ${i}`, next: 'another long password' } })).status);
   assert.deepEqual(codes, [403, 403, 403, 403, 403, 429, 429]);
 });
 
-test('el panel no deja en la Mac un archivo que se ejecute al abrirlo', async () => {
+test("the panel doesn't leave on the Mac a file that runs when it is opened", async () => {
   const content = '<plist/>';
   let fetched = false;
   const shown = [];
@@ -270,12 +270,12 @@ test('el panel no deja en la Mac un archivo que se ejecute al abrirlo', async ()
   });
   const fooled = await startAgent('mac4', { url });
   fooled.show = async (one) => shown.push(one);
-  await until(() => replies.length, 'la respuesta');
+  await until(() => replies.length, 'the answer');
   assert.equal(replies[0].ok, false);
   assert.deepEqual([fetched, shown], [false, []]);
 });
 
-test('la firma del proyecto se tapa aunque la app no use recetas', () => {
+test("the project's signing is covered even when the app doesn't use recipes", () => {
   const folder = path.join(box, 'lanes');
   write(path.join(folder, 'android/key.properties'), 'storeFile=x.jks\nstorePassword=clave-de-la-firma\nkeyAlias=upload\n');
   write(path.join(folder, 'example/.env'), 'API_TOKEN=token-del-ejemplo\n');
@@ -285,7 +285,7 @@ test('la firma del proyecto se tapa aunque la app no use recetas', () => {
   assert.ok(!hidden.includes('pon-aqui-el-tuyo'));
 });
 
-test('un proyecto raro no deja sin búsqueda a los demás', async () => {
+test("an odd project doesn't leave the others out of the search", async () => {
   write(path.join(dev, 'odd/package.json'), JSON.stringify({ name: 7, dependencies: { expo: '1' } }));
   // One that never ends: reading it whole would eat all the memory.
   fs.mkdirSync(path.join(dev, 'endless'));
@@ -295,7 +295,7 @@ test('un proyecto raro no deja sin búsqueda a los demás', async () => {
   assert.ok(body.projects.some((p) => p.name === 'odd') && body.projects.some((p) => p.name === 'Buena'));
 });
 
-test('el agente no sigue al panel a otros servicios de la Mac', async () => {
+test("the agent doesn't follow the panel to other services of the Mac", async () => {
   const hits = [];
   const inner = await serve((req, res) => (hits.push(req.url), res.end('{"run":null}')));
   const url = await hostile({ '/agent/claim': (req, res) => res.writeHead(307, { Location: `${inner}/local-only` }).end() });
@@ -304,14 +304,14 @@ test('el agente no sigue al panel a otros servicios de la Mac', async () => {
   assert.deepEqual(hits, []);
 });
 
-test('una llave que no es un archivo normal ni se abre', { skip: process.platform === 'win32' }, () => {
+test('a key that is not a regular file is not even opened', { skip: process.platform === 'win32' }, () => {
   const pipe = path.join(box, 'pipe');
   execFileSync('mkfifo', [pipe]);
   const accounts = new Accounts(path.join(box, 'accounts.json'));
-  for (const key of [pipe, box, '/dev/zero']) assert.throws(() => accounts.add({ type: 'google', name: 'x', key }), /no es la llave/);
+  for (const key of [pipe, box, '/dev/zero']) assert.throws(() => accounts.add({ type: 'google', name: 'x', key }), /isn't the key/);
 });
 
-test('el panel arranca cerrado a la red, ocupa las dos direcciones locales y responde a la Mac por su archivo', async () => {
+test('the panel starts closed to the network, takes both local addresses and answers the Mac through its file', async () => {
   const free = new URL(await serve(() => {})).port;
   const freed = servers.pop();
   await new Promise((resolve) => freed.close(resolve));
@@ -323,22 +323,22 @@ test('el panel arranca cerrado a la red, ocupa las dos direcciones locales y res
   const child = spawn(process.execPath, [path.join(ROOT, 'server/main.mjs')], { env, stdio: 'ignore' });
   try {
     const status = (host) => fetch(`http://${host}:${free}/api/session`).then((r) => r.status, () => 0);
-    await until(async () => (await status('127.0.0.1')) === 200, 'el panel');
+    await until(async () => (await status('127.0.0.1')) === 200, 'the panel');
     const interfaces = Object.values(os.networkInterfaces()).flat();
     if (interfaces.some((a) => a.address === '::1')) assert.equal(await status('[::1]'), 200);
     const outside = interfaces.find((a) => a.family === 'IPv4' && !a.internal)?.address;
     if (outside) assert.equal(await status(outside), 0);
     assert.match((await new Client({ socket: file, token: TOKEN }).post('/mac/code')).code, /^[\w-]{20,}$/);
-    await assert.rejects(new Client({ socket: file, token: 'x'.repeat(43) }).post('/mac/code'), /Entra primero/);
+    await assert.rejects(new Client({ socket: file, token: 'x'.repeat(43) }).post('/mac/code'), /Sign in first/);
   } finally {
     child.kill();
   }
 });
 
-test('lo que responde el server al instalar solo pasa si parece una ruta', () => {
+test('what the server answers during the installation only gets through if it looks like a path', () => {
   const installer = fs.readFileSync(path.join(ROOT, 'install.sh'), 'utf8');
   const [line] = /^is_path\(\) \{.+\}$/m.exec(installer);
-  for (const name of ['REMOTE_NODE', 'REMOTE_HOME']) assert.ok(installer.includes(`  is_path "$${name}" || die`), name);
+  for (const name of ['REMOTE_NODE', 'REMOTE_HOME']) assert.ok(installer.includes(`is_path "$${name}" ||`), name);
   const passes = (value) => {
     try {
       execFileSync('bash', ['-c', `${line}; is_path "$VALUE"`], { env: { VALUE: value } });

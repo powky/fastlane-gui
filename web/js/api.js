@@ -16,7 +16,7 @@ export function setSession(value) {
 
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.error ?? (status ? `El panel respondió ${status}` : 'No hay conexión con el panel'));
+    super(body?.error ?? (status ? `The panel answered ${status}` : "Can't reach the panel"));
     this.status = status;
     this.body = body ?? {};
   }

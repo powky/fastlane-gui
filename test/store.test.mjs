@@ -14,7 +14,7 @@ const run = (id, extra = {}) => ({
   requestedAt: 1000, bumps: ['android'], ...extra,
 });
 
-test('la base guarda y devuelve un trabajo completo', () => {
+test('the database keeps a job and gives it back whole', () => {
   const store = new Store(path.join(folder(), 'panel.db'));
   const saved = store.addRun(run('20261223000000-aaaa'));
   assert.equal(saved.status, 'queued');
@@ -33,7 +33,7 @@ test('la base guarda y devuelve un trabajo completo', () => {
   store.close();
 });
 
-test('la salida repetida se guarda una vez y la que deja huecos no se guarda', () => {
+test('repeated output is kept once, and the one that leaves gaps is not kept', () => {
   const store = new Store(path.join(folder(), 'panel.db'));
   const { id } = store.addRun(run('20261223000000-bbbb'));
   assert.equal(store.appendLog(id, 0, Buffer.from('hola ')).end, 5);
@@ -48,7 +48,7 @@ test('la salida repetida se guarda una vez y la que deja huecos no se guarda', (
   store.close();
 });
 
-test('solo los últimos trabajos con archivos los conservan', () => {
+test('only the latest jobs with files keep them', () => {
   const store = new Store(path.join(folder(), 'panel.db'));
   for (const n of [1, 2, 3]) {
     const id = `2026122300000${n}-cccc`;
@@ -59,7 +59,7 @@ test('solo los últimos trabajos con archivos los conservan', () => {
   store.close();
 });
 
-test('una app que la Mac ya no tiene sale del panel y su historial se queda', () => {
+test('an app that the Mac no longer has leaves the panel, and its history stays', () => {
   const store = new Store(path.join(folder(), 'panel.db'));
   store.saveApp({ id: 'uno', name: 'Uno' }, {});
   store.saveApp({ id: 'dos', name: 'Dos' }, {});
@@ -72,7 +72,7 @@ test('una app que la Mac ya no tiene sale del panel y su historial se queda', ()
   store.close();
 });
 
-test('las sesiones vencen si no se usan y la copia de la base abre sola', async () => {
+test('sessions expire when they are not used, and the backup of the database opens on its own', async () => {
   const dir = folder();
   let now = 1_000_000;
   const store = new Store(path.join(dir, 'panel.db'), { now: () => now });

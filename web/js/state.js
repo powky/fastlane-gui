@@ -1,10 +1,14 @@
 // What the page knows: the apps, what is running and the latest history, kept up to date by the panel's events.
 
 import { isActive } from '../shared/format.mjs';
+import { setMachine } from '../shared/i18n.mjs';
 import { api, follow } from './api.js';
 import { receive } from './log.js';
 
-export const S = { ready: false, online: true, agent: { online: false }, apps: [], accounts: [], active: [], recent: [], hasPassword: true };
+export const S = { ready: false, online: true, agent: { online: false }, apps: [], mac: null, accounts: [], active: [], recent: [], hasPassword: true };
+
+/** This Mac travels as one more app, with the programs it has and the actions that install them. It isn't in the list. */
+const sort = (apps) => Object.assign(S, { apps: apps.filter((app) => !app.system), mac: apps.find((app) => app.system) ?? null });
 
 const listeners = new Set();
 export function listen(work) {
@@ -15,12 +19,14 @@ const tell = (change) => {
   for (const work of [...listeners]) work(change);
 };
 
-export const appOf = (id) => S.apps.find((app) => app.id === id) ?? null;
+export const appOf = (id) => S.apps.find((app) => app.id === id) ?? (S.mac?.id === id ? S.mac : null);
 export const findRun = (id) => S.active.find((run) => run.id === id) ?? S.recent.find((run) => run.id === id) ?? null;
 
 async function load() {
   const state = await api.get('/api/state');
   Object.assign(S, state, { ready: true, online: true, skew: state.now - Date.now() });
+  setMachine(state.agent.platform);
+  sort(state.apps);
   tell({ type: 'all' });
 }
 
@@ -47,10 +53,10 @@ function onMessage(message) {
     const before = keepRun(message.run);
     tell({ type: 'run', run: message.run, before });
   } else if (message.type === 'app') {
-    S.apps = S.apps.map((app) => (app.id === message.app.id ? message.app : app));
+    sort([...S.apps, ...(S.mac ? [S.mac] : [])].map((app) => (app.id === message.app.id ? message.app : app)));
     tell({ type: 'apps' });
   } else if (message.type === 'apps') {
-    S.apps = message.apps;
+    sort(message.apps);
     tell({ type: 'apps' });
   } else if (message.type === 'accounts') {
     S.accounts = message.accounts;

@@ -4,12 +4,12 @@
 import { GROUPS } from '../../shared/definition.mjs';
 import { KINDS, NEEDS, RECIPES, recipesFor } from '../../shared/recipes.mjs';
 import { api } from '../api.js';
-import { button, copyText, h, icon, swap, toast } from '../dom.js';
+import { button, copyText, h, icon, swap, toast, raw, write } from '../dom.js';
 import { platformTag, segmented } from '../parts.js';
 import { S } from '../state.js';
 
 export const field = (label, control, { help = null, wide = false, optional = false } = {}) =>
-  h('label', { class: `field ${wide ? 'wide' : ''}` }, h('span', { class: 'label' }, label, optional && h('span', { class: 'optional' }, ' opcional')), control, help && h('small', {}, help));
+  h('label', { class: `field ${wide ? 'wide' : ''}` }, h('span', { class: 'label' }, label, optional && h('span', { class: 'optional' }, ' optional')), control, help && h('small', {}, help));
 
 export const input = (value, onInput, props = {}) => h('input', { type: 'text', maxlength: 300, value: value ?? '', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', oninput: (event) => onInput(event.target.value.trim()), ...props });
 
@@ -30,19 +30,19 @@ export async function busy(control, text, work) {
 
 export function howTo(need) {
   const { steps, link } = NEEDS[need];
-  return h('details', { class: 'how' }, h('summary', {}, 'Cómo conseguirlo', icon('down', 'chevron')), h('ol', {}, steps.map((step) => h('li', {}, step))), link && h('a', { class: 'btn ghost small', href: link.url, target: '_blank', rel: 'noreferrer' }, link.label, icon('link')));
+  return h('details', { class: 'how' }, h('summary', {}, 'How to get it', icon('down', 'chevron')), h('ol', {}, steps.map((step) => h('li', {}, step))), link && h('a', { class: 'btn ghost small', href: link.url, target: '_blank', rel: 'noreferrer' }, link.label, icon('link')));
 }
 
 /** The address of a service account, which has to be invited in Play Console. */
-export const inviteLine = (email) => h('div', { class: 'invite' }, h('span', {}, 'Invita en Play Console a'), h('code', { class: 'mono' }, email), button('Copiar', { icon: 'copy', small: true, onclick: () => copyText(email, 'Correo copiado') }));
+export const inviteLine = (email) => h('div', { class: 'invite' }, h('span', {}, 'In Play Console, invite'), h('code', { class: 'mono' }, raw(email)), button('Copy', { icon: 'copy', small: true, onclick: () => copyText(email, 'Email copied') }));
 
 function check(checked, onChange, ...content) {
   return h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked, onchange: (event) => onChange(event.target.checked) }), h('span', { class: 'main' }, ...content));
 }
 
-/** The ready-made actions for a kind of project. `chosen` is a Set that changes here. */
-export function recipePicker(kind, chosen, onChange, { except = [] } = {}) {
-  const ids = kind ? recipesFor(kind).filter((id) => !except.includes(id)) : [];
+/** The ready-made actions for the platforms of a project. `chosen` is a Set that changes here. */
+export function recipePicker(platforms, chosen, onChange, { except = [] } = {}) {
+  const ids = recipesFor(platforms ?? []).filter((id) => !except.includes(id));
   if (!ids.length) return null;
   return h('div', { class: 'card list' }, ids.map((id) => {
     const recipe = RECIPES[id];
@@ -59,34 +59,34 @@ export function accountForm(type, onSaved, onCancel) {
   const values = { type };
   const problem = h('p', { class: 'problem', role: 'alert' });
   const set = (name) => (value) => (values[name] = value);
-  const save = button('Guardar cuenta', { kind: 'primary', small: true, onclick: async () => {
+  const save = button('Save account', { kind: 'primary', small: true, onclick: async () => {
     problem.textContent = '';
     try {
-      const { id } = await busy(save, 'Revisando', () => api.post('/api/accounts', values));
-      toast('Cuenta guardada');
+      const { id } = await busy(save, 'Checking', () => api.post('/api/accounts', values));
+      toast('Account saved');
       onSaved(id);
     } catch (error) {
-      problem.textContent = error.message;
+      write(problem, error.message);
     }
   } });
   return h(
     'div',
     { class: 'inline-form' },
-    field('Nombre', input('', set('name'), { placeholder: type === 'google' ? 'Mi Play Console' : 'Mi cuenta de Apple', maxlength: 40 }), { help: 'Para reconocerla: la puedes usar en varias apps.' }),
+    field('Name', input('', set('name'), { placeholder: type === 'google' ? 'My Play Console' : 'My Apple account', maxlength: 40 }), { help: 'So you can tell it apart: several apps can use it.' }),
     type === 'google'
-      ? field('Ruta de la llave JSON en tu Mac', input('', set('key'), { placeholder: '~/llaves/play.json' }))
+      ? field('Path of the JSON key on your Mac', input('', set('key'), { placeholder: '~/llaves/play.json' }))
       : [
           field('Team ID', input('', set('team'), { placeholder: 'AB12CD34EF', maxlength: 10 })),
           field('Key ID', input('', set('keyId'), { placeholder: '2X9R4HXF34', maxlength: 14 })),
           field('Issuer ID', input('', set('issuerId'), { placeholder: '57246542-96fe-…', maxlength: 36 }), { wide: true }),
-          field('Ruta de la llave .p8 en tu Mac', input('', set('key'), { placeholder: '~/llaves/AuthKey_2X9R4HXF34.p8' }), { wide: true }),
+          field('Path of the .p8 key on your Mac', input('', set('key'), { placeholder: '~/llaves/AuthKey_2X9R4HXF34.p8' }), { wide: true }),
         ],
     problem,
-    h('div', { class: 'buttons wide' }, button('Cancelar', { kind: 'ghost', small: true, onclick: onCancel }), save),
+    h('div', { class: 'buttons wide' }, button('Cancel', { kind: 'ghost', small: true, onclick: onCancel }), save),
   );
 }
 
-/** What the chosen recipes need. `app` is { name, kind, packages, setup, schemes } and changes here. */
+/** What the chosen recipes need. `app` is { name, kind, packages, setup, options, edited } and changes here. */
 export function setupFields(app) {
   const el = h('div', { class: 'needs' });
   let needs = [];
@@ -107,28 +107,28 @@ export function setupFields(app) {
       });
     }
     return h('div', { class: 'fields' },
-      field('Cuenta', select([...options.map((a) => [a.id, a.name]), ['', 'Otra cuenta…']], app.setup[type], (value) => {
+      field('Account', select([...options.map((a) => [a.id, a.name]), ['', 'Another account…']], app.setup[type], (value) => {
         if (value) app.setup[type] = value;
         else adding = type;
         draw();
       })),
-      chosen && !chosen.ok && h('p', { class: 'wait wide' }, `No encuentro su archivo: ${chosen.missing.join(', ')}`),
+      chosen && !chosen.ok && h('p', { class: 'wait wide' }, `Can't find its file: ${chosen.missing.join(', ')}`),
       chosen?.email && h('div', { class: 'wide' }, inviteLine(chosen.email)));
   }
 
   function signing() {
-    const make = button('Crear una llave nueva', { icon: 'plus', small: true, onclick: async () => {
+    const make = button('Create a new key', { icon: 'plus', small: true, onclick: async () => {
       try {
-        const { path, created } = await busy(make, 'Creando', () => api.post('/api/signing', { name: app.name, android: app.packages.android }));
+        const { path, created } = await busy(make, 'Creating', () => api.post('/api/signing', { name: app.name, android: app.packages.android }));
         app.setup.signing = path;
-        toast(created ? 'Llave creada. Guarda una copia en tu gestor de contraseñas.' : 'Ya tenías una llave para este paquete: uso esa.');
+        toast(created ? 'Key created. Keep a copy in your password manager.' : 'You already had a key for this package: using that one.');
         draw();
       } catch (error) {
         toast(error.message);
       }
     } });
     return h('div', { class: 'fields' },
-      field('Archivo key.properties en tu Mac', input(app.setup.signing, (value) => (app.setup.signing = value || null), { placeholder: '~/dev/mi-app/android/key.properties' }), { wide: true, help: app.found?.signing && app.setup.signing === app.found.signing ? 'Lo encontré en el proyecto.' : 'Si la app ya está en Google Play, tiene que ser la misma llave de siempre.' }),
+      field('key.properties file on your Mac', input(app.setup.signing, (value) => (app.setup.signing = value || null), { placeholder: '~/dev/mi-app/android/key.properties' }), { wide: true, help: app.found?.signing && app.setup.signing === app.found.signing ? 'Found in the project.' : 'If the app is already on Google Play, it has to be the same key as always.' }),
       !app.setup.signing && h('div', { class: 'wide' }, make));
   }
 
@@ -139,15 +139,15 @@ export function setupFields(app) {
     const ios = needs.includes('apple');
     if (!needs.length) return swap(el);
     const more = [
-      android && field('Paquete de Android', input(app.packages.android, (value) => (app.packages.android = value || null), { placeholder: 'com.tuempresa.app' })),
-      ios && field('Bundle ID de iOS', input(app.packages.ios, (value) => (app.packages.ios = value || null), { placeholder: 'com.tuempresa.app' })),
-      ios && app.kind !== 'flutter' && (app.schemes?.length > 1 ? field('Esquema de Xcode', select(app.schemes.map((name) => [name, name]), app.setup.scheme ?? app.schemes[0], (value) => (app.setup.scheme = value))) : field('Esquema de Xcode', input(app.setup.scheme, (value) => (app.setup.scheme = value || null), { placeholder: app.schemes?.[0] ?? app.name, maxlength: 80 }), { optional: true })),
-      field('Variante o flavor', input(app.setup.flavor, (value) => (app.setup.flavor = value || null), { placeholder: 'production', maxlength: 40 }), { optional: true }),
+      android && field('Android package', input(app.packages.android, (value) => (app.packages.android = value || null), { placeholder: 'com.tuempresa.app' })),
+      ios && field('iOS bundle ID', input(app.packages.ios, (value) => (app.packages.ios = value || null), { placeholder: 'com.tuempresa.app' })),
+      // The ones it finds are chosen when building. This is for a project that makes them in a way of its own.
+      ios && app.edited && !app.options.schemes?.length && field('Xcode scheme', input(app.setup.scheme, (value) => (app.setup.scheme = value || null), { placeholder: app.name, maxlength: 80 }), { optional: true }),
+      android && app.edited && !app.options.flavors?.length && field('Flavor', input(app.setup.flavor, (value) => (app.setup.flavor = value || null), { placeholder: 'production', maxlength: 80 }), { optional: true }),
     ].filter(Boolean);
-    if (ios && app.schemes?.length > 1) app.setup.scheme ??= app.schemes[0];
     swap(
       el,
-      h('section', { class: 'need' }, h('h3', {}, 'Identificadores'), h('div', { class: 'fields' }, more)),
+      h('section', { class: 'need' }, h('h3', {}, 'Identifiers'), h('div', { class: 'fields' }, more)),
       needs.includes('google') && block('google', account('google')),
       needs.includes('signing') && block('signing', signing()),
       needs.includes('apple') && block('apple', account('apple')),
@@ -170,15 +170,15 @@ export function setupFields(app) {
 
 /** Who gets it, unless the person says otherwise. An OTA reaches everybody, so from the terminal it waits for a click. */
 const REACH = { release: 'testers', ota: 'everyone' };
-const reachOptions = [{ value: '', label: 'Nadie' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Todos' }];
+const reachOptions = [{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }];
 
 /** Where an action goes and who gets it, for the ones that aren't recipes. */
 export function placeFields(choice) {
   const reach = h('div', { class: 'field' });
-  const drawReach = () => swap(reach, ['release', 'ota'].includes(choice.group) && [h('span', { class: 'label' }, 'A quién llega'), segmented(reachOptions, choice.audience ?? '', (value) => (choice.audience = value || null), 'A quién llega')]);
+  const drawReach = () => swap(reach, ['release', 'ota'].includes(choice.group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented(reachOptions, choice.audience ?? '', (value) => (choice.audience = value || null), 'Who it reaches')]);
   drawReach();
   return [
-    field('Sección', select(GROUPS.map(({ id, label }) => [id, label]), choice.group, (value) => {
+    field('Section', select(GROUPS.map(({ id, label }) => [id, label]), choice.group, (value) => {
       choice.group = value;
       choice.audience = REACH[value] ?? null;
       drawReach();
@@ -217,7 +217,7 @@ export function taskPicker(tasks, chosen) {
       const choice = { task: task.id, label: pretty(task.name), group: guess(task.name), platform: task.platform };
       choice.audience = REACH[choice.group] ?? null;
       chosen.set(task.id, choice);
-      swap(fields, field('Nombre en el panel', input(choice.label, (value) => (choice.label = value), { maxlength: 60 })), placeFields(choice));
+      swap(fields, field('Name in the panel', input(choice.label, (value) => (choice.label = value), { maxlength: 60 })), placeFields(choice));
     }, h('span', { class: 'line' }, h('span', { class: 'strong' }, task.name), h('span', { class: 'tag' }, task.kind === 'lane' ? 'lane' : 'script')), task.description && h('span', { class: 'sub' }, task.description), h('code', { class: 'mono' }, task.command)), fields);
   };
   return h('div', { class: 'card list tasks' }, [...tasks].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'lane' ? -1 : 1)).map(row));
@@ -226,14 +226,14 @@ export function taskPicker(tasks, chosen) {
 /** Commands written by hand. They run on the Mac, so the Mac asks before taking them. */
 export function commandList(commands) {
   const list = h('div', { class: 'card list', hidden: true });
-  const add = button('Agregar un comando', { icon: 'plus', kind: 'ghost', onclick: () => {
+  const add = button('Add a command', { icon: 'plus', kind: 'ghost', onclick: () => {
     const choice = { label: '', command: '', group: 'other', audience: null };
     commands.push(choice);
     const row = h('div', { class: 'row task' }, h('div', { class: 'task-fields own' },
-      field('Nombre en el panel', input('', (value) => (choice.label = value), { maxlength: 60, placeholder: 'Subir capturas' })),
+      field('Name in the panel', input('', (value) => (choice.label = value), { maxlength: 60, placeholder: 'Upload screenshots' })),
       placeFields(choice),
-      field('Comando', input('', (value) => (choice.command = value), { maxlength: 400, class: 'mono', placeholder: 'fastlane ios screenshots' }), { wide: true, help: 'Corre en la carpeta de la app, sin shell: para usar && o |, ponlo en un script.' }),
-      h('div', { class: 'buttons wide' }, button('Quitar', { kind: 'stop', small: true, onclick: () => {
+      field('Command', input('', (value) => (choice.command = value), { maxlength: 400, class: 'mono', placeholder: 'fastlane ios screenshots' }), { wide: true, help: "Runs in the app's folder, without a shell: to use && or |, put it in a script." }),
+      h('div', { class: 'buttons wide' }, button('Remove', { kind: 'stop', small: true, onclick: () => {
         commands.splice(commands.indexOf(choice), 1);
         row.remove();
         list.hidden = !commands.length;
@@ -242,7 +242,7 @@ export function commandList(commands) {
     list.hidden = false;
     row.querySelector('input').focus();
   } });
-  return h('div', { class: 'section' }, list, h('div', { class: 'with-note' }, add, h('small', {}, 'Tu Mac te va a preguntar antes de aceptarlo.')));
+  return h('div', { class: 'section' }, list, h('div', { class: 'with-note' }, add, h('small', {}, 'Your Mac will ask you before taking it.')));
 }
 
 export { KINDS };
