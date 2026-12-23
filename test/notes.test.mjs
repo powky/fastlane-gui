@@ -156,6 +156,8 @@ test('versions go by their numbers, and a project without that custom tells ever
   assert.equal(pickBase([{ version: '1.0.0', build: 3, commit: 'a' }], '2.0.0', { version: '1.5.0', build: null }).why, 'near');
   const loose = ['Fix login', 'New screen', 'bump'].map((subject) => ({ subject }));
   assert.equal(worthTelling(loose).length, 3);
+  const kept = worthTelling(['fix(deps): patch an advisory', 'fix(CI): keep the check going', 'feat(tests): try an exam again', 'feat(ci)!: drop Android 8', 'fix: blank map'].map((subject) => ({ subject })));
+  assert.deepEqual(kept.map(({ subject }) => subject), ['feat(tests): try an exam again', 'feat(ci)!: drop Android 8', 'fix: blank map']);
   assert.equal(listOf([{ subject: 'fix(map): blank map' }, { subject: 'chore: deps' }, { subject: 'feat: share a trail' }], 500), '• Share a trail\n• Blank map');
   assert.equal(listOf([{ subject: 'feat: one' }, { subject: 'feat: two' }], 8), '• Two');
 });

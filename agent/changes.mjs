@@ -52,12 +52,15 @@ export function pickBase(bases, current, live) {
 const CONVENTIONAL = /^([a-z]{1,20})(?:\(([^)]{0,80})\))?(!)?:\s{1,20}(\S.*)$/is;
 /** What nobody notices in the app, for the projects that name their commits like this. */
 const INTERNAL = new Set(['chore', 'ci', 'test', 'tests', 'build', 'docs', 'doc', 'style', 'refactor', 'release', 'wip', 'revert', 'merge']);
+/** A fix of these isn't one of the app either. Only what can't be the name of something in an app. */
+const PLUMBING = new Set(['ci', 'deps', 'deps-dev', 'dependencies', 'lint', 'eslint', 'tooling']);
 
 /** The commits that could be worth telling. In a project without that custom, all of them. */
 export function worthTelling(commits) {
   const read = commits.map((commit) => ({ commit, parts: CONVENTIONAL.exec(commit.subject) }));
   if (read.filter(({ parts }) => parts).length * 2 < commits.length) return commits;
-  const telling = read.filter(({ parts }) => !parts || parts[3] || !INTERNAL.has(parts[1].toLowerCase())).map(({ commit }) => commit);
+  const isQuiet = ([, type, scope]) => INTERNAL.has(type.toLowerCase()) || PLUMBING.has(scope?.trim().toLowerCase());
+  const telling = read.filter(({ parts }) => !parts || parts[3] || !isQuiet(parts)).map(({ commit }) => commit);
   // With nothing but that, better those than nothing.
   return telling.length ? telling : commits;
 }
