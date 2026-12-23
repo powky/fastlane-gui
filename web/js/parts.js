@@ -1,10 +1,12 @@
 // The pieces the screens share: icons of apps, states, a run in progress, a row of history, the question before publishing.
 
-import { askedWith, bytes, clock, duration, isActive, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
+import { askedWith, bytes, clock, duration, isActive, notesOf, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
 import { api } from './api.js';
 import { $, button, h, icon, raw, remember, remembered, swap, toast, write } from './dom.js';
 import { t } from '../shared/i18n.mjs';
 import { lastLine, watch } from './log.js';
+import { notesBox } from './notes.js';
+import { openDialog } from './sheet.js';
 import { appOf, keepRun, S } from './state.js';
 
 export function appIcon(app, size = 40) {
@@ -81,14 +83,16 @@ export function jobCard(first, { showApp = true } = {}) {
       h('div', { class: 'title' }, h('a', { href: `#/run/${run.id}`, class: 'strong', data: { key: `job-${run.id}` } }, run.label), h('span', { class: 'sub' }, details)),
       run.status === 'waiting'
         ? null
-        : h('div', { class: 'actions' }, button('Cancel', { icon: 'stop', kind: 'stop', small: true, disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: `cancel-${run.id}` } })),
+        : h('div', { class: 'actions' }, button('Cancel', { icon: 'stop', kind: 'stop', small: true, class: 'tight', disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: `cancel-${run.id}` } })),
     );
     el.className = `card job ${run.status}`;
     if (run.status === 'waiting') {
+      const text = notesOf(app?.actions.find((a) => a.id === run.action), run.inputs);
       swap(
         el,
         head,
         h('p', { class: 'note' }, `Requested from your Mac's terminal ${when(run.requestedAt)}. ${run.audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : ''}`),
+        text && h('div', { class: 'field' }, h('span', { class: 'label' }, "What's new"), h('p', { class: 'notes' }, raw(text))),
         h(
           'div',
           { class: 'buttons' },
@@ -247,44 +251,49 @@ export function historyList({ app = null } = {}) {
   };
 }
 
-/** A choice between two or three things, side by side. */
+/** A choice between two or three things, side by side. What is chosen slides from one to another. */
 export function segmented(options, value, onChange, label) {
-  const el = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': label });
+  const thumb = h('span', { class: 'thumb', 'aria-hidden': 'true' });
+  const buttons = options.map((option) =>
+    h('button', {
+      type: 'button', role: 'radio', data: { key: `seg-${option.value}` },
+      onclick: () => choose(option.value),
+      onkeydown: (event) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const at = options.findIndex((one) => one.value === value);
+        const next = (at + step + options.length) % options.length;
+        choose(options[next].value);
+        buttons[next].focus();
+      },
+    }, option.label));
+  const el = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': label }, thumb, buttons);
+  const place = () => {
+    const on = buttons[options.findIndex((option) => option.value === value)];
+    if (!on?.offsetWidth) return;
+    thumb.style.width = `${on.offsetWidth}px`;
+    thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+  };
   const draw = () => {
-    swap(
-      el,
-      options.map((option) =>
-        h('button', {
-          type: 'button', role: 'radio', 'aria-checked': String(option.value === value), tabindex: option.value === value ? '0' : '-1', data: { key: `seg-${option.value}` },
-          onclick: () => choose(option.value),
-          onkeydown: (event) => {
-            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-            if (!step) return;
-            event.preventDefault();
-            const at = options.findIndex((o) => o.value === value);
-            choose(options[(at + step + options.length) % options.length].value);
-            el.querySelector('[aria-checked="true"]').focus();
-          },
-        }, option.label),
-      ),
-    );
+    buttons.forEach((one, i) => {
+      const on = options[i].value === value;
+      one.setAttribute('aria-checked', String(on));
+      one.tabIndex = on ? 0 : -1;
+    });
+    place();
   };
   const choose = (next) => {
     if (next === value) return;
     value = next;
+    // Only a choice moves it: when it shows up, or the window changes, it is simply there.
+    el.classList.add('moves');
     draw();
     onChange(next);
   };
+  new ResizeObserver(place).observe(el);
   draw();
   return el;
-}
-
-export function openDialog(content) {
-  const dialog = $('#dialog');
-  dialog.replaceChildren(content);
-  dialog.onclick = (event) => event.target === dialog && dialog.close();
-  dialog.showModal();
-  return dialog;
 }
 
 /** The answers to one question: side by side when they fit, or in a list. */
@@ -325,23 +334,32 @@ function branchChoice(app, input, value, onChange, detail) {
 /** Whether an action opens its question. A check or a test that only could take another branch just runs. */
 export const asksFirst = (action) => ['release', 'ota', 'build'].includes(action.group) || action.inputs.some((input) => input.type !== 'branch') || Boolean(action.confirm) || action.bumps.length > 0;
 
-/** The question before running something: which app, what goes out, for whom, and from which code. */
-export function askToRun(app, action, given = null, { ask = false } = {}) {
+/** The question before running something: which app, what goes out, for whom, and from which code. `given` is what another
+ *  run was asked with, and `version` the one it was of: its notes say nothing about a different one. */
+export function askToRun(app, action, given = null, { ask = false, version = null } = {}) {
   // Yesterday's answer is a good first one, except for the branch: that one always starts at your folder.
   const last = given ? null : JSON.parse(remembered(`last:${app.id}:${action.id}`, '{}'));
   const values = Object.fromEntries(action.inputs.map((input) => {
     const said = given?.[input.id] ?? (input.type === 'choice' ? last?.[input.id] : undefined);
-    const good = said !== undefined && (input.type === 'text' || said === '' || input.options.some((option) => option.value === said));
+    const good = said !== undefined && (input.type === 'notes' ? version === app.versions.version : input.type === 'text' || said === '' || input.options.some((option) => option.value === said));
     return [input.id, good ? said : input.default ?? ''];
   }));
   const everyone = action.audience === 'everyone';
   const publishes = action.group === 'release' || action.group === 'ota';
   const needsQuestion = ask || asksFirst(action);
+  /** The text of the version that goes out, which is the same one as in the page of the app. */
+  const notes = new Map(action.inputs.filter((input) => input.type === 'notes').map((input) => [input.id, notesBox(app, { platform: action.platform ?? 'both', given: values[input.id], max: input.max, required: input.required })]));
 
   const start = async () => {
     const go = $('#dialog .go');
+    const long = [...notes.values()].map((box) => box.problem).find(Boolean);
+    if (long) return write($('#dialog .ask > .problem'), long);
     if (go) go.disabled = true;
     try {
+      for (const [id, box] of notes) {
+        await box.save(true);
+        values[id] = box.text;
+      }
       const { run } = await api.post('/api/runs', { app: app.id, action: action.id, inputs: values });
       remember(`last:${app.id}:${action.id}`, JSON.stringify(Object.fromEntries(action.inputs.filter((input) => input.type === 'choice').map((input) => [input.id, values[input.id]]))));
       keepRun(run);
@@ -351,7 +369,7 @@ export function askToRun(app, action, given = null, { ask = false } = {}) {
     } catch (error) {
       if (!go) return toast(error.message);
       go.disabled = false;
-      write($('#dialog .problem'), error.message);
+      write($('#dialog .ask > .problem'), error.message);
     }
   };
   if (!needsQuestion) return start();
@@ -365,7 +383,7 @@ export function askToRun(app, action, given = null, { ask = false } = {}) {
     const versions = branch?.versions ? { ...branch.versions, ...Object.fromEntries(action.bumps.map((one) => [one, Math.max(branch.versions[one] ?? 0, app.versions[one] ?? 0) || null])) } : app.versions;
     const version = nextVersion({ versions }, action);
     const git = branch ? { branch: branch.label, commit: branch.commit, subject: branch.subject, changes: 0 } : app.git;
-    const commit = git && [h('span', { class: 'mono' }, raw(code ? git.commit : `${git.branch} · ${git.commit}`)), (branch || code) && git.subject && h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)];
+    const commit = git && [h('span', { class: 'mono' }, raw([!code && git.branch, git.commit?.slice(0, 7)].filter(Boolean).join(' · '))), (branch || code) && git.subject && h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)];
     if (code) swap(code, commit);
     swap(
       facts,
@@ -381,37 +399,49 @@ export function askToRun(app, action, given = null, { ask = false } = {}) {
     const branch = input.options.find((option) => option.value === value) ?? null;
     drawFacts(branch);
     const turn = ++asked;
+    if (!branch) for (const box of notes.values()) box.show({ branch: null, version: app.versions.version ?? '' }, app.notes);
     if (!branch || !app.git) return;
     const more = await api.get(`/api/apps/${app.id}/branch?ref=${encodeURIComponent(value)}`).catch(() => null);
-    if (more && turn === asked) drawFacts({ ...branch, ...more });
+    if (!more || turn !== asked) return;
+    drawFacts({ ...branch, ...more });
+    if (!notes.size) return;
+    // A branch can be of another version, with a text of its own.
+    const version = more.versions?.version ?? '';
+    const kept = await api.get(`/api/apps/${app.id}/notes?version=${encodeURIComponent(version)}`).catch(() => null);
+    if (kept && turn === asked) for (const box of notes.values()) box.show({ branch: value, version }, kept.notes);
   }
   drawFacts();
+  // The text goes on its own side: which version it is of depends on everything else.
+  const field = (input) =>
+    input.type === 'choice'
+      ? choice(input, values[input.id], (value) => (values[input.id] = value))
+      : input.type === 'branch'
+      ? branchChoice(app, input, values.branch, (value) => pickBranch(input, value), code)
+      : h('label', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')),
+          h('textarea', { rows: 3, maxlength: input.max, required: input.required, value: values[input.id], oninput: (event) => (values[input.id] = event.target.value) }), input.help && h('small', {}, input.help));
+  const text = (input) => h('div', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')), notes.get(input.id).el, input.help && h('small', {}, input.help));
+  const [texts, asks] = [action.inputs.filter((input) => notes.has(input.id)), action.inputs.filter((input) => !notes.has(input.id))];
   openDialog(
     h(
       'form',
       {
-        class: 'ask',
+        class: `ask ${texts.length ? 'wide' : ''}`.trim(),
         onsubmit: (event) => {
           event.preventDefault();
           start();
         },
       },
       h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system ? action.label : [publishes ? 'Publish' : 'Run in', ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, action.label))),
-      action.inputs.map((input) =>
-        input.type === 'choice'
-          ? choice(input, values[input.id], (value) => (values[input.id] = value))
-          : input.type === 'branch'
-          ? branchChoice(app, input, values.branch, (value) => pickBranch(input, value), code)
-          : h('label', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')),
-              h('textarea', { rows: 3, maxlength: input.max, required: input.required, value: values[input.id], oninput: (event) => (values[input.id] = event.target.value) }), input.help && h('small', {}, input.help)),
-      ),
-      facts,
-      action.confirm && h('p', { class: 'sub' }, action.confirm),
-      !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h."),
+      h('div', { class: 'ask-body' },
+        h('div', { class: 'ask-side' }, asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
+        texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text))),
       h('p', { class: 'problem', role: 'alert' }),
       h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : publishes ? 'Publish' : app.system ? 'Install' : 'Run')),
     ),
+    () => notes.forEach((box) => box.save()),
   );
+  const from = action.inputs.find((input) => input.type === 'branch');
+  if (values.branch) pickBranch(from, values.branch);
 }
 
 /** One line about the Mac that builds. */

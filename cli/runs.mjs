@@ -3,10 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { askedWith, bytes, duration, isActive, STATUS, versionOf, when } from '../shared/format.mjs';
+import { askedWith, bytes, duration, isActive, notesOf as textOf, STATUS, versionOf, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { plain } from '../shared/phases.mjs';
 import { expand, tilde } from '../agent/config.mjs';
+import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yes } from './text.mjs';
 
@@ -104,16 +105,33 @@ function report(run) {
   for (const file of run.artifacts) say(`  ${file.name}, ${bytes(file.size)}`);
 }
 
+/** The text that goes out with it, which nobody may have read yet. */
+function showNotes(run) {
+  const text = textOf(apps.get(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
+  if (text) say(`${dim(`${t("What's new")}:`)}\n${text.split('\n').map((one) => `  ${one}`).join('\n')}`);
+}
+
 /** What reaches everyone needs a person's yes. It is asked at the keyboard, so no program gives it by accident. */
 async function permit(run) {
   const about = [inputsOf(run), versionOf(run)].filter(Boolean).join(', ');
   say(`${bold(nameOf(run.app))}: ${t(run.label)}${about ? ` (${about})` : ''}`);
+  showNotes(run);
   if (!(await yes('This reaches everyone. Publish it?', false))) return false;
   ({ run } = await client.post(`/api/runs/${run.id}/approve`, { person: true }));
   return run;
 }
 
-async function launch(app, action, inputs, { detach, log, limit }) {
+/** The text that a branch goes out with is the one of its version. The one of the folder, the panel already knows. */
+async function withNotes(app, action, inputs) {
+  const box = action.inputs.find((input) => input.type === 'notes');
+  if (!box || !inputs.branch || inputs[box.id] !== undefined) return inputs;
+  const { version } = await versionOfBranch(app, inputs.branch);
+  const text = (await notesOf(app, version))[action.platform ?? 'both']?.text;
+  return text ? { ...inputs, [box.id]: text } : inputs;
+}
+
+async function launch(app, action, given, { detach, log, limit }) {
+  const inputs = await withNotes(app, action, given);
   let run;
   try {
     ({ run } = await client.post('/api/runs', { app: app.id, action: action.id, inputs }));
@@ -133,7 +151,10 @@ async function launch(app, action, inputs, { detach, log, limit }) {
       return say(t("It wasn't published"));
     }
     run = allowed;
-  } else if (!json) say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
+  } else if (!json) {
+    say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
+    showNotes(run);
+  }
   return followRun(run, { log, limit });
 }
 
@@ -147,7 +168,7 @@ function split(options) {
 function inputsFrom(given, action) {
   // Without its value, or with an empty variable of a script, --branch would build the folder as it is: just what it
   // was there to avoid.
-  for (const [name, value] of Object.entries(given)) if ((value === true && action?.inputs.find((one) => one.id === name)?.type !== 'text') || (name === 'branch' && !value)) fail(`“--${name}” needs a value`, 2);
+  for (const [name, value] of Object.entries(given)) if ((value === true && !['text', 'notes'].includes(action?.inputs.find((one) => one.id === name)?.type)) || (name === 'branch' && !value)) fail(`“--${name}” needs a value`, 2);
   return Object.fromEntries(Object.entries(given).map(([name, value]) => [name, value === true ? '' : value]));
 }
 

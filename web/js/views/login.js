@@ -1,7 +1,7 @@
 // The door: a password, or how to open it from the Mac when there isn't one yet.
 
 import { api, setSession } from '../api.js';
-import { h, icon, swap, write } from '../dom.js';
+import { h, icon, secretInput, swap, write } from '../dom.js';
 
 export async function loginView(onEnter, message = null) {
   const box = h('div', { class: 'card door' });
@@ -19,7 +19,7 @@ export async function loginView(onEnter, message = null) {
     return el;
   }
   const problem = h('p', { class: 'problem', role: 'alert' }, message);
-  const input = h('input', { type: 'password', autocomplete: 'current-password', required: true, maxlength: 200, 'aria-label': 'Password', placeholder: 'Password' });
+  const { el: secret, input } = secretInput({ autocomplete: 'current-password', 'aria-label': 'Password', placeholder: 'Password' });
   const enter = h('button', { type: 'submit', class: 'btn primary' }, 'Sign in');
   swap(
     box,
@@ -46,7 +46,7 @@ export async function loginView(onEnter, message = null) {
         },
       },
       h('input', { type: 'text', autocomplete: 'username', value: 'fastlane-gui', hidden: true, readonly: true }),
-      input,
+      secret,
       problem,
       enter,
     ),

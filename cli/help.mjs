@@ -20,11 +20,23 @@ See and run
   fastlane-gui history [app]            the latest that ended
 Instead of an id, "last" is the last one.
 
+What's new in a version
+  fastlane-gui notes <app>              what its store says of the version that goes out next
+        --collect                         write it from the commits, since the version that people have, with your AI
+        --list                            the same, as the list of those commits
+        --changes                         only look: from which version they count, and which ones they are
+        --set "…"                         write it yourself; --set - reads it from the input. --undo brings back the one before
+        --platform android|ios            one store, when it goes to both
+        --branch <name>                   the code it goes out from
+        --since <version>|<commit>|start  from where to count, if it isn't what people have
+        --language <es>                   the language to write it in; usually, the one that the store already has
+  fastlane-gui ai [claude|codex|gemini|none]   the AI that writes them; --command "…" is one of your own
+
 The apps
   fastlane-gui projects                 the projects of this machine that can be added
         projects add|remove <folder>      where it looks for them; at first, ~/dev
   fastlane-gui inspect <folder>         what a project is and what it could do, before adding it
-  fastlane-gui add <folder>             add an app
+  fastlane-gui add <folder>             add an app: what it is comes from its folder
         --actions <a,b>                   ready-made ones, and the lanes and scripts of the project:
                                           google-play, android-build, testflight, ios-build, ios-simulator, google-play-status
         --command "…" --label "…"         a command of your own, which this machine asks about; with --group and --audience
@@ -34,6 +46,7 @@ The apps
         --add <a,b>  --remove <a,b>       its actions
         --hide <a,b>  --show <a,b>        which ones are in sight
         --flavor, --build-type, --scheme, --configuration   the usual answer
+        --reread                          its identifiers and its icon, again from its folder
   fastlane-gui edit <app> <action>      --label, --description, --group, --audience nobody|testers|everyone
   fastlane-gui remove <app>             take it out; its folder isn't touched
   fastlane-gui branches <app> [--fetch]         the branches it can build
@@ -84,11 +97,23 @@ Ver y correr
   fastlane-gui history [app]            lo último que terminó
 En vez de un id, "last" es el último.
 
+Las novedades de una versión
+  fastlane-gui notes <app>              lo que dirá la tienda de la próxima versión que sale
+        --collect                         las redacta tu IA con los commits, desde la versión que tiene la gente
+        --list                            lo mismo, como la lista de esos commits
+        --changes                         solo mirar: desde qué versión se cuenta y cuáles son
+        --set "…"                         escribirlas tú; --set - las lee de la entrada. --undo trae las de antes
+        --platform android|ios            una sola tienda, cuando va a las dos
+        --branch <nombre>                 el código del que sale
+        --since <versión>|<commit>|start  desde dónde contar, si no es lo que tiene la gente
+        --language <es>                   el idioma en que se redactan; normalmente, el que ya tiene la tienda
+  fastlane-gui ai [claude|codex|gemini|none]   la IA que las redacta; --command "…" es una tuya
+
 Las apps
   fastlane-gui projects                 los proyectos de esta máquina que se pueden agregar
         projects add|remove <carpeta>     dónde los busca; al principio, en ~/dev
   fastlane-gui inspect <carpeta>        qué es un proyecto y qué podría hacer, antes de agregarlo
-  fastlane-gui add <carpeta>            agrega una app
+  fastlane-gui add <carpeta>            agrega una app: lo que es sale de su carpeta
         --actions <a,b>                   las listas para usar, y las lanes y los scripts del proyecto:
                                           google-play, android-build, testflight, ios-build, ios-simulator, google-play-status
         --command "…" --label "…"         un comando tuyo, por el que esta máquina pregunta; con --group y --audience
@@ -98,6 +123,7 @@ Las apps
         --add <a,b>  --remove <a,b>       sus acciones
         --hide <a,b>  --show <a,b>        cuáles están a la vista
         --flavor, --build-type, --scheme, --configuration   la respuesta de siempre
+        --reread                          sus identificadores y su icono, otra vez de su carpeta
   fastlane-gui edit <app> <acción>      --label, --description, --group, --audience nobody|testers|everyone
   fastlane-gui remove <app>             la quita; su carpeta no se toca
   fastlane-gui branches <app> [--fetch]             las ramas que puede compilar

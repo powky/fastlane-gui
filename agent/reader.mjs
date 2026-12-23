@@ -26,6 +26,11 @@ export class Reader {
     return this.ask('branches', folder);
   }
 
+  /** The branch where a project is now, also without asking git. */
+  head(folder) {
+    return this.ask('head', folder);
+  }
+
   /** The version numbers written in the files of a project: name → where it is. */
   versions(folder, sources) {
     return this.ask('versions', folder, { more: sources });

@@ -3,13 +3,13 @@
 import { parentPort } from 'node:worker_threads';
 
 import { projectIn } from './detect.mjs';
-import { branchesFromFiles } from './git.mjs';
+import { branchesFromFiles, headFromFiles } from './git.mjs';
 import { readVersion } from './versions.mjs';
 
 /** What a project says of itself goes to the panel every minute: one that says too much is cut here. */
 const MAX_ANSWER = 512 * 1024;
 const WORK = {
-  project: projectIn, branches: branchesFromFiles,
+  project: projectIn, branches: branchesFromFiles, head: headFromFiles,
   versions: (folder, sources) => Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, readVersion(folder, source)])),
 };
 

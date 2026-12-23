@@ -23,8 +23,11 @@ const DATA = process.env.FASTLANE_GUI_DATA || path.join(os.homedir(), process.pl
 const PORT = Number(process.env.PORT || 4970);
 const HOST = process.env.HOST || '127.0.0.1';
 
+// Everything it writes is only for the account that runs it.
+process.umask(0o077);
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 fs.chmodSync(DATA, 0o700);
+for (const name of ['panel.db', 'panel.db-wal', 'panel.db-shm']) if (fs.existsSync(path.join(DATA, name))) fs.chmodSync(path.join(DATA, name), 0o600);
 
 const [command, ...args] = process.argv.slice(2);
 if (command === 'token') {

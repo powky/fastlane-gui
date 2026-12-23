@@ -1,9 +1,10 @@
-// The password for other devices, who is signed in, the Mac that builds, the daily copies and the theme.
+// The Mac that builds, the AI that writes, the store accounts, the password for other devices, who is signed in, and how
+// the panel looks.
 
 import { when } from '../../shared/format.mjs';
 import { language, LANGUAGES, locale } from '../../shared/i18n.mjs';
 import { api, setSession } from '../api.js';
-import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
+import { button, h, icon, raw, remember, remembered, secretInput, swap, toast, write } from '../dom.js';
 import { askToRun, macLine, segmented } from '../parts.js';
 import { S } from '../state.js';
 import { accountForm } from './form.js';
@@ -22,6 +23,7 @@ export function settingsView() {
   const devices = h('section', { class: 'section' });
   const accounts = h('section', { class: 'section' });
   const tools = h('section', { class: 'section' });
+  const ai = h('section', { class: 'section' });
   let adding = null;
   const el = h(
     'div',
@@ -29,6 +31,7 @@ export function settingsView() {
     h('header', { class: 'page-head' }, h('h1', {}, 'Settings')),
     mac,
     tools,
+    ai,
     accounts,
     password,
     devices,
@@ -65,7 +68,8 @@ export function settingsView() {
       h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, tool.label), tool.version && h('span', { class: 'num sub' }, raw(tool.version)), !tool.ok && needed.has(tool.id) && h('span', { class: 'tag wait' }, 'missing')), !tool.ok && h('span', { class: 'sub' }, tool.what, tool.how && [' · ', tool.how])),
       tool.ok && h('code', { class: 'mono' }, raw(tool.path)),
       !tool.ok && (install(tool) ? button('Install', { kind: needed.has(tool.id) ? 'quiet' : 'ghost', small: true, 'aria-label': `Install ${tool.label}`, onclick: () => askToRun(S.mac, install(tool)) }) : tool.link && h('a', { class: 'btn ghost small', href: tool.link, target: '_blank', rel: 'noreferrer' }, 'Open its page')));
-    const [here, others] = [all.filter((tool) => tool.ok || needed.has(tool.id)), all.filter((tool) => !tool.ok && !needed.has(tool.id))];
+    const [missing, ready, others] = [all.filter((tool) => !tool.ok && needed.has(tool.id)), all.filter((tool) => tool.ok), all.filter((tool) => !tool.ok && !needed.has(tool.id))];
+    const more = (label, list) => list.length > 0 && h('details', { class: 'how' }, h('summary', {}, label, icon('down', 'chevron')), h('div', { class: 'card list' }, list.map(row)));
     const look = button('Look again', { kind: 'link', small: true, onclick: async () => {
       look.disabled = true;
       await api.post('/api/tools/check').then(() => toast('Your Mac has been checked again'), (error) => toast(error.message));
@@ -74,8 +78,34 @@ export function settingsView() {
     swap(
       tools,
       h('div', { class: 'section-head' }, h('h2', {}, 'Programs that build'), look),
-      h('div', { class: 'card list' }, here.sort((a, b) => a.ok - b.ok).map(row)),
-      others.length > 0 && h('details', { class: 'how' }, h('summary', {}, 'For other kinds of apps', icon('down', 'chevron')), h('div', { class: 'card list' }, others.map(row))),
+      // What is missing is what somebody comes for. The rest is a line, for whoever wants to look at it.
+      missing.length ? h('div', { class: 'card list' }, missing.map(row)) : h('p', { class: 'card form ready-line' }, icon('check'), S.apps.length ? 'Your Mac has everything that your apps need.' : 'Here you will see what your apps need.'),
+      more(ready.length === 1 ? 'The one that is there' : `The ${ready.length} that are there`, ready),
+      more('For other kinds of apps', others),
+    );
+  }
+
+  function drawAi() {
+    const { chosen, there } = S.ai;
+    const options = [...there.map(({ id, label }) => ({ value: id, label })), { value: 'none', label: 'None of them' }];
+    const choose = (id) => api.post('/api/ai', { id }).then((now) => {
+      S.ai = now;
+      toast('Saved');
+    }, (error) => {
+      toast(error.message);
+      drawAi();
+    });
+    const control = options.length > 4
+      ? h('select', { 'aria-label': 'Your AI', onchange: (event) => choose(event.target.value) }, options.map(({ value, label }) => h('option', { value, selected: value === chosen }, label)))
+      : segmented(options, chosen ?? 'none', choose, 'Your AI');
+    swap(
+      ai,
+      h('h2', {}, 'Your AI'),
+      h('div', { class: 'card form' },
+        there.length > 0 && control,
+        h('p', { class: 'sub' }, there.length
+          ? 'It writes what is new in each version when you ask it to. It gets the messages of your commits, with the account that you have open on your Mac, and nothing else of the project.'
+          : 'There is none on your Mac. With Claude Code, Codex or Gemini CLI installed, it can write what is new in each version. Meanwhile you get the list of changes.')),
     );
   }
 
@@ -102,7 +132,7 @@ export function settingsView() {
   function drawPassword() {
     const values = { current: '', next: '' };
     const problem = h('p', { class: 'problem', role: 'alert' });
-    const field = (key, label, autocomplete) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), h('input', { type: 'password', autocomplete, required: true, minlength: key === 'next' ? 10 : 1, maxlength: 200, oninput: (event) => (values[key] = event.target.value) }));
+    const field = (key, label, autocomplete) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), secretInput({ autocomplete, minlength: key === 'next' ? 10 : 1, oninput: (event) => (values[key] = event.target.value) }).el);
     const form = h(
       'form',
       {
@@ -124,7 +154,7 @@ export function settingsView() {
       h('input', { type: 'text', autocomplete: 'username', value: 'fastlane-gui', hidden: true, readonly: true }),
       S.hasPassword ? field('current', 'Current password', 'current-password') : h('p', { class: 'sub' }, 'Your Mac signs in by itself. To sign in from a phone or another computer, create a password.'),
       field('next', S.hasPassword ? 'New password' : 'Password', 'new-password'),
-      h('small', {}, 'At least 10 characters.'),
+      h('small', {}, 'At least 10 characters. Your password manager can make it and keep it. The panel only keeps a print of it, and nobody can get your password out of that.'),
       problem,
       h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'btn primary' }, S.hasPassword ? 'Change' : 'Create password')),
     );
@@ -159,12 +189,14 @@ export function settingsView() {
 
   drawMac();
   drawTools();
+  drawAi();
   drawAccounts();
   drawPassword();
   load();
   return { el, title: 'Settings', update(change) {
     if (change.type === 'agent' || change.type === 'all') drawMac();
     if (change.type === 'accounts' && !adding) drawAccounts();
+    if (change.type === 'ai' || change.type === 'all') drawAi();
     if (['app', 'apps', 'all'].includes(change.type)) drawTools();
   } };
 }

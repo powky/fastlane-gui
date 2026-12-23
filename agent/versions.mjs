@@ -14,7 +14,7 @@ export function readVersion(folder, source, text = undefined) {
     if (content === null) return null;
     const value = source.json ? reach(JSON.parse(content), source.json) : new RegExp(source.pattern, 'm').exec(content)?.[1];
     if (value == null || typeof value === 'object') return null;
-    return /^\d{1,15}$/.test(String(value)) ? Number(value) : String(value).slice(0, 40);
+    return /^\d{1,15}$/.test(String(value)) ? Number(value) : String(value).replace(/\p{Cc}+/gu, ' ').slice(0, 40);
   } catch {
     return null;
   }

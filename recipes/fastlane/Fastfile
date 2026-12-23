@@ -643,7 +643,9 @@ platform :ios do
     unless made == build.to_s
       stop!("The .ipa came out with build #{made} and it had to be #{build}: the project sets its own number, and it has to be raised there.", "El .ipa salió con el build #{made} y le tocaba el #{build}: el proyecto le pone su propio número, y hay que subirlo ahí.")
     end
-    upload_to_testflight(api_key: api_key, app_identifier: ios_bundle, ipa: ipa, skip_waiting_for_build_processing: true)
+    # With notes it waits until App Store Connect knows the build, which is where they are written. No more than that.
+    notes = options[:notes].to_s.strip
+    upload_to_testflight({ api_key: api_key, app_identifier: ios_bundle, ipa: ipa, skip_waiting_for_build_processing: true, changelog: notes.empty? ? nil : notes }.compact)
     leave_result("ios" => build)
     UI.success(say("#{version} (#{build}) is on its way to TestFlight: Apple takes a few minutes to process it", "La #{version} (#{build}) va camino a TestFlight: Apple tarda unos minutos en procesarla"))
   end

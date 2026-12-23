@@ -1,6 +1,6 @@
 // One run: where it goes, why it failed, what it left, and everything it printed.
 
-import { bytes, clock, duration, isActive, STATUS, when } from '../../shared/format.mjs';
+import { bytes, clock, duration, isActive, notesOf, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
@@ -72,7 +72,7 @@ export function runView([id]) {
         isActive(run) && run.status !== 'waiting' && button('Cancel', { icon: 'stop', kind: 'stop', disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: 'cancel' } }),
         run.status === 'waiting' && button('Decline', { kind: 'ghost', onclick: () => cancelRun(run) }),
         run.status === 'waiting' && button('Allow and publish', { kind: 'danger', onclick: () => api.post(`/api/runs/${id}/approve`).catch((error) => toast(error.message)) }),
-        !isActive(run) && canRepeat && button('Run again', { icon: 'play', kind: 'quiet', onclick: () => askToRun(app, app.actions.find((a) => a.id === run.action), run.inputs, { ask: Boolean(run.inputs?.branch) }), data: { key: 'repeat' } }),
+        !isActive(run) && canRepeat && button('Run again', { icon: 'play', kind: 'quiet', onclick: () => askToRun(app, app.actions.find((a) => a.id === run.action), run.inputs, { ask: Boolean(run.inputs?.branch), version: (run.after ?? run.before)?.version }), data: { key: 'repeat' } }),
       ),
     );
   }
@@ -92,6 +92,7 @@ export function runView([id]) {
     const fact = (label, ...value) => h('div', {}, h('dt', {}, label), h('dd', {}, ...value));
     const { git } = run;
     const files = run.artifacts ?? [];
+    const text = notesOf(appOf(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
     tick();
     swap(
       aside,
@@ -107,7 +108,7 @@ export function runView([id]) {
         fact('Started', when(run.startedAt ?? run.requestedAt)),
         ASKED[run.requestedBy] && fact('Requested', ASKED[run.requestedBy]),
         git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
-        run.inputs?.notes && fact("What's new", h('span', { class: 'notes' }, raw(run.inputs.notes))),
+        text && fact("What's new", h('span', { class: 'notes' }, raw(text))),
         run.command && fact('Command', h('code', { class: 'mono' }, raw(run.command))),
       ),
       h('div', { class: 'tools' }, button('Copy the output', { icon: 'copy', kind: 'ghost', small: true, onclick: () => copyText(textOf(id), 'Output copied'), data: { key: 'copy' } })),

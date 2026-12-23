@@ -2,7 +2,7 @@
 // fastlane-gui's side on the Mac: it stays connected to the panel, runs what it asks for, and tells it how each app is.
 // macOS starts it at login and again if it falls (install.sh leaves it as a LaunchAgent).
 
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,24 +10,28 @@ import { fileURLToPath } from 'node:url';
 
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { setLanguage, setMachine, t } from '../shared/i18n.mjs';
-import { RECIPES } from '../shared/recipes.mjs';
+import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
+import { changesOf, listOf } from './changes.mjs';
 import { Client } from './client.mjs';
 import { BASE, expand, HOME, readConfig, terminalEnv, tilde, writeFile } from './config.mjs';
 import { asker, parseCommand, shown, shownName } from './confirm.mjs';
-import { actionFor, customAction, freeId, scan } from './detect.mjs';
-import { factsOf, iconImage, versionsIn } from './facts.mjs';
+import { actionFor, customAction, freeId, scan, shownTasks, withNotes } from './detect.mjs';
+import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.mjs';
 import { sha256File } from './files.mjs';
-import { branchesOf, fetchBranches, hasServer, headOf } from './git.mjs';
+import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
 import { planRun, shell } from './plan.mjs';
+import { requestFor } from './prompt.mjs';
 import { Reader } from './reader.mjs';
 import { putBack } from './rescue.mjs';
 import { Run } from './run.mjs';
 import { createSigning } from './signing.mjs';
+import { onAppStore, onGooglePlay } from './stores.mjs';
 import { SYSTEM, systemApp } from './system.mjs';
 import { Toolbox } from './tools.mjs';
 import { Tunnel } from './tunnel.mjs';
+import { writeNotes, writersIn } from './writer.mjs';
 
 const KEEP_BACKUPS = 7;
 const FACTS_EVERY = 60_000;
@@ -59,12 +63,17 @@ export class Agent {
     this.log = log;
     this.env = env;
     this.confirm = confirm;
+    this.pick = pickFolder;
     this.client = new Client(config);
     this.apps = new Apps(path.join(base, 'apps'), log);
     this.accounts = new Accounts(path.join(base, 'accounts.json'));
     this.system = systemApp(base);
     this.reader = new Reader();
     this.toolbox = null;
+    this.stores = new Map();
+    this.pictures = new Map();
+    this.writing = null;
+    this.looking = [];
     this.runs = new Map();
     this.connected = false;
     this.stopping = new AbortController();
@@ -95,6 +104,7 @@ export class Agent {
     this.connected = false;
     this.stopping.abort();
     this.timers?.forEach(clearInterval);
+    this.writing?.abort();
     this.apps.close();
     this.tunnel?.stop();
     for (const run of this.runs.values()) run.stop();
@@ -162,7 +172,7 @@ export class Agent {
         return { definition: trimDefinition(definition), facts: problem ? { ...facts, problem } : facts };
       }),
     );
-    return { apps, accounts, broken: Object.fromEntries([...this.apps.problems].filter(([id]) => !this.apps.get(id))) };
+    return { apps, accounts, ai: this.ai(), broken: Object.fromEntries([...this.apps.problems].filter(([id]) => !this.apps.get(id))) };
   }
 
   /** Looks for the programs again. What it finds is what the next runs start with. */
@@ -343,13 +353,14 @@ export class Agent {
 
   // ── what the panel asks ───────────────────────────────────────────────────
 
-  async answer({ id, kind, app, changes, folder, account, signing, file, branch }) {
+  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer }) {
     const ends = Date.now() + PATIENCE;
     let body;
     try {
       const work = {
-        scan: () => this.scan(),
+        scan: () => this.projects(),
         inspect: () => this.inspect(folder, ends),
+        'choose-folder': () => this.chooseFolder(),
         add: () => this.add(app ?? {}, ends),
         edit: () => this.edit(app, changes ?? {}, ends),
         remove: () => this.remove(app),
@@ -359,6 +370,9 @@ export class Agent {
         reveal: () => this.reveal(file),
         branches: () => this.branches(app, ends),
         branch: () => this.branch(app, branch),
+        changes: () => this.inTurn(() => this.changes(app, { platform, branch, since, runs })).then(brief),
+        write: () => this.write(app, { platform, branch, since, runs, how, language }),
+        ai: () => this.chooseAi(writer),
         look: () => this.look().then(() => ({ ok: true })),
         sync: () => this.sync().then(() => ({ ok: true })),
       }[kind];
@@ -366,7 +380,7 @@ export class Agent {
       body = { ok: true, result: await work() };
     } catch (error) {
       if (!(error instanceof DefinitionError)) this.log(`${kind}: ${error.stack}`);
-      body = { ok: false, error: error.message };
+      body = { ok: false, error: error.message, ...(error.signIn ? { signIn: error.signIn } : {}) };
     }
     await this.client.post(`/agent/replies/${id}`, body).catch((error) => this.log(`answer to ${kind}: ${error.message}`));
   }
@@ -399,18 +413,153 @@ export class Agent {
     return { branches: await branchesOf(expand(app.folder), { server: true }) };
   }
 
-  /** What a branch has, to show it before building it: its last commit and its versions. */
+  /** What a branch has, to show it before building it: its last commit and its versions. It only reads its history. */
   async branch(id, wanted) {
-    const app = this.launched(id);
+    const app = this.apps.get(id);
+    if (!app) throw new DefinitionError('That app is gone');
     const folder = expand(app.folder);
     const found = (await branchesOf(folder, { server: this.last(id).server })).find((one) => one.value === wanted);
     if (!found) throw new DefinitionError('That branch is no longer there');
     return { ...(await headOf(folder, found.value)), versions: await versionsIn(app, found.value, this.last(id)) };
   }
 
+  // ── what changed in a version ─────────────────────────────────────────────
+
+  /** The AI that writes, and the ones that there are: { chosen, label, there }. A command of yours is «own». */
+  ai() {
+    const { ai, aiCommand } = this.config;
+    const there = [...(aiCommand?.length ? [{ id: 'own', label: path.basename(aiCommand[0]) }] : []), ...writersIn(this.env)];
+    // The commits only go to the one that was chosen. Without choosing, to the first one that there is.
+    const one = (ai ? there.find((writer) => writer.id === ai) : there[0]) ?? null;
+    return { chosen: one?.id ?? ai ?? null, label: one?.label ?? null, there };
+  }
+
+  /** Only one of the ones that are here: a command of yours is written on this Mac, and never comes from the panel. */
+  async chooseAi(id) {
+    if (id !== 'none' && !this.ai().there.some((one) => one.id === id)) throw new DefinitionError('That AI is not on this Mac');
+    const file = path.join(this.base, 'config.json');
+    if (fs.existsSync(file)) writeFile(file, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ai: id }, null, 2)}\n`);
+    this.config.ai = id;
+    await this.sync();
+    return this.ai();
+  }
+
+  /** What the store of a platform has now, or undefined when nobody can tell. It is remembered for a while. */
+  async live(app, platform) {
+    const id = app.packages[platform];
+    if (!id) return undefined;
+    const key = `${platform} ${id}`;
+    const known = this.stores.get(key);
+    if (known && Date.now() - known.at < known.lasts) return known.value;
+    // To ask Google Play a draft is opened, and there is one at a time: the one of a release that is going comes first.
+    if (platform === 'android' && [...this.runs.values()].some((run) => run.info?.app === app.id)) return known?.value;
+    const entry = { at: Date.now(), lasts: 60_000, value: this.askStore(app, platform, id) };
+    this.stores.set(key, entry);
+    if ((await entry.value) !== undefined) entry.lasts = 10 * 60_000;
+    return entry.value;
+  }
+
+  async askStore(app, platform, id) {
+    try {
+      if (platform === 'ios') return await onAppStore(id, [regionOf(), 'us']);
+      const all = this.accounts.all().filter((one) => one.type === 'google');
+      const account = app.setup?.google ? this.accounts.get('google', app.setup.google) : all.length === 1 ? all[0] : null;
+      return account ? await onGooglePlay(id, expand(account.key)) : undefined;
+    } catch (error) {
+      this.log(`couldn't ask the store of ${platform} about ${app.id}: ${error.message}`);
+      return undefined;
+    }
+  }
+
+  /** One at a time: each one starts several git. */
+  async inTurn(work) {
+    if (this.looking.length >= 6) throw new DefinitionError('It is already looking at other changes: try again in a moment');
+    const before = this.looking.at(-1);
+    const mine = (async () => {
+      await before?.catch(() => {});
+      return work();
+    })();
+    this.looking.push(mine);
+    return mine.finally(() => this.looking.splice(this.looking.indexOf(mine), 1));
+  }
+
+  /** What changed for the people who use an app, since the version that they have. See changes.mjs. */
+  async changes(id, { platform, branch = null, since = null, runs = [] }) {
+    const app = this.apps.get(id);
+    if (!app) throw new DefinitionError('That app is gone');
+    if (!['android', 'ios', 'both'].includes(platform)) throw new DefinitionError('Say which store: android or ios');
+    const folder = expand(app.folder);
+    if (!repositoryOf(folder)) throw new DefinitionError('This project is not in git, and that is where the changes are');
+    const found = branch ? (await branchesOf(folder, { server: this.last(id).server })).find((one) => one.value === branch) : null;
+    if (branch && !found) throw new DefinitionError('That branch is no longer there');
+    const ref = found?.value ?? 'HEAD';
+    const { version } = branch ? await versionsIn(app, ref, this.last(id)) : await versionsNow(app, this.last(id), this.reader);
+    const past = (Array.isArray(runs) ? runs : []).slice(0, 100);
+    const of = async (one) => ({ platform: one, ...(await changesOf({ folder, sources: app.versions, platform: one, version: version ?? '', ref, runs: past, live: await this.live(app, one), since })) });
+    if (platform !== 'both') return of(platform);
+    // For both at once, from the store that is further behind: nobody misses anything.
+    const [android, ios] = await Promise.all([of('android'), of('ios')]);
+    return (android.base?.at ?? 0) <= (ios.base?.at ?? 0) ? android : ios;
+  }
+
+  /** The same, already written: by the AI of this Mac, or as the list of its commits. */
+  async write(id, { how, language = null, ...asked }) {
+    const max = NOTES_LIMIT[asked.platform] ?? NOTES_LIMIT.android;
+    const look = async () => {
+      const found = await this.inTurn(() => this.changes(id, asked));
+      if (!found.commits.length) throw new DefinitionError('There is nothing new since then');
+      return found;
+    };
+    if (how === 'list') {
+      const found = await look();
+      return { ...brief(found), text: listOf(found.commits, max), writer: null };
+    }
+    const { chosen, label } = this.ai();
+    if (!label) throw new DefinitionError('There is no AI on this Mac to write them. You can use the list of changes');
+    if (this.writing) throw new DefinitionError('Another text is being written: wait for it to end');
+    this.writing = new AbortController();
+    try {
+      const found = await look();
+      const app = this.apps.get(id);
+      const request = requestFor({
+        name: app.name, platform: found.platform, version: found.version, base: found.base, first: !found.base, max, sample: found.live?.notes ?? null, commits: found.telling,
+        language: language ?? found.live?.language ?? (found.live?.notes ? null : this.config.language),
+      });
+      const text = await writeNotes(chosen === 'own' ? this.config.aiCommand : chosen, request, { env: this.env, max, signal: this.writing.signal, folder: path.join(this.base, 'tmp') });
+      return { ...brief(found), text, writer: label };
+    } catch (error) {
+      throw Object.assign(new DefinitionError(error.message), error.signIn ? { signIn: error.signIn } : {});
+    } finally {
+      this.writing = null;
+    }
+  }
+
   async scan() {
     const known = new Map(this.apps.list().map((app) => [expand(app.folder), app.id]));
     return { projects: await scan(this.config.projects, known, (folder) => this.reader.project(folder)), roots: this.config.projects };
+  }
+
+  /** The same, with how each one looks: a picture says which project it is before its name does. */
+  async projects() {
+    const { projects, roots } = await this.scan();
+    const left = [...projects];
+    const work = async () => {
+      for (let one = left.shift(); one; one = left.shift()) one.picture = await this.picture(one).catch(() => null);
+    };
+    await Promise.all(Array.from({ length: 6 }, work));
+    return { projects, roots };
+  }
+
+  /** The icon of a project in small, remembered while its file is the same. */
+  async picture(project) {
+    const stamp = iconStamp(project);
+    if (!stamp) return null;
+    if (!this.pictures.has(stamp)) {
+      const image = await iconImage(project, 96);
+      // Where nothing can make it smaller, a big one stays out.
+      this.pictures.set(stamp, image && image.length < 80_000 ? `data:image/png;base64,${image.toString('base64')}` : null);
+    }
+    return this.pictures.get(stamp);
   }
 
   /**
@@ -433,10 +582,17 @@ export class Agent {
     }
   }
 
+  /** Whether a folder is in the home folder, or in one of the places where the projects are. */
+  isYours(real) {
+    return [HOME, ...this.config.projects.map(expand)].some((root) => fs.existsSync(root) && real.startsWith(`${fs.realpathSync(root)}/`));
+  }
+
   /** A folder the panel asks about. One that the search doesn't show needs a yes on this Mac. */
   async folder(wanted, ends) {
-    const { projects } = await this.scan();
     const text = tilde(expand(String(wanted ?? '').trim()).replace(/\/+$/, ''));
+    if (this.allowed && tilde(this.allowed) === text) return this.allowed;
+    if (this.apps.list().some((app) => app.folder === text)) return expand(text);
+    const { projects } = await this.scan();
     if (projects.some((p) => p.folder === text)) return expand(text);
     const folder = expand(text);
     if (!path.isAbsolute(folder)) throw new DefinitionError('Write the whole folder, like ~/dev/my-app');
@@ -447,9 +603,49 @@ export class Agent {
       throw new DefinitionError(`Can't find ${text} on your Mac`);
     }
     if (!fs.statSync(real).isDirectory()) throw new DefinitionError(`${text} isn't a folder`);
-    if (!real.startsWith(`${fs.realpathSync(HOME)}/`)) throw new DefinitionError('The folder has to be inside your home folder');
+    if (!this.isYours(real)) throw new DefinitionError('The folder has to be inside your home folder');
     await this.permit(`${t('Let the panel work with this folder of your Mac?')}\n\n${shown(tilde(real), 'Folder', 300)}`, ends, "It wasn't allowed on the Mac");
     return real;
+  }
+
+  /** The window of macOS to choose a folder, on the screen of this Mac. Picking one there is also saying yes to it. */
+  async chooseFolder() {
+    if (this.asking) throw new DefinitionError('Your Mac already has a question on screen: answer that one first');
+    if (Date.now() - (this.refusedAt ?? 0) < AFTER_A_NO) throw new DefinitionError('Somebody just said no on your Mac: wait a little to ask again');
+    this.asking = true;
+    try {
+      const picked = await this.pick(t('Choose the folder of the app'));
+      if (!picked) {
+        // Closing it isn't saying no to anything, but nobody opens windows on this Mac without a break.
+        this.refusedAt = Date.now() - AFTER_A_NO + 3000;
+        return { folder: null };
+      }
+      const real = fs.realpathSync(picked);
+      if (!this.isYours(real)) throw new DefinitionError('The folder has to be inside your home folder');
+      this.allowed = real;
+      return { folder: tilde(real) };
+    } finally {
+      this.asking = false;
+    }
+  }
+
+  /** What is known of a project before adding it, besides what its files say: how it looks, and what this Mac has for it. */
+  async preview(folder, project) {
+    const written = Object.fromEntries(Object.entries(project.versions ?? {}).filter(([, source]) => source));
+    const [icon, git, versions] = await Promise.all([
+      iconImage({ folder, icon: project.icon }).catch(() => null), this.reader.head(folder).catch(() => null), Object.keys(written).length ? this.reader.versions(folder, written).catch(() => ({})) : {},
+    ]);
+    const all = this.accounts.all();
+    const google = all.filter((one) => one.type === 'google');
+    const apple = all.filter((one) => one.type === 'apple');
+    const { googleKey = null, team = null } = project.setup ?? {};
+    return {
+      icon: icon && icon.length < 400_000 ? `data:image/png;base64,${icon.toString('base64')}` : null, git, version: versions.version ?? null,
+      // The account that this project already uses, or the only one there is.
+      google: (google.find((one) => googleKey && expand(one.key) === expand(googleKey)) ?? (google.length === 1 ? google[0] : null))?.id ?? null,
+      apple: (apple.find((one) => team && one.team === team) ?? (apple.length === 1 && !team ? apple[0] : null))?.id ?? null,
+      googleKey, team, appleKeys: appleKeysIn(HOME),
+    };
   }
 
   async inspect(wanted, ends) {
@@ -459,7 +655,8 @@ export class Agent {
     });
     // Said yes once: adding it right after doesn't ask again.
     this.allowed = folder;
-    return { project: { ...(project ?? { folder: tilde(folder), name: path.basename(folder), kind: null, packages: {}, versions: {}, tasks: [], setup: {} }), added: this.apps.list().find((a) => expand(a.folder) === folder)?.id ?? null } };
+    const preview = project ? await this.preview(folder, project) : null;
+    return { project: { preview, ...(project ? { ...project, tasks: shownTasks(project.tasks) } : { folder: tilde(folder), name: path.basename(folder), kind: null, packages: {}, versions: {}, tasks: [], setup: {} }), added: this.apps.list().find((a) => expand(a.folder) === folder)?.id ?? null } };
   }
 
   /** The actions somebody chose: ready-made ones, lanes and scripts of the project, and commands written by hand. */
@@ -534,7 +731,8 @@ export class Agent {
     }
     if (changes.remove) next.actions = next.actions.filter((a) => !changes.remove.includes(a.id));
     const more = { recipes: changes.recipes ?? [], tasks: changes.tasks ?? [], commands: changes.commands ?? [] };
-    const project = await this.reader.project(expand(app.folder)).catch(() => null);
+    const project = await this.reader.project(expand(app.folder), { again: Boolean(changes.reread) }).catch(() => null);
+    if (changes.reread) this.reread(next, project);
     if (more.tasks.length || more.recipes.length || more.commands.length) next.actions.push(...(await this.actionsFrom(project, more, { name: next.name, folder: expand(app.folder) }, next.actions.map((a) => a.id), ends)));
     const recipes = next.actions.filter((a) => a.recipe).map((a) => a.recipe);
     if (recipes.length) {
@@ -545,6 +743,23 @@ export class Agent {
     this.apps.save(next);
     await this.sync();
     return { id };
+  }
+
+  /** What an app is goes back to what its folder says now. How it is published stays as it was. */
+  reread(app, project) {
+    if (!project) throw new DefinitionError("Couldn't read that project");
+    app.packages = clean({ ...app.packages, ...clean(project.packages) });
+    app.icon = project.icon ?? app.icon;
+    // A lane that learned to take what's new since it was added.
+    app.actions = app.actions.map((action) => {
+      const task = action.group === 'release' && !action.inputs.some((input) => input.type === 'notes') && project.tasks.find((one) => one.takes && one.command.join(' ') === action.command.join(' '));
+      return task ? withNotes(task, action) : action;
+    });
+    // A number that the Mac or the lanes keep in their own way is left alone.
+    for (const [name, source] of Object.entries(project.versions ?? {})) {
+      const old = app.versions[name];
+      if (source && (!old || (old.file && !fs.existsSync(path.join(expand(app.folder), old.file))))) app.versions[name] = source;
+    }
   }
 
   async remove(id) {
@@ -621,6 +836,37 @@ export class Agent {
     }
   }
 }
+
+/** The keys of App Store Connect in the places where the tools of Apple look for them: [{ keyId, path }]. */
+function appleKeysIn(home) {
+  return ['.appstoreconnect/private_keys', '.private_keys', 'private_keys'].flatMap((place) => {
+    const folder = path.join(home, place);
+    return (fs.existsSync(folder) ? fs.readdirSync(folder) : []).flatMap((name) => {
+      const keyId = /^AuthKey_([A-Z0-9]{8,14})\.p8$/.exec(name)?.[1];
+      return keyId ? [{ keyId, path: tilde(path.join(folder, name)) }] : [];
+    });
+  }).slice(0, 20);
+}
+
+/** What somebody picks in the window of macOS, or null. */
+function pickFolder(prompt) {
+  if (process.platform !== 'darwin') throw new DefinitionError('This machine has no window to choose it: write the folder');
+  const script = 'on run argv\n  tell current application to activate\n  return POSIX path of (choose folder with prompt (item 1 of argv))\nend run';
+  return new Promise((resolve) => execFile('/usr/bin/osascript', ['-e', script, prompt], { timeout: PATIENCE }, (error, stdout) => resolve(error ? null : stdout.trim() || null)));
+}
+
+/** The country of this Mac, which is where its App Store looks first. */
+function regionOf() {
+  const said = process.platform === 'darwin' ? spawnSync('/usr/bin/defaults', ['read', '-g', 'AppleLocale'], { encoding: 'utf8' }).stdout : process.env.LANG;
+  return /[a-z]{2,3}[_-]([A-Z]{2})\b/.exec(said ?? '')?.[1].toLowerCase() ?? 'us';
+}
+
+/** What changed, as it goes to the panel: enough to see where it counts from, and what it counts. */
+const brief = ({ platform, version, live, bases, base, why, commits, telling }) => ({
+  platform, version, why, total: commits.length, count: telling.length, live: live && { version: live.version, build: live.build, at: live.at }, base: base && point(base), bases: bases.slice(0, 30).map(point),
+  commits: telling.slice(-200).reverse().map(({ commit, subject, at }) => ({ commit: commit.slice(0, 9), subject: subject.slice(0, 160), at })),
+});
+const point = ({ version, build, commit, at, from }) => ({ version, build, commit, at, from });
 
 const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value));
 

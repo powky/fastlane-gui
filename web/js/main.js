@@ -8,7 +8,7 @@ import { appIcon, macLine } from './parts.js';
 import { appOf, connect, listen, S } from './state.js';
 import { addView, newView } from './views/add.js';
 import { appView } from './views/app.js';
-import { editView } from './views/edit.js';
+import { configureView } from './views/configure.js';
 import { homeView } from './views/home.js';
 import { loginView } from './views/login.js';
 import { runView } from './views/run.js';
@@ -17,10 +17,11 @@ import { applyTheme, settingsView } from './views/settings.js';
 const ROUTES = [
   [/^\/?$/, homeView, null],
   [/^\/app\/([a-z0-9-]+)$/, appView, () => '#/'],
-  [/^\/app\/([a-z0-9-]+)\/edit$/, editView, (id) => `#/app/${id}`],
+  // «edit» is what it was called before.
+  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)$/, configureView, (id) => `#/app/${id}`],
   [/^\/run\/([\w-]+)$/, runView, () => (view?.app ? `#/app/${view.app}` : '#/')],
   [/^\/add$/, addView, () => '#/'],
-  [/^\/new$/, newView, () => '#/add'],
+  [/^\/new\/(.+)$/, newView, () => '#/add'],
   [/^\/settings$/, settingsView, () => '#/'],
 ];
 
@@ -29,7 +30,13 @@ let back = null;
 const root = $('#root');
 const side = h('nav', { class: 'side', 'aria-label': 'Apps' });
 const bar = h('header', { class: 'bar' });
-const main = h('main', { id: 'main' });
+const main = h('main', { id: 'main', tabindex: '-1' });
+/** How far down each screen was, to find it like that when coming back. */
+const places = new Map();
+let here = null;
+let returning = false;
+globalThis.navigation?.addEventListener('navigate', (event) => (returning = event.navigationType === 'traverse'));
+addEventListener('scroll', () => here !== null && places.set(here, scrollY), { passive: true });
 
 function drawShell() {
   const here = view?.app ?? null;
@@ -45,8 +52,8 @@ function drawShell() {
       const run = running(app.id);
       return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, raw(app.name)), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
     })),
-    item('#/add', path === '/add' || path === '/new', icon('plus'), 'Add an app'),
-    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('sliders'), 'Settings')),
+    item('#/add', path === '/add' || path.startsWith('/new/'), icon('plus'), 'Add an app'),
+    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('gear'), 'Settings')),
   );
   const up = back?.();
   swap(
@@ -54,7 +61,7 @@ function drawShell() {
     up ? h('a', { class: 'icon-btn', href: up, 'aria-label': 'Back', data: { key: 'back' } }, icon('back')) : h('img', { src: '/icon.svg', alt: '', width: 28, height: 28 }),
     h('span', { class: up ? 'strong name' : 'strong' }, up ? (here ? appOf(here)?.name ?? '' : view?.title ?? '') : 'Releases'),
     h('span', { class: `mac ${state}`, title: text }, h('i'), h('span', { class: 'sr' }, text)),
-    h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Settings', data: { key: 'settings' } }, icon('sliders')),
+    h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Settings', data: { key: 'settings' } }, icon('gear')),
   );
   const name = t('Releases');
   document.title = view?.title && view.title !== 'Releases' ? `${t(view.title)} · ${name}` : S.active.some((r) => r.status === 'running') ? `● ${name}` : name;
@@ -64,13 +71,20 @@ function go() {
   const path = location.hash.slice(1) || '/';
   const route = ROUTES.map(([pattern, make, up]) => [pattern.exec(path), make, up]).find(([found]) => found);
   $('#dialog').open && $('#dialog').close();
+  const isBack = here !== null && (returning || back?.() === `#${path}`);
+  returning = false;
+  const first = here === null;
+  here = null;
   view?.dispose?.();
   const [found, make, up] = route ?? [[], homeView, null];
   back = up && (() => up(...found.slice(1)));
   view = make(found.slice(1));
   main.replaceChildren(view.el);
-  scrollTo(0, 0);
+  scrollTo(0, isBack ? places.get(path) ?? 0 : 0);
+  here = path;
   drawShell();
+  // Whoever goes with the keyboard, or listens to the page, goes on from the new screen.
+  if (!first) main.focus({ preventScroll: true });
   // On a phone the bar takes the title when the one of the page goes out of sight.
   heading.disconnect();
   bar.classList.remove('scrolled');

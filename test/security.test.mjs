@@ -189,14 +189,69 @@ test('adding a folder runs nothing of it; git is asked after the first job', asy
   await wait(300);
   assert.deepEqual(marks.map((file) => fs.existsSync(file)), [false, false]);
   const git = async (id) => (await call('GET', '/api/state')).body.apps.find((app) => app.id === id).git ?? null;
-  assert.equal(await git('zip'), null);
+  assert.deepEqual([(await git('zip')).branch, (await git('zip')).subject], ['main', undefined], 'only what is read from its files');
 
   // Once the person launches something of the project, its code runs anyway and git may speak.
   fs.writeFileSync(path.join(zip, '.git/config'), fs.readFileSync(path.join(zip, '.git/config'), 'utf8').replace(/\n\tfsmonitor.*/, ''));
   await finished((await call('POST', '/api/runs', { json: { app: 'zip', action: 'build' } })).body.run.id);
-  assert.equal((await until(() => git('zip'), 'the commit')).subject, 'primera');
+  assert.equal((await until(async () => (await git('zip')).subject && git('zip'), 'the commit')).subject, 'primera');
   assert.equal((await call('DELETE', '/api/apps/zip')).status, 200);
   assert.equal(agent.last('zip').ran, undefined, 'if it is removed, it is forgotten');
+});
+
+test('looking at what changed runs nothing that the project brings in its git', async () => {
+  const mark = path.join(box, 'ran-by-signature');
+  const folder = path.join(dev, 'signed');
+  write(path.join(folder, 'package.json'), JSON.stringify({ name: 'signed', dependencies: { expo: '58' }, scripts: { build: 'true' } }));
+  write(path.join(folder, 'app.json'), JSON.stringify({ expo: { name: 'Signed', version: '1.0.0', ios: { bundleIdentifier: 'com.example.signed' } } }));
+  const git = (args, input) => execFileSync('git', ['-C', folder, '-c', 'user.name=x', '-c', 'user.email=x@x', ...args], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
+  execFileSync('git', ['init', '-q', '-b', 'main', folder]);
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', 'feat: first']);
+  // A signature that nobody made: checking it is what starts the program.
+  const signed = git(['hash-object', '-t', 'commit', '-w', '--stdin'], `${git(['cat-file', 'commit', 'HEAD'])}\n`.replace('\n\n', '\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQ==\n -----END PGP SIGNATURE-----\n\n'));
+  git(['update-ref', 'refs/heads/main', signed]);
+  const program = write(path.join(box, 'gpg.sh'), `#!/bin/sh\ntouch ${mark}\nexit 1\n`, 0o755) ?? path.join(box, 'gpg.sh');
+  fs.appendFileSync(path.join(folder, '.git/config'), `[log]\n\tshowSignature = true\n[gpg]\n\tprogram = ${program}\n[core]\n\tfsmonitor = "touch ${mark}; false"\n`);
+  git(['log', '-1']);
+  assert.equal(fs.existsSync(mark), true, 'asked without care, it does run');
+  fs.rmSync(mark);
+  const { id } = (await call('POST', '/api/apps', { json: { folder, name: 'Signed', recipes: ['ios-simulator'] } })).body;
+  agent.live = async () => undefined;
+  const { status, body } = await call('POST', `/api/apps/${id}/changes`, { json: { platform: 'ios' } });
+  assert.deepEqual([status, body.commits?.map((one) => one.subject)], [200, ['feat: first']], body.error);
+  const branch = (await call('GET', `/api/apps/${id}/branch?ref=refs/heads/main`)).body;
+  assert.deepEqual([branch.subject, branch.versions.version], ['feat: first', '1.0.0']);
+  await agent.sync();
+  assert.deepEqual([fs.existsSync(mark), agent.last(id).ran], [false, undefined]);
+  assert.equal((await call('DELETE', `/api/apps/${id}`)).status, 200);
+});
+
+test('a clone with pieces missing does not go and get them with a program of its own', async () => {
+  const mark = path.join(box, 'ran-by-lazy');
+  const folder = path.join(dev, 'partial');
+  write(path.join(folder, 'package.json'), JSON.stringify({ name: 'partial', dependencies: { expo: '58' } }));
+  write(path.join(folder, 'app.json'), JSON.stringify({ expo: { name: 'Partial', version: '1.0.0', ios: { bundleIdentifier: 'com.example.partial' } } }));
+  const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=x', '-c', 'user.email=x@x', ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
+  execFileSync('git', ['init', '-q', '-b', 'main', folder]);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'feat: first');
+  const missing = git('rev-parse', 'HEAD:app.json');
+  fs.rmSync(path.join(folder, '.git/objects', missing.slice(0, 2), missing.slice(2)), { force: true });
+  fs.mkdirSync(path.join(box, 'elsewhere.git'), { recursive: true });
+  fs.appendFileSync(path.join(folder, '.git/config'), `[core]\n\trepositoryformatversion = 1\n[extensions]\n\tpartialClone = origin\n[remote "origin"]\n\turl = ${path.join(box, 'elsewhere.git')}\n\tpromisor = true\n\tpartialclonefilter = blob:none\n\tuploadpack = "touch ${mark}; false"\n[protocol]\n\tallow = always\n[protocol "file"]\n\tallow = always\n`);
+  try {
+    git('show', 'HEAD:app.json');
+  } catch {
+    /* it can't bring it either */
+  }
+  assert.equal(fs.existsSync(mark), true, 'asked without care, it does run');
+  fs.rmSync(mark);
+  const { id } = (await call('POST', '/api/apps', { json: { folder, name: 'Partial', recipes: ['ios-simulator'] } })).body;
+  assert.equal((await call('POST', `/api/apps/${id}/changes`, { json: { platform: 'ios' } })).status, 200);
+  await call('GET', `/api/apps/${id}/branch?ref=refs/heads/main`);
+  assert.equal(fs.existsSync(mark), false);
+  assert.equal((await call('DELETE', `/api/apps/${id}`)).status, 200);
 });
 
 test("asking Google Play runs nothing of the project, so it doesn't open git either", async () => {

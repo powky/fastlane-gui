@@ -1,0 +1,174 @@
+// Configuring an app that is already in the panel. What it is comes from its folder and is only shown: here you change
+// how it is published, its actions, and what makes it build faster, or take it out of the panel.
+
+import { ADDONS } from '../../shared/addons.mjs';
+import { GROUPS } from '../../shared/definition.mjs';
+import { api } from '../api.js';
+import { button, h, icon, raw, swap, toast, write } from '../dom.js';
+import { appIcon, platformTag, segmented } from '../parts.js';
+import { openDialog } from '../sheet.js';
+import { appOf, S } from '../state.js';
+import { busy, commandList, field, foundCard, input, KINDS, needRows, recipePicker, taskPicker } from './form.js';
+
+export function configureView([id]) {
+  const el = h('div', { class: 'page narrow' });
+  const app = appOf(id);
+  if (!app) {
+    el.append(h('h1', {}, "That app isn't in the panel"));
+    return { el, title: 'Configure', update() {} };
+  }
+
+  const changes = new Map();
+  const removed = new Set();
+  const recipes = new Set();
+  const tasks = new Map();
+  const commands = [];
+  const addons = {};
+  const platforms = ['android', 'ios'].filter((platform) => app.packages[platform] || app.actions.some((action) => [platform, 'both'].includes(action.platform)));
+  const draft = { name: app.name, platforms, packages: { ...app.packages }, version: app.versions.version, git: app.git, setup: { ...app.setup }, options: app.options ?? {}, edited: true, found: {} };
+  const problem = h('p', { class: 'problem', role: 'alert' });
+
+  // Nothing here is being changed until somebody does: the bar to save only shows up then.
+  const bar = h('div', { class: 'savebar', hidden: true });
+  const touched = () => (bar.hidden = false);
+  const change = (action, name, value) => {
+    changes.set(action.id, { ...(changes.get(action.id) ?? { id: action.id }), [name]: value });
+    touched();
+  };
+
+  const needs = needRows(draft, touched);
+  const needsSection = h('section', { class: 'section steps' }, h('h2', {}, "What it's published with"), needs.el);
+  const drawNeeds = () => {
+    needs.update(new Set([...app.actions.filter((action) => action.recipe && !removed.has(action.id)).map((action) => action.recipe), ...recipes]));
+    needsSection.hidden = needs.empty;
+  };
+
+  const row = (action) => {
+    const reach = h('div', { class: 'field' });
+    let { group } = action;
+    const drawReach = () => swap(reach, !action.recipe && ['release', 'ota'].includes(group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented([{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }], action.audience ?? '', (value) => change(action, 'audience', value || null), 'Who it reaches')]);
+    drawReach();
+    const item = h(
+      'details',
+      { class: 'row task' },
+      h('summary', {}, h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, action.label), platformTag(action.platform), action.hidden && h('span', { class: 'tag' }, 'hidden')), h('span', { class: 'sub' }, GROUPS.find((g) => g.id === action.group).label, !action.recipe && [' · ', h('code', { class: 'mono' }, raw(action.command))])), icon('down', 'chevron')),
+      h(
+        'div',
+        { class: 'task-fields' },
+        field('Name in the panel', input(action.label, (value) => change(action, 'label', value), { maxlength: 60 })),
+        field('Section', h('select', { onchange: (event) => {
+          group = event.target.value;
+          change(action, 'group', group);
+          drawReach();
+        } }, GROUPS.map((g) => h('option', { value: g.id, selected: g.id === action.group }, g.label)))),
+        reach,
+        field('Description', input(action.description, (value) => change(action, 'description', value || null)), { wide: true, optional: true }),
+        h('div', { class: 'buttons wide' },
+          button(action.hidden ? 'Show' : 'Hide', { kind: 'ghost', small: true, onclick: (event) => {
+            const hidden = !(changes.get(action.id)?.hidden ?? action.hidden);
+            change(action, 'hidden', hidden);
+            write(event.currentTarget, hidden ? 'Show' : 'Hide');
+          } }),
+          button('Remove', { kind: 'stop', small: true, onclick: () => {
+            removed.add(action.id);
+            item.remove();
+            drawNeeds();
+            touched();
+          } })),
+      ),
+    );
+    return item;
+  };
+
+  const more = h('div', { class: 'section' });
+  const findMore = button('Add more actions', { icon: 'plus', kind: 'ghost', onclick: async () => {
+    if (!S.agent.online) return toast('Your Mac is offline');
+    try {
+      const { project } = await busy(findMore, 'Looking at the project', () => api.post('/api/projects/inspect', { folder: app.folder }));
+      const here = project.preview ?? {};
+      Object.assign(draft, { options: project.options ?? {}, found: { ...project.setup, google: here.google, apple: here.apple, team: here.team, appleKeys: here.appleKeys } });
+      draft.packages = { ...project.packages, ...Object.fromEntries(Object.entries(draft.packages).filter(([, value]) => value)) };
+      draft.setup.signing ??= project.setup?.signing ?? null;
+      const known = app.actions.map((action) => action.command);
+      const ready = recipePicker(project.platforms, recipes, () => {
+        drawNeeds();
+        touched();
+      }, { except: app.actions.map((action) => action.recipe).filter(Boolean) });
+      const lanes = taskPicker((project.tasks ?? []).filter((task) => !known.some((command) => command === task.command || command.startsWith(`${task.command} `))), tasks, touched);
+      swap(more, ready && [h('h3', {}, 'Ready to use'), ready], lanes && [h('h3', {}, 'From the project'), lanes], h('h3', {}, 'A command of your own'), commandList(commands, touched));
+      drawNeeds();
+    } catch (error) {
+      toast(error.message);
+    }
+  } });
+  more.append(findMore);
+
+  async function send(control, text, body) {
+    problem.textContent = '';
+    try {
+      await busy(control, text, () => api.patch(`/api/apps/${id}`, body));
+      return true;
+    } catch (error) {
+      write(problem, error.message);
+      return false;
+    }
+  }
+  const save = button('Save', { kind: 'primary', onclick: async () => {
+    const body = { name: draft.name, packages: draft.packages, setup: needs.value, actions: [...changes.values()].filter((action) => !removed.has(action.id)), remove: [...removed], recipes: [...recipes], tasks: [...tasks.values()], commands, addons };
+    if (!(await send(save, commands.length ? 'Confirm it on your Mac' : 'Saving', body))) return;
+    toast('Saved');
+    location.hash = `#/app/${id}`;
+  } });
+  bar.append(h('div', {}, h('span', { class: 'strong' }, 'You have changes'), problem), h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: `#/app/${id}` }, 'Discard'), save));
+
+  /** What its folder says, and the way to look at it again when the project changed. */
+  const facts = h('div', { class: 'section' });
+  function drawFacts() {
+    const again = button('Read it again', { kind: 'link', small: true, onclick: async () => {
+      if (!S.agent.online) return toast('Your Mac is offline');
+      if (!(await send(again, 'Reading its folder', { reread: true }))) return void (bar.hidden = false);
+      toast('Read again from its folder');
+      const now = appOf(id);
+      Object.assign(draft, { packages: { ...now.packages }, version: now.versions.version, git: now.git });
+      drawFacts();
+    } });
+    swap(facts, foundCard(draft, { onName: touched }), h('p', { class: 'sub' }, 'This comes from its folder, so it is changed there. ', again));
+  }
+
+  const askToRemove = () => {
+    const dialog = openDialog(
+      h('div', { class: 'ask' }, h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, `Remove ${app.name} from the panel?`), h('p', { class: 'sub' }, 'Its folder is not touched and its history stays. You can add it again whenever you want.'))),
+        h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => dialog.close() }), button('Remove from the panel', { kind: 'danger', onclick: async () => {
+          try {
+            await api.delete(`/api/apps/${id}`);
+            dialog.close();
+            location.hash = '#/';
+          } catch (error) {
+            dialog.close();
+            toast(error.message);
+          }
+        } }))),
+    );
+  };
+
+  drawNeeds();
+  drawFacts();
+  el.append(
+    h('header', { class: 'page-head' }, appIcon(app, 64), h('div', { class: 'title' }, h('h1', {}, `Configure ${app.name}`), h('p', { class: 'sub' }, app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)))),
+    facts,
+    needsSection,
+    h('section', { class: 'section steps' }, h('h2', {}, 'Actions'), app.actions.length ? h('div', { class: 'card list tasks' }, app.actions.map(row)) : h('p', { class: 'card empty' }, 'It has none yet.'), more),
+    ...(app.addons.length ? [h('section', { class: 'section steps' }, h('h2', {}, 'Build faster'), h('div', { class: 'card list' }, app.addons.map(({ id: one, on, missing }) =>
+      h('div', { class: 'row task' }, h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked: on, onchange: (event) => {
+        addons[one] = event.target.checked;
+        touched();
+      } }), h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, ADDONS[one].label), missing && h('span', { class: 'tag' }, 'not installed')), h('span', { class: 'sub' }, ADDONS[one].description))))))) ] : []),
+    h('section', { class: 'section' }, h('div', { class: 'card row leave' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, 'Take it out of the panel'), h('span', { class: 'sub' }, 'Its folder is not touched and its history stays.')), button('Remove…', { kind: 'stop', small: true, onclick: askToRemove }))),
+    bar,
+  );
+  // A field that somebody writes in, or a list that changes: whatever it is, now there is something to save.
+  needsSection.addEventListener('input', touched);
+  facts.addEventListener('input', touched);
+  more.addEventListener('input', touched);
+  return { el, title: `Configure ${app.name}`, app: id, update() {} };
+}

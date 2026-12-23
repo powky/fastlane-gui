@@ -30,6 +30,10 @@ const DEFAULTS = {
   source: null,
   /** A job queue of your own for the heavy work. See docs/reference.md. */
   queue: null,
+  /** The AI that writes the notes of a version: the id of one of writer.mjs, 'own' for the command below, or 'none'. */
+  ai: null,
+  /** A command of yours that reads the request from its input and writes the text: ['my-ai', '--fast']. */
+  aiCommand: null,
   /** Without a page, a port or a service: only the command, which starts what it needs (cli/background.mjs). */
   headless: false,
 };

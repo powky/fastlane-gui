@@ -54,12 +54,16 @@ const ICONS = {
   plus: stroke('<path d="M8 3.2v9.6M3.2 8h9.6"/>', 1.9),
   grid: stroke('<rect x="2.6" y="2.6" width="4.4" height="4.4" rx="1.2"/><rect x="9" y="2.6" width="4.4" height="4.4" rx="1.2"/><rect x="2.6" y="9" width="4.4" height="4.4" rx="1.2"/><rect x="9" y="9" width="4.4" height="4.4" rx="1.2"/>', 1.6),
   sliders: stroke('<path d="M2.5 5h5M11.3 5h2.2M2.5 11h2.2M8.5 11h5"/><circle cx="9.4" cy="5" r="1.8"/><circle cx="6.6" cy="11" r="1.8"/>', 1.6),
+  gear: stroke('<circle cx="8" cy="8" r="4.3"/><circle cx="8" cy="8" r="1.4"/><path d="M8 1.7v2M8 12.3v2M1.7 8h2M12.3 8h2M3.55 3.55l1.4 1.4M11.05 11.05l1.4 1.4M12.45 3.55l-1.4 1.4M4.95 11.05l-1.4 1.4"/>', 1.6),
   link: stroke('<path d="M6.5 3.5H4.3c-1 0-1.8.8-1.8 1.8v6.4c0 1 .8 1.8 1.8 1.8h6.4c1 0 1.8-.8 1.8-1.8V9.5M9.3 2.8h3.9v3.9M13 3L7.7 8.3"/>', 1.6),
   finder: stroke('<path d="M2 4.3c0-.5.4-.9.9-.9h3.2l1.5 1.6h5.5c.5 0 .9.4.9.9v6c0 .5-.4.9-.9.9H2.9a.9.9 0 0 1-.9-.9z"/>', 1.6),
   search: stroke('<circle cx="7" cy="7" r="4.3"/><path d="M10.3 10.3l3 3"/>'),
   branch: stroke('<circle cx="4.6" cy="3.6" r="1.7"/><circle cx="4.6" cy="12.4" r="1.7"/><circle cx="11.4" cy="5.2" r="1.7"/><path d="M4.6 5.3v5.4M11.4 6.9c0 2.4-2.6 2.6-4.3 3-1.2.3-2.1.6-2.4 1"/>', 1.5),
   bolt: stroke('<path d="M9 1.8L3.6 9h4l-.7 5.2L12.4 7h-4z"/>', 1.5),
+  commit: stroke('<circle cx="8" cy="8" r="2.7"/><path d="M8 1.8v3.5M8 10.7v3.5"/>'),
   wrench: stroke('<path d="M13.6 4.3a3.4 3.4 0 0 1-4.4 4.2l-4.7 4.7a1.4 1.4 0 0 1-2-2l4.7-4.7a3.4 3.4 0 0 1 4.2-4.4L9.3 4.2l2.3 2.3z"/>', 1.4),
+  eye: stroke('<path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="2"/>', 1.5),
+  'eye-off': stroke('<path d="M6.3 3.9A6 6 0 0 1 8 3.6c4 0 6.4 4.4 6.4 4.4a11 11 0 0 1-1.8 2.3M4 5.1A10.7 10.7 0 0 0 1.6 8S4 12.4 8 12.4a6 6 0 0 0 3-.8M2.4 2.4l11.2 11.2"/>', 1.5),
   laptop: stroke('<rect x="3" y="3.4" width="10" height="6.8" rx="1.3"/><path d="M1.6 12.8h12.8"/>', 1.6),
 };
 
@@ -73,6 +77,24 @@ export function icon(name, extra = '') {
 export function button(label, { icon: name, kind = 'quiet', small = false, ...props } = {}) {
   return h('button', { type: 'button', ...props, class: ['btn', kind, small && 'small', props.class].filter(Boolean).join(' ') }, name && icon(name), label);
 }
+
+/**
+ * A box for a password, which can be looked at while it is written: on a phone it is the only way to know what was typed.
+ * Returns { el, input }.
+ */
+export function secretInput(props = {}) {
+  const input = h('input', { required: true, maxlength: 200, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', ...props, type: 'password' });
+  const show = (on) => {
+    input.type = on ? 'text' : 'password';
+    see.setAttribute('aria-pressed', String(on));
+    see.replaceChildren(icon(on ? 'eye-off' : 'eye'));
+  };
+  const see = h('button', { type: 'button', class: 'see', 'aria-pressed': 'false', 'aria-label': 'Show the password', onclick: () => show(input.type === 'password') }, icon('eye'));
+  return { el: h('span', { class: 'secret' }, input, see), input };
+}
+
+// It is sent covered: that is how a password manager knows what to keep.
+document.addEventListener('submit', (event) => event.target.querySelectorAll('.see[aria-pressed="true"]').forEach((see) => see.click()), { capture: true });
 
 let notice;
 let toastTimer;

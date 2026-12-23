@@ -70,11 +70,28 @@ const MIGRATIONS = [
   CREATE TABLE tokens (name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL);
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  // What the store says of each version: it is of the version and not of a build, so the next build finds it written.
+  `
+  CREATE TABLE notes (
+    app TEXT NOT NULL,
+    version TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    text TEXT NOT NULL,
+    before TEXT,
+    writer TEXT,
+    since TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (app, version, platform)
+  );
+  `,
 ];
 
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 const parse = (value, fallback = null) => (value == null ? fallback : JSON.parse(value));
+
+/** Of how many versions an app keeps its notes, for each store. */
+const KEEP_NOTES = 100;
 
 const RUN_COLUMNS =
   'id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, approved_at, started_at, ended_at, ' +
@@ -220,6 +237,49 @@ export class Store {
 
   icon(hash) {
     return this.sql('SELECT icon FROM apps WHERE icon_hash = ?').get(hash)?.icon ?? null;
+  }
+
+  // ── what the store says of each version ───────────────────────────────────
+
+  /** The notes of a version, by platform: { android: { text, before, writer, since, updatedAt } }. */
+  notes(app, version) {
+    const rows = this.sql('SELECT platform, text, before, writer, since, updated_at FROM notes WHERE app = ? AND version = ?').all(app, version ?? '');
+    return Object.fromEntries(rows.map((r) => [r.platform, { text: r.text, before: r.before, writer: r.writer, since: parse(r.since), updatedAt: r.updated_at }]));
+  }
+
+  /** The last text of another version, by platform: { android: { version, text } }. Somebody may want to start from it. */
+  olderNotes(app, version) {
+    const last = this.sql("SELECT version, text FROM notes WHERE app = ? AND platform = ? AND version <> ? AND text <> '' ORDER BY updated_at DESC LIMIT 1");
+    return Object.fromEntries(['android', 'ios', 'both'].flatMap((platform) => {
+      const row = last.get(app, platform, version ?? '');
+      return row ? [[platform, { version: row.version, text: row.text }]] : [];
+    }));
+  }
+
+  /** `writer` is the AI that wrote it, or null for a person. What was there before stays aside, to go back to it. */
+  setNote(app, version, platform, { text, writer = null, since = null }) {
+    const old = this.notes(app, version)[platform];
+    const before = writer ? old?.text || null : old?.before ?? null;
+    this.sql(
+      `INSERT INTO notes (app, version, platform, text, before, writer, since, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (app, version, platform) DO UPDATE SET text = excluded.text, before = excluded.before, writer = excluded.writer, since = excluded.since, updated_at = excluded.updated_at`,
+    ).run(app, version ?? '', platform, text, before, writer ?? (text === old?.text ? old.writer : null), JSON.stringify(since ?? old?.since ?? null), this.now());
+    this.sql('DELETE FROM notes WHERE app = ? AND platform = ? AND version NOT IN (SELECT version FROM notes WHERE app = ? AND platform = ? ORDER BY updated_at DESC LIMIT ?)').run(app, platform, app, platform, KEEP_NOTES);
+    return this.notes(app, version)[platform];
+  }
+
+  /** Goes back to the text that was there before an AI wrote, and keeps that one in its place. */
+  restoreNote(app, version, platform) {
+    this.sql('UPDATE notes SET text = before, before = text, writer = NULL, updated_at = ? WHERE app = ? AND version = ? AND platform = ? AND before IS NOT NULL').run(this.now(), app, version ?? '', platform);
+    return this.notes(app, version)[platform] ?? null;
+  }
+
+  /** What went out from here for a platform, the newest first: { version, build, commit, at }. */
+  releases(app, platform) {
+    const rows = this.sql("SELECT after, git, bumps, ended_at FROM runs WHERE app = ? AND grp = 'release' AND status = 'ok' AND after IS NOT NULL AND git IS NOT NULL ORDER BY id DESC LIMIT 100").all(app);
+    return rows.map((r) => ({ after: parse(r.after), git: parse(r.git), bumps: parse(r.bumps, []), at: r.ended_at }))
+      .filter(({ after, git, bumps }) => after?.version && git?.commit && (!bumps.length || bumps.includes(platform)))
+      .map(({ after, git, at }) => ({ version: after.version, build: after[platform] ?? null, commit: git.commit, at }));
   }
 
   // ── runs ──────────────────────────────────────────────────────────────────

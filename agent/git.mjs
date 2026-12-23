@@ -1,7 +1,8 @@
 // What git knows of a project: where the code is now, and the branches a build can take instead.
 //
-// git runs programs that a folder can bring in its own configuration. So nobody asks it about an app until something
-// of that app has been launched from here; before that, the names of its branches are read from its files.
+// git runs programs that a folder can bring in its own configuration. So nobody asks it how the folder is until something
+// of that app has been launched from here; before that, the names of its branches are read from its files. What it can be
+// asked at any time is its history, which with these options runs nothing.
 
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,10 +11,16 @@ import path from 'node:path';
 import { readText } from './files.mjs';
 
 const MOST = 80;
+/** What somebody wrote in a commit, without what a terminal would take as an order. */
+export const printable = (text) => text.replace(/[^\P{Cc}\n]+/gu, ' ').trim();
+/** To read: without the programs that a configuration can hang from it. */
+export const READING = ['-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'log.showSignature=false', '--no-optional-locks'];
+/** A partial clone brings what it lacks from wherever it says, with the program it says. Reading never goes to the network. */
+export const readingEnv = () => ({ ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_TERMINAL_PROMPT: '0' });
 
 function run(folder, args, options = {}) {
   return new Promise((resolve) => {
-    execFile('git', ['-c', 'safe.bareRepository=explicit', '-C', folder, '--no-optional-locks', ...args], { timeout: 8000, maxBuffer: 16 * 1024 * 1024, ...options }, (error, stdout) => resolve(error ? null : stdout));
+    execFile('git', [...READING, '-C', folder, ...args], { timeout: 8000, maxBuffer: 16 * 1024 * 1024, env: readingEnv(), ...options }, (error, stdout) => resolve(error ? null : stdout));
   });
 }
 
@@ -21,7 +28,7 @@ export async function gitOf(folder) {
   const [branch, head, status] = await Promise.all([run(folder, ['rev-parse', '--abbrev-ref', 'HEAD']), run(folder, ['log', '-1', '--format=%h%x00%s%x00%ct']), run(folder, ['status', '--porcelain'])]);
   if (!branch || !head) return null;
   const [commit, subject, time] = head.trim().split('\0');
-  return { branch: branch.trim(), commit, subject: subject.slice(0, 200), committedAt: Number(time) * 1000, changes: status ? status.split('\n').filter(Boolean).length : 0 };
+  return { branch: branch.trim(), commit, subject: printable(subject.slice(0, 200)), committedAt: Number(time) * 1000, changes: status ? status.split('\n').filter(Boolean).length : 0 };
 }
 
 /** The folder with the repository of a project, going up from it, or null. For a worktree, the one they share. */
@@ -46,7 +53,7 @@ const REF = /^refs\/(heads|remotes\/origin)\/([^\s~^:?*[\\\x00-\x20\x7f]{1,200})
 function branch(ref, { commit, subject = null, at = null }) {
   const [, side, name] = REF.exec(ref) ?? [];
   if (!name || name === 'HEAD' || name.includes('..')) return null;
-  return { value: ref, label: side === 'heads' ? name : `origin/${name}`, remote: side !== 'heads', commit: commit.slice(0, 9), subject: subject?.slice(0, 120) ?? null, at };
+  return { value: ref, label: side === 'heads' ? name : `origin/${name}`, remote: side !== 'heads', commit: commit.slice(0, 9), subject: subject ? printable(subject.slice(0, 120)) : null, at };
 }
 
 /**
@@ -83,6 +90,20 @@ export function branchesFromFiles(folder) {
     }
   }
   return tidy([...found].map(([ref, commit]) => branch(ref, { commit })).sort((a, b) => Number(a?.remote) - Number(b?.remote) || String(a?.label).localeCompare(String(b?.label))));
+}
+
+/** Where the code is now, as its files say it, without starting git: { branch, commit }, or null. */
+export function headFromFiles(folder) {
+  const repository = repositoryOf(folder);
+  if (!repository) return null;
+  // A worktree has a HEAD of its own.
+  const dot = path.join(repository.top, '.git');
+  const inside = /^gitdir: *(.+)$/m.exec(readText(dot) ?? '')?.[1];
+  const head = readText(path.join(inside ? path.resolve(repository.top, inside.trim()) : repository.dir, 'HEAD'))?.trim() ?? '';
+  const ref = /^ref: (refs\/heads\/[^\s]{1,200})$/.exec(head)?.[1];
+  if (!ref) return /^[0-9a-f]{40,64}$/.test(head) ? { branch: 'HEAD', commit: head.slice(0, 9) } : null;
+  const branch = ref.slice('refs/heads/'.length);
+  return { branch, commit: branchesFromFiles(folder).find((one) => one.label === branch)?.commit ?? null };
 }
 
 /**
@@ -141,5 +162,5 @@ export async function headOf(folder, ref) {
   const out = await run(folder, ['log', '-1', '--format=%h%x00%s%x00%ct', ref, '--']);
   if (!out) return null;
   const [commit, subject, at] = out.trim().split('\0');
-  return { commit, subject: subject.slice(0, 200), at: Number(at) * 1000 };
+  return { commit, subject: printable(subject.slice(0, 200)), at: Number(at) * 1000 };
 }

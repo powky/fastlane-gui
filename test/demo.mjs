@@ -1,5 +1,5 @@
 // The panel with made-up apps: `npm run demo`, and http://localhost:4971. The password is «demo demo demo».
-// Nothing gets built, published or installed: stand-ins for fastlane, npm and the doctor print what the real ones
+// Nothing gets built, published or installed: stand-ins for fastlane, npm, the doctor and an AI print what the real ones
 // print, faster. Its password is no secret, so it only answers to this computer.
 //
 //   PORT=4971          where it listens
@@ -15,6 +15,9 @@ import path from 'node:path';
 // It is always the demo of a Mac, wherever it runs. Only a real one has a screen to ask on: elsewhere the answer is yes.
 const asks = process.platform === 'darwin';
 Object.defineProperty(process, 'platform', { value: 'darwin' });
+// Its projects live in a folder that takes the place of the home one, so they are seen as they would be: ~/dev/trail.
+const box = fs.mkdtempSync(path.join(os.homedir(), '.fastlane-gui-demo-'));
+process.env.HOME = box;
 const { Agent } = await import('../agent/main.mjs');
 const { hashPassword } = await import('../server/auth.mjs');
 const { createPanel } = await import('../server/panel.mjs');
@@ -28,8 +31,6 @@ const PAUSE = Number(process.env.PAUSE || 2) * 1000;
 const LANGUAGE = process.env.DEMO_LANGUAGE === 'es' ? 'es' : 'en';
 const say = (english, spanish) => (LANGUAGE === 'es' ? spanish : english);
 const TOKEN = 'demo-token-for-the-mac-0123456789';
-// Under the home folder, as a real project would be.
-const box = fs.mkdtempSync(path.join(os.homedir(), '.fastlane-gui-demo-'));
 const base = path.join(box, 'mac');
 const write = (file, text, mode) => {
   fs.mkdirSync(path.dirname(path.join(box, file)), { recursive: true });
@@ -38,11 +39,22 @@ const write = (file, text, mode) => {
 
 // ── the projects ─────────────────────────────────────────────────────────────
 
-function project(id, files, { subject, branches = [], changes = 0 }) {
+/** `history` is what came before the last commit: [message, days ago, files that were different]. Returns their ids. */
+function project(id, files, { subject, branches = [], changes = 0, history = [] }) {
+  let date = new Date();
+  const git = (...args) => execFileSync('git', ['-C', path.join(box, 'dev', id), '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: date.toISOString(), GIT_COMMITTER_DATE: date.toISOString() } });
+  fs.mkdirSync(path.join(box, 'dev', id), { recursive: true });
+  git('init', '-q', '-b', 'main');
+  const ids = history.map(([message, days, older = {}]) => {
+    date = new Date(Date.now() - days * 86_400e3);
+    for (const [file, text] of Object.entries({ ...older, 'CHANGES.md': `${message}\n` })) write(`dev/${id}/${file}`, text);
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+    return git('rev-parse', 'HEAD').trim();
+  });
+  date = new Date(Date.now() - 3600e3);
   for (const [file, text] of Object.entries(files)) write(`dev/${id}/${file}`, text);
   if (fs.existsSync(path.join(ROOT, `test/demo-icons/${id}.png`))) fs.copyFileSync(path.join(ROOT, `test/demo-icons/${id}.png`), path.join(box, `dev/${id}/icon.png`));
-  const git = (...args) => execFileSync('git', ['-C', path.join(box, 'dev', id), '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args]);
-  git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-q', '-m', subject);
   if (branches.some(([name]) => name.startsWith('origin/'))) {
@@ -58,14 +70,26 @@ function project(id, files, { subject, branches = [], changes = 0 }) {
     git('reset', '-q', '--hard', 'HEAD~1');
   }
   for (let i = 0; i < changes; i++) write(`dev/${id}/change-${i}.txt`, '');
+  return ids;
 }
 
-project('trail', {
-  'app.json': { expo: { name: 'Trail', version: '2.3.0', icon: './icon.png', runtimeVersion: '2.3.0', android: { package: 'com.example.trail' }, ios: { bundleIdentifier: 'com.example.trail' } } },
+const trail = (version) => ({ expo: { name: 'Trail', version, icon: './icon.png', runtimeVersion: version, android: { package: 'com.example.trail' }, ios: { bundleIdentifier: 'com.example.trail' } } });
+const [published] = project('trail', {
+  'app.json': trail('2.3.0'),
   'package.json': { name: 'trail', scripts: { lint: 'expo lint', typecheck: 'tsc --noEmit' }, dependencies: { expo: '58' } }, 'package-lock.json': {},
   'eas.json': { build: { production: { env: { API_URL: 'https://api.example.com' } }, staging: { env: { API_URL: 'https://staging.example.com' } } } },
 }, {
   subject: say('feat: trails saved for offline', 'feat: rutas guardadas sin conexión'), changes: 2,
+  history: [
+    [say('chore: version 2.2.0', 'chore: versión 2.2.0'), 27, { 'app.json': trail('2.2.0') }],
+    [say('feat(share): share a trail with a link', 'feat(compartir): compartir una ruta con un enlace'), 22],
+    [say('fix(map): wrong elevation on steep trails', 'fix(mapa): altura mal calculada en rutas empinadas'), 18],
+    [say('chore: update dependencies', 'chore: actualizar dependencias'), 13],
+    [say('feat(watch): heart rate while you walk', 'feat(reloj): pulso mientras caminas'), 9],
+    [say('chore: version 2.3.0', 'chore: versión 2.3.0'), 6, { 'app.json': trail('2.3.0') }],
+    [say('fix(map): blank map when the signal is weak', 'fix(mapa): mapa en blanco con mala señal'), 4],
+    [say('test: trails without points', 'test: rutas sin puntos'), 3],
+  ],
   branches: [['develop', say('feat: share a trail with a friend', 'feat: compartir una ruta')], ['feat/heart-rate', say('feat: heart rate on the watch', 'feat: pulso en el reloj')], ['origin/fix/map-tiles', say('fix: blank map when the network is slow', 'fix: mapa en blanco con mala señal')]],
 });
 project('roast', {
@@ -90,8 +114,8 @@ project('market', {
 write('keys/play.json', { type: 'service_account', client_email: 'publisher@my-project.iam.gserviceaccount.com' });
 write('keys/AuthKey_DEMO123456.p8', '-----BEGIN PRIVATE KEY-----\n');
 write('keys/key.properties', 'storeFile=upload.p12\nstorePassword=demo-demo-demo\nkeyAlias=upload\n');
-write('mac/accounts.json', { accounts: [{ type: 'google', id: 'main', name: say('My Play Console', 'Mi Play Console'), key: path.join(box, 'keys/play.json') }, { type: 'apple', id: 'main', name: say('My Apple account', 'Mi cuenta de Apple'), team: 'AB12CD34EF', keyId: 'DEMO123456', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: path.join(box, 'keys/AuthKey_DEMO123456.p8') }] });
-write('mac/state.json', { trail: { folder: path.join(box, 'dev/trail'), android: 57, ios: 61, ran: true }, roast: { folder: path.join(box, 'dev/roast'), android: 41, ran: true } });
+write('mac/accounts.json', { accounts: [{ type: 'google', id: 'main', name: say('My Play Console', 'Mi Play Console'), key: '~/keys/play.json' }, { type: 'apple', id: 'main', name: say('My Apple account', 'Mi cuenta de Apple'), team: 'AB12CD34EF', keyId: 'DEMO123456', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: '~/keys/AuthKey_DEMO123456.p8' }] });
+write('mac/state.json', { trail: { folder: '~/dev/trail', android: 57, ios: 61, ran: true }, roast: { folder: '~/dev/roast', android: 41, ran: true } });
 const brewed = (name, version) => ({ path: `/opt/homebrew/bin/${name}`, version });
 write('mac/tools.json', {
   checkedAt: Date.now(), memory: 32, xcodes: [{ developer: '/Applications/Xcode.app/Contents/Developer', version: '27.1', selected: true }],
@@ -99,11 +123,11 @@ write('mac/tools.json', {
   tools: { brew: { path: '/opt/homebrew/bin/brew', version: null }, git: brewed('git', '2.54.0'), node: brewed('node', '26.12.1'), npm: brewed('npm', '11.20.0'), fastlane: brewed('fastlane', '2.238.0'), cocoapods: brewed('pod', '1.17.0') },
 });
 
-const setup = { google: 'main', apple: 'main', signing: path.join(box, 'keys/key.properties') };
+const setup = { google: 'main', apple: 'main', signing: '~/keys/key.properties' };
 const last = { last: true };
 const definitions = [
   {
-    id: 'trail', name: 'Trail', folder: path.join(box, 'dev/trail'), icon: 'icon.png', packages: { android: 'com.example.trail', ios: 'com.example.trail' }, setup: { kind: 'expo', ...setup }, addons: { 'gradle-cache': true, 'gradle-memory': true, 'keep-native': true, 'xcode-cache': true },
+    id: 'trail', name: 'Trail', folder: '~/dev/trail', icon: 'icon.png', packages: { android: 'com.example.trail', ios: 'com.example.trail' }, setup: { kind: 'expo', ...setup }, addons: { 'gradle-cache': true, 'gradle-memory': true, 'keep-native': true, 'xcode-cache': true },
     links: [{ label: 'Play Console', url: 'https://play.google.com/console' }, { label: 'App Store Connect', url: 'https://appstoreconnect.apple.com' }],
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: last, ios: last },
     actions: [
@@ -114,7 +138,7 @@ const definitions = [
     ],
   },
   {
-    id: 'roast', name: 'Roast', folder: path.join(box, 'dev/roast'), icon: 'icon.png', packages: { android: 'com.example.roast' }, setup: { kind: 'flutter', google: 'main', signing: path.join(box, 'dev/roast/android/key.properties') }, addons: { 'gradle-cache': true, 'gradle-memory': false, ccache: false },
+    id: 'roast', name: 'Roast', folder: '~/dev/roast', icon: 'icon.png', packages: { android: 'com.example.roast' }, setup: { kind: 'flutter', google: 'main', signing: '~/dev/roast/android/key.properties' }, addons: { 'gradle-cache': true, 'gradle-memory': false, ccache: false },
     versions: { version: { file: 'pubspec.yaml', pattern: '^version:\\s*([\\d.]+)' }, android: last },
     actions: ['google-play', 'android-build', 'google-play-status'].map((id) => ({ id, recipe: id })),
   },
@@ -156,6 +180,14 @@ const s = JSON.parse(fs.readFileSync(settings.slice(9), 'utf8'));
 })();
 `, 0o755);
 write('tools/npm', '#!/bin/sh\nmkdir -p node_modules\necho "added 1284 packages in 9s"\n', 0o755);
+// The AI: it doesn't read anything, but takes its time as if it did.
+write('tools/claude', `#!/usr/bin/env node
+if (process.argv.includes('--help')) console.log('--tools --strict-mcp-config');
+else setTimeout(() => console.log(${JSON.stringify(say(
+  'Your trails now go with you when there is no signal: save them and open them anywhere.\n\n• Share a trail with a link.\n• See your heart rate from your watch while you walk.\n• The map no longer goes blank with a weak signal, and steep trails show the right elevation.',
+  'Ahora tus rutas van contigo aunque no haya señal: guárdalas y ábrelas donde sea.\n\n• Comparte una ruta con un enlace.\n• Mira tu pulso desde el reloj mientras caminas.\n• El mapa ya no se queda en blanco con mala señal, y las rutas empinadas muestran bien la altura.',
+))}), ${PAUSE * 2});
+`, 0o755);
 // The one that installs programs: it only writes down that they are there.
 write('tools/fastlane-gui', `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -183,6 +215,11 @@ class DemoAgent extends Agent {
   }
 
   async show() {}
+
+  /** What the stores would answer: people still have the 2.2.0. */
+  async live(app, platform) {
+    return app.id === 'trail' ? { version: '2.2.0', build: platform === 'android' ? 55 : null, at: null } : null;
+  }
 }
 
 // ── the panel ────────────────────────────────────────────────────────────────
@@ -192,7 +229,7 @@ panel.store.setToken('mac', sha256(TOKEN));
 panel.store.setSetting('password', await hashPassword('demo demo demo'));
 
 const HOUR = 3600e3;
-const past = (hours, appId, actionId, status, minutes, { version, android, ios, inputs = {}, branch = null, error = null, files = [] }) => {
+const past = (hours, appId, actionId, status, minutes, { version, android, ios, inputs = {}, branch = null, commit = null, error = null, files = [] }) => {
   const app = checkDefinition(definitions.find((d) => d.id === appId), Object.keys(PRESETS));
   const action = app.actions.find((a) => a.id === actionId);
   const startedAt = Date.now() - hours * HOUR;
@@ -200,12 +237,12 @@ const past = (hours, appId, actionId, status, minutes, { version, android, ios, 
   const phases = phasesOf(app, action, { branch }).map(([label], i, all) => ({ label, state: status === 'ok' ? 'done' : i < all.length - 5 ? 'done' : i === all.length - 5 ? 'failed' : 'pending' }));
   panel.store.addRun({ id, app: appId, action: actionId, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: { ...inputs, ...(branch ? { branch: `refs/heads/${branch}` } : {}) }, status: 'running', requestedBy: 'web', requestedAt: startedAt, bumps: action.bumps });
   const numbers = (less) => ({ version, ...(android ? { android: android - less } : {}), ...(ios ? { ios: ios - less } : {}) });
-  panel.store.updateRun(id, { status, startedAt, endedAt: startedAt + minutes * 60e3, exitCode: status === 'ok' ? 0 : 1, command: action.command.join(' '), phases, before: numbers(1), after: numbers(status === 'ok' ? 0 : 1), error, git: { branch: branch ?? 'main', commit: sha256(id).slice(0, 7), subject: say('feat: what was made this week', 'feat: mejoras de la semana'), committedAt: startedAt, changes: 0 } });
+  panel.store.updateRun(id, { status, startedAt, endedAt: startedAt + minutes * 60e3, exitCode: status === 'ok' ? 0 : 1, command: action.command.join(' '), phases, before: numbers(1), after: numbers(status === 'ok' ? 0 : 1), error, git: { branch: branch ?? 'main', commit: (commit ?? sha256(id)).slice(0, 7), subject: say('feat: what was made this week', 'feat: mejoras de la semana'), committedAt: startedAt, changes: 0 } });
   panel.store.appendLog(id, 0, Buffer.from(`[10:12:04]: ${error ?? say('Done', 'Listo')}\n`));
   panel.store.packLog(id);
   for (const [name, kind, size] of files) panel.store.addArtifact(id, { name, kind, size, sha256: sha256(name) }, 'pruned');
 };
-past(26 * 24, 'trail', 'google-play', 'ok', 6.9, { version: '2.2.0', android: 55, inputs: { track: 'internal' }, files: [['trail-2.2.0-55.aab', 'aab', 38102331]] });
+past(26 * 24, 'trail', 'google-play', 'ok', 6.9, { version: '2.2.0', android: 55, commit: published, inputs: { track: 'internal' }, files: [['trail-2.2.0-55.aab', 'aab', 38102331]] });
 past(9 * 24 + 1, 'roast', 'google-play', 'failed', 3.4, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, error: "Execution failed for task ':app:mergeReleaseResources'.\n> No space left on device\n[!] Error building the application" });
 past(9 * 24, 'roast', 'google-play', 'ok', 5.2, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, files: [['roast-cafe-1.8.0-40.aab', 'aab', 24118920]] });
 past(50, 'trail', 'testflight', 'ok', 12.4, { version: '2.3.0', ios: 61, files: [['trail-2.3.0-61.ipa', 'ipa', 41250113]] });
@@ -215,7 +252,7 @@ past(5, 'roast', 'google-play', 'ok', 5.1, { version: '1.8.1', android: 41, inpu
 
 const server = http.createServer(panel.handle);
 await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
-const agent = new DemoAgent({ config: { url: `http://127.0.0.1:${PORT}`, token: TOKEN, tunnel: false, language: LANGUAGE, projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, ...(asks ? {} : { confirm: async () => true }) });
+const agent = new DemoAgent({ config: { url: `http://127.0.0.1:${PORT}`, token: TOKEN, tunnel: false, language: LANGUAGE, projects: ['~/dev'] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, ...(asks ? {} : { confirm: async () => true }) });
 await agent.start();
 while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50));
 panel.store.orderApps(['trail', 'roast']);

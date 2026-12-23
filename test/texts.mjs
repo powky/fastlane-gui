@@ -7,9 +7,9 @@ import path from 'node:path';
 import { ES } from '../shared/es.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
-/** Where the code that speaks is. The help of the command is already written in both languages. */
+/** Where the code that speaks is. The help of the command is already in both languages, and the prompt is for an AI. */
 const FOLDERS = ['agent', 'cli', 'server', 'shared', 'web/js', 'web/js/views'];
-const SKIP = new Set(['shared/es.mjs', 'shared/i18n.mjs', 'cli/help.mjs']);
+const SKIP = new Set(['shared/es.mjs', 'shared/i18n.mjs', 'cli/help.mjs', 'agent/prompt.mjs']);
 
 const isWord = (c) => c !== undefined && /[\w$]/.test(c);
 
@@ -118,7 +118,7 @@ export function isText(text) {
   if (/^[\w.:/*{}$@#%&=?+,;|()[\]<>~^"'\\-]+$/.test(text) && !/^[A-Z][a-z]+$/.test(text)) return false;
   // Queries, addresses, headers, pieces of a shell or of another program.
   if (/\b(SELECT|INSERT|UPDATE|DELETE|CREATE|PRAGMA|ALTER|BEGIN|VACUUM|NOT IN|AND)\b| IN \(|_\w+, \w+_|^id, app/.test(text)) return false;
-  if (/^(<|\.|#|\/|~\/|http|application\/|text\/|Bearer |X-|-|M\d|default-src|: ping|attachment;|bytes |session |private, |on run argv|open location|ProxyCommand|Library\/|print |git |app \{|fastlane-gui [a-z-]+ )/.test(text.trim())) return false;
+  if (/^(<|\.|#|\/|~\/|\((?:max|min|prefers)-|http|application\/|text\/|Bearer |X-|-|M\d|default-src|: ping|attachment;|bytes |session |private, |on run argv|open location|ProxyCommand|Library\/|print |git |app \{|fastlane-gui [a-z-]+ )/.test(text.trim())) return false;
   if (/\\[sSwWbd]|\$[?@\w]|printf |= YES\n$|\/#\/|\n\n$/.test(text)) return false;
   return / [a-zA-Z{“]/.test(text) || /^[A-Z][a-z]+/.test(text) || /[“”…]/.test(words);
 }
@@ -140,7 +140,7 @@ export function textsOf(root = ROOT) {
 const SAME = new Set([
   'Android', 'Android {0}', 'App Store', 'App Store Connect', 'App: {0}', 'Apps', 'Bun', 'Bundler', 'Capacitor', 'Carthage', 'Cartfile', 'Chrome', 'Debug', 'Edge', 'Expo', 'Firefox', 'Flavor', 'Flutter', 'Gemfile',
   'Google Play', 'Homebrew', 'Issuer ID', 'Java', 'Key ID', 'Kotlin Multiplatform', 'Linux', 'Mac', 'No', 'Node', 'Podfile', 'Pods', 'React Native', 'Release', 'Safari', 'Scheme', 'Team ID', 'Testers', 'Tuist', 'Windows', 'Xcode', 'Yarn',
-  'Notification', 'fastlane-gui open', 'fastlane-gui reset-password', 'fastlane ios screenshots', 'iOS {0}', '\nPanel: {0}', 'closed {0}',
+  'Claude Code', 'Codex', 'Gemini CLI', 'claude auth login', 'codex login', 'Notification', 'fastlane-gui open', 'fastlane-gui reset-password', 'fastlane ios screenshots', 'iOS {0}', '\nPanel: {0}', 'closed {0}',
 ]);
 
 /** What is still only in English: [text, files]. */

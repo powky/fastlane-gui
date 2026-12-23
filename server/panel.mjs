@@ -14,7 +14,7 @@ import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/d
 import { phasesOf, PRESETS } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
-import { Attempts, checkPassword, deviceName, hashPassword, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
+import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { Store } from './store.mjs';
 
@@ -28,6 +28,9 @@ const TICKET_LIFE = 10 * 60e3;
 const PARALLEL_LIGHT = 3;
 /** Some questions wait for somebody to answer a dialog on the Mac. */
 const SLOW = 120_000;
+/** And an AI takes its time to write. */
+const WRITING = 175_000;
+const PLATFORMS = ['android', 'ios', 'both'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const FILE_TYPES = { apk: 'application/vnd.android.package-archive' };
@@ -37,7 +40,7 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'phases.mjs', 'recipes.mjs', 'tasks.mjs']);
+const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'notes.mjs', 'phases.mjs', 'recipes.mjs', 'tasks.mjs']);
 
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -107,7 +110,7 @@ class AgentLink {
     const question = this.questions.get(id);
     if (!question) return;
     if (body.ok) question.resolve(body.result);
-    else question.reject(new HttpError(422, String(body.error ?? "The Mac couldn't do it").slice(0, 500)));
+    else question.reject(new HttpError(422, String(body.error ?? "The Mac couldn't do it").slice(0, 500), body.signIn ? { signIn: String(body.signIn).slice(0, 80) } : {}));
   }
 
   view() {
@@ -158,6 +161,8 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
       options: facts.options ?? {},
       tools: facts.tools ?? [],
       addons: facts.addons ?? [],
+      notes: store.notes(app.id, facts.versions?.version),
+      olderNotes: store.olderNotes(app.id, facts.versions?.version),
       keys: d.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, need: k.need, ok: status.get(k.id)?.ok ?? false, missing: status.get(k.id)?.missing ?? [] })),
       actions: d.actions.map((a) => ({
         id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsFor(d, a, facts.options ?? {}), audience: a.audience,
@@ -182,11 +187,25 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     browsers.send({ type: 'accounts', accounts: clean });
   }
 
+  /** The AIs of the Mac that can write the notes of a version, and which one does: { chosen, label, there }. */
+  const ai = () => JSON.parse(store.setting('ai') ?? '{"chosen":null,"label":null,"there":[]}');
+
+  function syncAi(found) {
+    if (!found || typeof found !== 'object') return;
+    const name = (value) => (value ? String(value).slice(0, 40) : null);
+    const clean = { chosen: name(found.chosen), label: name(found.label), there: (Array.isArray(found.there) ? found.there : []).slice(0, 12).map((one) => ({ id: name(one.id), label: name(one.label) })) };
+    const text = JSON.stringify(clean);
+    if (text === store.setting('ai')) return;
+    store.setSetting('ai', text);
+    browsers.send({ type: 'ai', ai: clean });
+  }
+
   const state = () => ({
     now: now(),
     agent: agent.view(),
     apps: store.apps().map(appView),
     accounts: accounts(),
+    ai: ai(),
     active: store.active(),
     recent: store.history({ limit: 30 }),
     hasPassword: store.setting('password') !== null,
@@ -216,7 +235,11 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     if (!action) throw new HttpError(404, `${app.definition.name} doesn't have the action “${actionId}”`);
     let values;
     try {
-      values = checkInputs(action, inputs ?? {}, inputsFor(app.definition, action, app.facts.options ?? {}));
+      const asks = inputsFor(app.definition, action, app.facts.options ?? {});
+      const given = { ...inputs };
+      // The notes that this version already has, unless somebody says others. Of a branch, its version isn't known here.
+      if (!given.branch) for (const input of asks) if (input.type === 'notes') given[input.id] ??= store.notes(app.id, app.facts.versions?.version)[action.platform ?? 'both']?.text;
+      values = checkInputs(action, given, asks);
     } catch (error) {
       if (error instanceof InputError) throw new HttpError(400, error.message);
       throw error;
@@ -291,8 +314,44 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     return updated;
   }
 
+  // ── what the store says of each version ───────────────────────────────────
+
+  const appIn = (id) => {
+    const app = store.app(id);
+    if (!app) throw new HttpError(404, `There is no app “${id}”`);
+    return app;
+  };
+  const platformIn = (value) => {
+    if (!PLATFORMS.includes(value)) throw new HttpError(400, 'Say which store: android or ios');
+    return value;
+  };
+  const versionIn = (app, value) => String(value ?? app.facts.versions?.version ?? '').slice(0, 40);
+
+  function keepNote(id, { version, platform, text, restore }) {
+    const app = appIn(id);
+    const [of, where] = [versionIn(app, version), platformIn(platform)];
+    if (!restore && (typeof text !== 'string' || text.length > 4000)) throw new HttpError(400, 'The text can have up to 4000 characters');
+    const note = restore ? store.restoreNote(id, of, where) : store.setNote(id, of, where, { text: text.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]+/gu, '') });
+    announceApp(id);
+    return { version: of, note };
+  }
+
+  /** What changed since the version that people have, as the Mac says it. With `how`, also written and kept. */
+  async function changesFor(id, { platform, branch, since, how, language }) {
+    appIn(id);
+    const where = platformIn(platform);
+    const asked = { app: id, platform: where, branch: branch || null, since: since || null, language: language || null, runs: store.releases(id, where) };
+    if (!how) return agent.ask('changes', asked, SLOW);
+    const found = await agent.ask('write', { ...asked, how }, WRITING);
+    const { base, why, count, platform: from } = found;
+    const note = store.setNote(id, String(found.version ?? '').slice(0, 40), where, { text: String(found.text ?? '').slice(0, 4000), writer: found.writer ? String(found.writer).slice(0, 40) : 'list', since: { base, why, count, platform: from } });
+    announceApp(id);
+    return { ...found, note };
+  }
+
   async function setPassword(next) {
     if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
+    if (isEasy(next)) throw new HttpError(400, 'That one is among the first that anybody would try. Use another one');
     store.setSetting('password', await hashPassword(next));
   }
 
@@ -424,6 +483,7 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     agent.platform = body.platform === 'linux' ? 'linux' : 'darwin';
     store.setSetting('platform', agent.platform);
     syncAccounts(body.accounts);
+    syncAi(body.ai);
     const icons = syncApps(body.apps, body.broken);
     const known = new Set((body.runs ?? []).map(String));
     const runs = {};
@@ -488,6 +548,10 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
       // Counted before checking it: many guesses sent at once don't get past the limit.
       attempts.fail(address);
       if (typeof password !== 'string' || password.length > 200 || !(await checkPassword(password, stored))) throw new HttpError(401, "That isn't the password");
+      const again = isOldHash(stored) ? await hashPassword(password) : null;
+      // Checking it takes a moment, and in that moment it could be changed: the old one no longer opens anything.
+      if (store.setting('password') !== stored) throw new HttpError(401, "That isn't the password");
+      if (again) store.setSetting('password', again);
       attempts.succeed(address);
       return openSession(req);
     }],
@@ -566,6 +630,11 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
 
     ['GET', '/api/projects', 'user', () => agent.ask('scan')],
     ['POST', '/api/projects/inspect', 'user', async ({ req }) => agent.ask('inspect', { folder: (await readJson(req)).folder }, SLOW)],
+    ['POST', '/api/projects/choose', 'user', ({ req }) => {
+      // The window opens on the screen of the Mac: only who has it in front can ask for it.
+      if (!req.socket.fromSocket && !isLoopback(req.socket.remoteAddress)) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
+      return agent.ask('choose-folder', {}, SLOW);
+    }],
     ['POST', '/api/accounts', 'user', async ({ req }) => agent.ask('add-account', { account: await readJson(req) })],
     ['DELETE', '/api/accounts/(google|apple)/([a-z0-9-]{1,40})', 'user', ({ params: [type, id] }) => agent.ask('remove-account', { account: { type, id } })],
     ['POST', '/api/signing', 'user', async ({ req }) => agent.ask('create-signing', { signing: await readJson(req) }, SLOW)],
@@ -586,6 +655,17 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
 
     ['POST', `/api/apps/${APP}/branches`, 'user', ({ params: [id] }) => agent.ask('branches', { app: id }, SLOW)],
     ['GET', `/api/apps/${APP}/branch`, 'user', ({ url, params: [id] }) => agent.ask('branch', { app: id, branch: String(url.searchParams.get('ref') ?? '').slice(0, 300) })],
+    ['GET', `/api/apps/${APP}/notes`, 'user', ({ url, params: [id] }) => {
+      const version = versionIn(appIn(id), url.searchParams.get('version'));
+      return { version, notes: store.notes(id, version) };
+    }],
+    ['PUT', `/api/apps/${APP}/notes`, 'user', async ({ req, params: [id] }) => keepNote(id, await readJson(req))],
+    ['POST', `/api/apps/${APP}/changes`, 'user', async ({ req, params: [id] }) => changesFor(id, { ...(await readJson(req)), how: null })],
+    ['POST', `/api/apps/${APP}/notes/write`, 'user', async ({ req, params: [id] }) => {
+      const body = await readJson(req);
+      return changesFor(id, { ...body, how: body.how === 'list' ? 'list' : 'ai' });
+    }],
+    ['POST', '/api/ai', 'user', async ({ req }) => agent.ask('ai', { writer: String((await readJson(req)).id ?? '').slice(0, 40) })],
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
 
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
@@ -606,8 +686,9 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
       for (const run of store.active()) if (run.status === 'running' && run.cancelRequested) agent.send({ type: 'cancel', id: run.id });
     }],
     ['POST', '/agent/apps', 'mac', async ({ req }) => {
-      const { apps, accounts: found, broken } = await readJson(req, 4 * 1024 * 1024);
+      const { apps, accounts: found, ai: writers, broken } = await readJson(req, 4 * 1024 * 1024);
       syncAccounts(found);
+      syncAi(writers);
       return { icons: syncApps(apps, broken) };
     }],
     ['PUT', `/agent/apps/${APP}/icon`, 'mac', async ({ req, params: [id] }) => {

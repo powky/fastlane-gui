@@ -4,25 +4,47 @@ import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:cry
 import { promisify } from 'node:util';
 
 const scrypt = promisify(scryptCallback);
-const COST = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+/** What it costs to try one password: 32MB of memory, three times over. */
+const COST = { N: 2 ** 15, r: 8, p: 3 };
+const MOST_MEMORY = 64 * 1024 * 1024;
 
 export const MIN_PASSWORD = 10;
+
+/** Long, and still the first ones that anybody would try. */
+export const isEasy = (password) => new Set(password).size < 5 || /^(?:0?1234567|9?8765432|qwerty|asdfgh|password|contrase[nñ]a|fastlane|iloveyou|teamo)/i.test(password.normalize('NFKC').replace(/[\s_.-]/g, ''));
 /** A session that goes this long unused ends. */
 export const SESSION_IDLE = 90 * 24 * 3600e3;
 const CODE_LIFE = 2 * 60e3;
 
 export const newToken = () => randomBytes(32).toString('base64url');
 
+const derive = (password, salt, length, cost) => scrypt(password.normalize('NFKC'), salt, length, { ...cost, maxmem: MOST_MEMORY });
+
+/**
+ * What is kept instead of the password: a print of it, that nobody can turn back into the password. It carries what it
+ * cost to make, so the cost can go up later without leaving anybody out: scrypt.15.8.3.<salt>.<key>.
+ */
 export async function hashPassword(password) {
   const salt = randomBytes(16);
-  const key = await scrypt(password.normalize('NFKC'), salt, 32, COST);
-  return `${salt.toString('base64url')}.${key.toString('base64url')}`;
+  const key = await derive(password, salt, 32, COST);
+  return ['scrypt', Math.log2(COST.N), COST.r, COST.p, salt.toString('base64url'), key.toString('base64url')].join('.');
+}
+
+function readHash(stored) {
+  const parts = stored.split('.');
+  const [salt, key] = parts.slice(-2).map((part) => Buffer.from(part, 'base64url'));
+  // The first ones were only the salt and the key.
+  const cost = parts[0] === 'scrypt' ? { N: 2 ** Number(parts[1]), r: Number(parts[2]), p: Number(parts[3]) } : { N: 2 ** 15, r: 8, p: 1 };
+  return { cost, salt, key };
 }
 
 export async function checkPassword(password, stored) {
-  const [salt, key] = stored.split('.').map((part) => Buffer.from(part, 'base64url'));
-  return timingSafeEqual(await scrypt(password.normalize('NFKC'), salt, key.length, COST), key);
+  const { cost, salt, key } = readHash(stored);
+  return timingSafeEqual(await derive(password, salt, key.length, cost), key);
 }
+
+/** Whether it was made with another cost than today's. It is made again when somebody signs in, which is when the password is known. */
+export const isOldHash = (stored) => Object.entries(readHash(stored).cost).some(([name, value]) => COST[name] !== value);
 
 /** Codes that open the panel once, for `fastlane-gui open`. They live in memory for two minutes. */
 export class LoginCodes {

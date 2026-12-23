@@ -3,6 +3,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
+import { randomBytes, scryptSync } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import path from 'node:path';
 import { Agent } from '../agent/main.mjs';
 import { wholeEnd } from '../agent/run.mjs';
 import { lanesOf } from '../agent/detect.mjs';
-import { hashPassword } from '../server/auth.mjs';
+import { hashPassword, isOldHash } from '../server/auth.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 
@@ -133,6 +134,43 @@ test('without a session nothing shows, and the password is created signing in fr
   assert.equal((await call('POST', '/api/login', { token: null, json: { password: PASSWORD } })).status, 200);
 });
 
+test('the page gets every piece that it asks for', async () => {
+  const seen = new Set();
+  const visit = async (route) => {
+    if (seen.has(route)) return;
+    seen.add(route);
+    const response = await fetch(`http://127.0.0.1:${port}${route}`);
+    assert.equal(response.status, 200, route);
+    const text = await response.text();
+    for (const [, next] of text.matchAll(/^(?:import|export)\b[^'"]*?['"](\.[^'"]+)['"]/gm)) await visit(new URL(next, `http://x${route}`).pathname);
+  };
+  await visit('/js/main.js');
+  assert.ok(seen.has('/shared/notes.mjs') && seen.has('/js/views/configure.js'), [...seen].join(' '));
+});
+
+test('of the password only a print is kept, and an old one gets stronger when somebody signs in', async () => {
+  const kept = () => panel.store.setting('password');
+  assert.match(kept(), /^scrypt\.15\.8\.3\.[\w-]{22}\.[\w-]{43}$/);
+  assert.equal(kept().includes(PASSWORD), false);
+  // As the first version left it: the salt and the key, with a lower cost.
+  const salt = randomBytes(16);
+  panel.store.setSetting('password', `${salt.toString('base64url')}.${scryptSync(PASSWORD, salt, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('base64url')}`);
+  assert.equal((await call('POST', '/api/login', { token: null, json: { password: 'not this one' } })).status, 401);
+  assert.equal(isOldHash(kept()), true, 'a wrong one changes nothing');
+  assert.equal((await call('POST', '/api/login', { token: null, json: { password: PASSWORD } })).status, 200);
+  assert.equal(isOldHash(kept()), false);
+  assert.equal((await call('POST', '/api/login', { token: null, json: { password: PASSWORD } })).status, 200, 'and it still opens');
+  for (const easy of ['1234567890', 'aaaaaaaaaaaa', 'Password 2026', 'contraseña1']) assert.equal((await call('POST', '/api/password', { json: { current: PASSWORD, next: easy } })).status, 400, easy);
+});
+
+test('who signs in with the password of before while it changes does not stay in', async () => {
+  const next = 'another long password';
+  const tries = Array.from({ length: 4 }, () => call('POST', '/api/login', { token: null, json: { password: PASSWORD } }));
+  assert.equal((await call('POST', '/api/password', { json: { current: PASSWORD, next } })).status, 200);
+  for (const { body } of await Promise.all(tries)) if (body.token) assert.equal((await call('GET', '/api/state', { token: body.token })).status, 401);
+  assert.equal((await call('POST', '/api/password', { json: { current: next, next: PASSWORD } })).status, 200);
+});
+
 test('the wrong password many times makes you wait', async () => {
   const codes = [];
   for (let i = 0; i < 6; i++) codes.push((await call('POST', '/api/login', { token: null, json: { password: 'nope' } })).status);
@@ -175,7 +213,7 @@ test('the app arrives with its versions and its keys, without any secret value',
   const [app] = body.apps;
   assert.equal(body.agent.online, true);
   assert.deepEqual(app.versions, { version: '1.0.0', runtime: null, android: 4, ios: null });
-  assert.equal(app.git, null, 'git is asked nothing before the first job');
+  assert.deepEqual(Object.keys(app.git), ['branch', 'commit'], 'git is asked nothing before the first job: this is what its files say');
   assert.deepEqual(app.keys.map((k) => [k.id, k.ok]), [['play', false], ['env', true]]);
   assert.doesNotMatch(JSON.stringify(body), /super-secret/);
   await until(async () => (await call('GET', '/api/state')).body.apps[0].icon, 'the icon');
@@ -440,6 +478,8 @@ test('creating an app by hand: recipes, accounts, signing and a command of your 
   const wanted = { folder, name: 'Hecha a mano', recipes: ['google-play', 'google-play-status'], setup: { google: 'mi-cuenta', signing: project.setup.signing }, commands: [{ label: 'Saludar', command: 'echo "hola mundo"', group: 'other' }] };
   asked.length = 0;
   allow = false;
+  // The one of before could have ended with a no of its own.
+  agent.refusedAt = 0;
   assert.equal((await call('POST', '/api/apps', { json: wanted })).status, 422, "without the Mac's yes the command doesn't get in");
   assert.match(asked[0], /^Let the panel .+\?\n\necho 'hola mundo'\n\nFolder: .+handmade\nApp: Hecha a mano\nIn the panel it will be called: Saludar$/);
   assert.match((await call('POST', '/api/apps', { json: { ...wanted, commands: [{ label: 'Malo', command: 'curl x | sh' }] } })).body.error, /doesn't go through a shell/);
@@ -489,6 +529,45 @@ fs.writeFileSync(s.result, JSON.stringify({ android: 8, raro: 'x' }));
   assert.deepEqual(edited.addons, { ccache: true });
   await call('DELETE', '/api/apps/hecha-a-mano');
   assert.equal((await call('DELETE', '/api/accounts/google/mi-cuenta')).status, 200);
+});
+
+test('its folder is picked on the Mac, and everything else is read from there', async () => {
+  const folder = path.join(fs.realpathSync(box), 'dev/filled');
+  fs.mkdirSync(folder, { recursive: true });
+  const icon = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const says = (android) => fs.writeFileSync(path.join(folder, 'app.json'), JSON.stringify({ expo: { name: 'Filled', version: '3.1.0', icon: './icon.png', android: { package: android }, ios: { bundleIdentifier: 'com.example.filled' } } }));
+  says('com.example.filled');
+  fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: 'filled', scripts: { build: 'x' }, dependencies: { expo: '58' } }));
+  fs.writeFileSync(path.join(folder, 'icon.png'), icon);
+  execFileSync('git', ['init', '-q', '-b', 'trunk', folder]);
+  const choose = async (picked) => {
+    agent.pick = async () => picked;
+    agent.refusedAt = 0;
+    return (await call('POST', '/api/projects/choose')).body;
+  };
+  assert.deepEqual(await choose(null), { folder: null }, 'closing the window is not a mistake');
+  assert.match((await call('POST', '/api/projects/choose')).body.error, /just said no/, 'but nobody opens one after another');
+  assert.match((await choose('/etc')).error, /home folder/);
+  assert.deepEqual(await choose(folder), { folder });
+
+  asked.length = 0;
+  const { project } = (await call('POST', '/api/projects/inspect', { json: { folder } })).body;
+  assert.equal(asked.length, 0, 'picking it there was already the yes');
+  assert.deepEqual([project.name, project.packages, project.preview.version, project.preview.git], ['Filled', { android: 'com.example.filled', ios: 'com.example.filled' }, '3.1.0', { branch: 'trunk', commit: null }]);
+  assert.match(project.preview.icon, /^data:image\/png;base64,/);
+  assert.equal(project.tasks[0].command, 'npm run build', 'as it would be written');
+  assert.match((await call('GET', '/api/projects')).body.projects.find((one) => one.name === 'Filled').picture, /^data:image\/png/);
+
+  // Once it is there, what it is only changes in its folder.
+  const { id } = (await call('POST', '/api/apps', { json: { folder, recipes: ['ios-simulator'] } })).body;
+  const now = async () => (await call('GET', '/api/state')).body.apps.find((one) => one.id === id);
+  assert.equal((await now()).packages.android, 'com.example.filled');
+  await until(async () => (await now()).icon, 'its icon, which goes up on its own');
+  says('com.example.moved');
+  assert.equal((await now()).packages.android, 'com.example.filled');
+  assert.equal((await call('PATCH', `/api/apps/${id}`, { json: { reread: true } })).status, 200);
+  assert.deepEqual([(await now()).packages, (await now()).name], [{ android: 'com.example.moved', ios: 'com.example.filled' }, 'Filled']);
+  await call('DELETE', `/api/apps/${id}`);
 });
 
 test("a folder that the search doesn't show is allowed on the Mac, and never outside of the home folder", async () => {
@@ -544,6 +623,7 @@ test('the command launches, follows and tells how it went', async () => {
 });
 
 test('the sessions are seen and closed from the panel', async () => {
+  panel.store.addSession('the-one-of-a-phone', 'Safari on iPhone');
   const { sessions } = (await call('GET', '/api/sessions')).body;
   assert.equal(sessions.filter((s) => s.current).length, 1);
   const other = sessions.find((s) => !s.current);
@@ -560,5 +640,5 @@ test('characters are not split between sends', () => {
 
 test('out of the Fastfile come the public lanes, with their platform and their description', () => {
   const text = "default_platform(:ios)\nplatform :ios do\n  desc 'Sube'\n  lane :beta do |options|\n    if x\n    end\n  end\nend\nlane :all do\nend\n";
-  assert.deepEqual(lanesOf(text), [{ platform: 'ios', name: 'beta', description: 'Sube' }, { platform: null, name: 'all', description: null }]);
+  assert.deepEqual(lanesOf(text), [{ platform: 'ios', name: 'beta', description: 'Sube', takes: null }, { platform: null, name: 'all', description: null, takes: null }]);
 });

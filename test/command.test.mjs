@@ -136,6 +136,79 @@ test('and changed: its name, its actions, and what it is published with', async 
   assert.match((await cli('edit', 'shop', '--remove', 'nope')).out, /doesn't have “nope”/);
 });
 
+/** The environment of the agent before there was an AI in it. */
+let plainPath;
+
+test('what is new in a version is looked at, listed, and written by hand', async () => {
+  const trail = path.join(box, 'dev/trail');
+  const git = (...args) => execFileSync('git', ['-C', trail, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]);
+  const commit = (version, subject) => {
+    write(path.join(trail, 'app.json'), { expo: { name: 'Trail', version, android: { package: 'com.example.trail' }, ios: { bundleIdentifier: 'com.example.trail' } } });
+    write(path.join(trail, 'last.txt'), subject);
+    git('add', '-A');
+    git('commit', '-q', '-m', subject);
+  };
+  write(path.join(trail, 'package.json'), { name: 'trail', dependencies: { expo: '58' } });
+  execFileSync('git', ['init', '-q', '-b', 'main', trail]);
+  commit('1.0.0', 'chore: version 1.0.0');
+  commit('1.0.0', 'feat: share a trail');
+  commit('1.1.0', 'chore: version 1.1.0');
+  commit('1.1.0', 'fix: blank map');
+  git('checkout', '-q', '-b', 'next');
+  commit('1.2.0', 'feat: dark mode');
+  git('checkout', '-q', 'main');
+  // Nobody asks the real stores from here.
+  agent.live = async () => undefined;
+  const added = await cli('add', trail, '--json');
+  assert.deepEqual(added.answer.actions.map((one) => one.id), ['ios-simulator'], 'without saying which, what already works');
+  assert.equal((await cli('edit', 'trail', '--add', 'android-build', '--signing', path.join(box, 'key.properties'))).code, 0);
+
+  const looked = await cli('notes', 'trail', '--changes', '--platform', 'android', '--json');
+  const { base: from, why, count, total } = looked.answer.changes.android;
+  assert.deepEqual([from.version, why, count, total], ['1.0.0', 'version', 2, 3], looked.out);
+  assert.match((await cli('notes', 'trail', '--changes', '--platform', 'ios')).out, /Trail 1\.1\.0 {2}App Store\nSince 1\.0\.0, the version before · 2 changes\n {2}[0-9a-f]{7} {2}fix: blank map\n/);
+  const list = await cli('notes', 'trail', '--list', '--json');
+  assert.deepEqual(Object.entries(list.answer.notes).map(([store, note]) => [store, note.text, note.writer, note.max]), [['android', '• Share a trail\n• Blank map', 'list', 500], ['ios', '• Share a trail\n• Blank map', 'list', 4000]]);
+
+  assert.match((await cli('notes', 'trail', '--set', 'Mine')).out, /Say of which store: --platform android\|ios/);
+  assert.match((await cli('notes', 'trail', '--set', 'x'.repeat(501), '--platform', 'android')).out, /Google Play takes up to 500 characters, and that one has 501/);
+  assert.equal((await cli('notes', 'trail', '--set', 'Mine', '--platform', 'android', '--json')).answer.notes.android.text, 'Mine');
+  assert.match((await cli('notes', 'trail', '--platform', 'android')).out, /Trail 1\.1\.0 {2}Google Play {2}4\/500[\s\S]*\nMine\n/);
+
+});
+
+test('or by the AI of this machine, which can be another one or none', async () => {
+  write(path.join(box, 'tools/claude'), '#!/bin/sh\ncase "$*" in *--help*) echo "--tools --strict-mcp-config"; exit;; esac\ncat > /dev/null\necho "Written by a machine"\n', 0o755);
+  plainPath = agent.env.PATH;
+  agent.env.PATH = `${path.join(box, 'tools')}:/usr/bin:/bin`;
+  await agent.sync();
+  assert.deepEqual((await cli('ai', '--json')).answer, { chosen: 'claude', label: 'Claude Code', there: [{ id: 'claude', label: 'Claude Code' }] });
+  const written = await cli('notes', 'trail', '--collect', '--platform', 'android', '--since', '1.1.0', '--json');
+  assert.deepEqual([written.answer.notes.android.text, written.answer.notes.android.since.why, written.answer.notes.android.since.count], ['Written by a machine', 'chosen', 1]);
+  assert.equal((await cli('notes', 'trail', '--undo', '--platform', 'android', '--json')).answer.notes.android.text, 'Mine');
+  assert.match((await cli('notes', 'trail', '--changes', '--since', '9.9')).out, /I can't find 9\.9 in this project\. It has: 1\.1\.0, 1\.0\.0/);
+  assert.match((await cli('ai', 'codex')).out, /“codex” is not on this machine\. There is: claude, none/);
+  assert.match((await cli('ai', 'none')).out, /○ claude[\s\S]*✓ none/);
+  assert.equal((await cli('ai', '--command', 'my-ai --fast')).code, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(base, 'config.json'), 'utf8')).aiCommand, ['my-ai', '--fast']);
+
+});
+
+test('each version keeps its own, and a branch goes out with the one of its version', async () => {
+  agent.apps.save({ ...agent.apps.get('trail'), actions: [...agent.apps.get('trail').actions, { id: 'publish', group: 'release', label: 'Publish', platform: 'android', audience: 'testers', command: ['echo', 'notes:{notes}'], inputs: [{ id: 'notes', type: 'notes', label: "What's new" }] }] });
+  await agent.sync();
+  const next = await cli('notes', 'trail', '--set', 'Of the next one', '--platform', 'android', '--branch', 'next', '--json');
+  assert.equal(next.answer.version, '1.2.0', next.out);
+  const out = await cli('run', 'trail', 'publish', '--branch', 'next', '--detach', '--json');
+  assert.deepEqual([out.code, out.answer.inputs.notes], [0, 'Of the next one'], out.out);
+  assert.equal((await cli('follow', out.answer.id, '--for', '60', '--json')).answer.status, 'ok');
+  assert.equal((await cli('run', 'trail', 'publish', '--detach', '--json')).answer.inputs.notes, 'Mine');
+  assert.match((await cli('notes', 'trail', '--branch', 'nope')).out, /isn't a branch of this project/);
+  await cli('follow', 'last', '--for', '60');
+  agent.env.PATH = plainPath;
+  assert.equal((await cli('remove', 'trail')).code, 0);
+});
+
 test('whoever cannot wait for as long as a build takes follows it by pieces', async () => {
   const first = await cli('run', 'shop', 'slow', '--for', '1', '--json');
   assert.deepEqual([first.code, first.answer.status], [4, 'running'], first.out);

@@ -1,26 +1,44 @@
-// Adding an app: from the projects of the Mac, or by hand. Both ways end in the same form.
+// Adding an app: pick its folder, and the rest comes from there. What is found gets shown, and only what is missing is
+// asked.
 
+import { suggested } from '../../shared/tasks.mjs';
 import { api } from '../api.js';
 import { button, h, icon, raw, swap, toast, write } from '../dom.js';
+import { appIcon } from '../parts.js';
 import { S } from '../state.js';
-import { busy, commandList, field, input, KINDS, recipePicker, setupFields, taskPicker } from './form.js';
+import { busy, commandList, field, foundCard, input, KINDS, needRows, recipePicker, taskPicker } from './form.js';
 
-/** The project chosen from the list, for the form that opens next. */
+const linkTo = (folder) => `#/new/${encodeURIComponent(folder)}`;
+/** The folder that somebody picked here. One that comes in the address, from a link of who knows where, is asked first. */
 let picked = null;
+const goTo = (folder) => {
+  picked = folder;
+  location.hash = linkTo(folder);
+};
+/** Whether this browser is on the Mac that builds: only there somebody sees the window to choose a folder. */
+const isHere = () => S.agent.platform !== 'linux' && /^(.+\.)?localhost$|^127\.0\.0\.1$/.test(location.hostname);
+const loading = (rows) => h('div', { class: 'card list' }, Array.from({ length: rows }, () => h('div', { class: 'row skeleton' }, h('i'), h('span'))));
 
 export function addView() {
   const content = h('div', { class: 'section' });
-  const byHand = button('Create by hand', { icon: 'plus', onclick: () => {
-    picked = null;
-    location.hash = '#/new';
+  const choose = button('Choose a folder…', { icon: 'finder', onclick: async () => {
+    if (!S.agent.online) return toast('Your Mac is offline');
+    try {
+      const { folder } = await busy(choose, 'Choose it on your Mac', () => api.post('/api/projects/choose'));
+      if (folder) goTo(folder);
+    } catch (error) {
+      toast(error.message);
+    }
   } });
-  const el = h('div', { class: 'page narrow' }, h('header', { class: 'page-head' }, h('div', { class: 'title' }, h('h1', {}, 'Add an app'), h('p', { class: 'sub' }, 'Pick a project from your Mac, or type where it is.')), h('div', { class: 'links' }, byHand)), content);
+  const el = h('div', { class: 'page narrow' },
+    h('header', { class: 'page-head' }, h('div', { class: 'title' }, h('h1', {}, 'Add an app'), h('p', { class: 'sub' }, 'Pick its project: everything else is read from its folder.')), h('div', { class: 'links' }, isHere() && choose)),
+    content);
   let projects = null;
 
   async function search() {
     const again = h('div', { class: 'buttons' }, button('Search again', { onclick: search }));
     if (!S.agent.online) return swap(content, h('p', { class: 'card empty' }, 'Your Mac is offline, and the projects are there. Wake it up and try again.'), again);
-    swap(content, h('div', { class: 'card list' }, [1, 2, 3, 4].map(() => h('div', { class: 'row skeleton' }, h('i'), h('span')))));
+    swap(content, loading(5));
     try {
       const answer = await api.get('/api/projects');
       projects = answer.projects;
@@ -30,22 +48,24 @@ export function addView() {
     }
   }
 
+  const row = (project) => h('a', { class: 'row app', href: project.added ? `#/app/${project.added}` : linkTo(project.folder), onclick: () => (picked = project.folder), data: { key: project.folder } },
+    appIcon({ name: project.name, icon: project.picture }, 40),
+    h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(project.name)), h('span', { class: 'tag' }, KINDS[project.kind] ?? project.kind)), h('span', { class: 'sub' }, raw(project.folder))),
+    project.added && h('span', { class: 'sub' }, 'Added'),
+    icon('next', 'chevron'));
+
   function list(roots) {
-    const lanes = (project) => project.tasks.filter((task) => task.kind === 'lane').length;
-    // The ones that aren't here yet go first, and among them the ones that already know how to publish.
-    const sorted = [...projects].sort((a, b) => Number(Boolean(a.added)) - Number(Boolean(b.added)) || lanes(b) - lanes(a) || b.tasks.length - a.tasks.length);
+    const [fresh, added] = [projects.filter((project) => !project.added), projects.filter((project) => project.added)];
+    const elsewhere = h('form', { class: 'elsewhere', onsubmit: (event) => {
+      event.preventDefault();
+      const folder = event.target.querySelector('input').value.trim();
+      if (folder) goTo(folder);
+    } }, field('Folder of the app on your Mac', input('', () => {}, { required: true, placeholder: '~/dev/my-app' })), h('button', { type: 'submit', class: 'btn' }, 'Continue'));
     swap(
       content,
-      sorted.length
-        ? h('div', { class: 'card list' }, sorted.map((project) =>
-            h('div', { class: 'row' },
-              h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(project.name)), h('span', { class: 'tag' }, KINDS[project.kind] ?? project.kind)), h('span', { class: 'sub' }, raw(`${project.folder}${lanes(project) ? ` · ${lanes(project)} ${lanes(project) === 1 ? 'lane' : 'lanes'}` : ''}`))),
-              project.added ? h('a', { class: 'btn ghost small', href: `#/app/${project.added}` }, 'Added') : button('Add', { small: true, 'aria-label': `Add ${project.name}`, onclick: () => {
-                picked = project;
-                location.hash = '#/new';
-              } }))))
-        : h('p', { class: 'card empty' }, 'No projects found. You can create the app by hand.'),
-      h('p', { class: 'sub' }, `Searching in ${roots.join(', ')}. To look somewhere else, on your Mac: fastlane-gui projects add <folder>`),
+      fresh.length ? h('div', { class: 'card list' }, fresh.map(row)) : h('p', { class: 'card empty' }, projects.length ? 'All the projects that I found are already in the panel.' : 'I found no projects. Say where yours is.'),
+      added.length > 0 && h('details', { class: 'how' }, h('summary', {}, `Already in the panel: ${added.length}`, icon('down', 'chevron')), h('div', { class: 'card list' }, added.map(row))),
+      h('details', { class: 'how', open: !projects.length }, h('summary', {}, 'Is it somewhere else?', icon('down', 'chevron')), elsewhere, h('p', { class: 'sub' }, `I looked in ${roots.join(', ')}. To always look in another place too, on your Mac: fastlane-gui projects add <folder>`)),
     );
   }
 
@@ -55,78 +75,99 @@ export function addView() {
   } };
 }
 
-export function newView() {
-  const form = h('div', { class: 'section steps' });
-  const head = h('div', { class: 'title' });
-  const el = h('div', { class: 'page narrow' }, h('header', { class: 'page-head' }, head), form);
+export function newView([encoded]) {
+  let folder = '';
+  try {
+    folder = decodeURIComponent(encoded);
+  } catch {
+    /* somebody touched the address: below it says that there is no such folder */
+  }
+  const head = h('header', { class: 'page-head' });
+  const body = h('div', { class: 'section steps' });
+  const el = h('div', { class: 'page narrow' }, head, body);
+  let title = 'Add an app';
 
-  function askFolder(value = '') {
-    let folder = value;
-    const problem = h('p', { class: 'problem', role: 'alert' });
-    const next = h('button', { type: 'submit', class: 'btn primary' }, 'Continue');
-    swap(head, h('h1', {}, 'Create by hand'), h('p', { class: 'sub' }, 'Start with the folder: the kind of project, its identifiers and its version come from there.'));
-    swap(form, h('form', { class: 'card form', onsubmit: async (event) => {
-      event.preventDefault();
-      problem.textContent = '';
-      if (!S.agent.online) return write(problem, 'Your Mac is offline');
-      try {
-        const { project } = await busy(next, 'Looking at the folder', () => api.post('/api/projects/inspect', { folder }));
-        if (project.added) {
-          toast('That app is already in the panel');
-          location.hash = `#/app/${project.added}`;
-        } else fill(project);
-      } catch (error) {
-        write(problem, error.message);
-      }
-    } }, field('Folder of the app on your Mac', input(folder, (text) => (folder = text), { required: true, placeholder: '~/dev/my-app' }), { help: "If it isn't one of the projects the panel finds, your Mac will ask you to allow it." }), problem, h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: '#/add' }, 'Cancel'), next)));
-    form.querySelector('input').focus();
+  async function look() {
+    const name = folder.split('/').at(-1);
+    swap(head, appIcon({ name: name || '?' }, 64), h('div', { class: 'title' }, h('h1', {}, raw(name)), h('p', { class: 'sub' }, icon('spinner', 'spin'), 'Reading its folder')));
+    swap(body, loading(4));
+    try {
+      if (!S.agent.online) throw new Error('Your Mac is offline, and the projects are there. Wake it up and try again.');
+      const { project } = await api.post('/api/projects/inspect', { folder });
+      if (!el.isConnected) return;
+      if (!project.added) return fill(project);
+      toast('That app is already in the panel');
+      location.replace(`#/app/${project.added}`);
+    } catch (error) {
+      swap(head, h('div', { class: 'title' }, h('h1', {}, 'Add an app'), h('p', { class: 'sub' }, raw(folder))));
+      swap(body, h('p', { class: 'card empty' }, error.message), h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: '#/add' }, 'Choose another'), button('Try again', { onclick: look })));
+    }
   }
 
   function fill(project) {
-    const app = { name: project.name, kind: project.kind, packages: { ...project.packages }, setup: { signing: project.setup?.signing ?? null }, options: project.options ?? {}, found: project.setup ?? {} };
-    const recipes = new Set();
-    const tasks = new Map();
+    const here = project.preview ?? {};
+    const app = {
+      name: project.name, platforms: project.platforms ?? [], packages: { ...project.packages }, version: here.version, git: here.git, options: project.options ?? {},
+      setup: { signing: project.setup?.signing ?? null }, found: { ...project.setup, google: here.google, apple: here.apple, team: here.team, appleKeys: here.appleKeys },
+    };
+    title = app.name;
+    // A key to sign can be made right here. An account of a store can't.
+    const first = suggested(project, new Set(['signing', here.google && 'google', here.apple && 'apple']));
+    const recipes = new Set(first.recipes);
+    const tasks = new Map(first.tasks.map((choice) => [choice.task, choice]));
     const commands = [];
-    const needs = setupFields(app);
     const problem = h('p', { class: 'problem', role: 'alert' });
-    const save = button('Create app', { kind: 'primary', onclick: async () => {
+    const save = button(`Add ${app.name}`, { kind: 'primary', onclick: async () => {
       problem.textContent = '';
       try {
-        const body = { folder: project.folder, name: app.name, packages: app.packages, recipes: [...recipes], setup: needs.value, tasks: [...tasks.values()], commands };
-        const { id } = await busy(save, commands.length ? 'Confirm it on your Mac' : 'Creating', () => api.post('/api/apps', body));
+        const wanted = { folder: project.folder, name: app.name, packages: app.packages, recipes: [...recipes], setup: needs.value, tasks: [...tasks.values()], commands };
+        const { id } = await busy(save, commands.length ? 'Confirm it on your Mac' : 'Adding it', () => api.post('/api/apps', wanted));
         toast(`${app.name} is in the panel now`);
-        location.hash = `#/app/${id}`;
+        location.replace(`#/app/${id}`);
       } catch (error) {
         write(problem, error.message);
       }
     } });
-    const lanes = taskPicker(project.tasks ?? [], tasks);
-    const ready = recipePicker(project.platforms, recipes, () => {
+
+    const needs = needRows(app);
+    const needsSection = h('div', { class: 'section steps' }, h('h2', {}, "What it's published with"), needs.el);
+    const drawNeeds = () => {
       needs.update(recipes);
-      needsTitle.hidden = !recipes.size;
-    });
-    const needsTitle = h('h2', { hidden: true }, "What it's published with");
-    swap(head, h('h1', {}, raw(app.name)), h('p', { class: 'sub' }, KINDS[project.kind], ` · ${project.folder}`));
+      needsSection.hidden = needs.empty;
+    };
+    const lanes = taskPicker(project.tasks ?? [], tasks);
+    const ready = recipePicker(app.platforms, recipes, drawNeeds);
+    // The ones that it starts with go first. The rest is there for whoever wants it.
+    const mine = first.tasks.length > 0 && !first.recipes.length;
+    const rest = [mine ? ready : lanes, commandList(commands)];
+    drawNeeds();
+
+    swap(head, appIcon({ name: project.name, icon: here.icon }, 64), h('div', { class: 'title' }, h('h1', {}, raw(project.name)), h('p', { class: 'sub' }, KINDS[project.kind] ?? 'Unknown kind', raw(` · ${project.folder}`))));
     swap(
-      form,
-      h('div', { class: 'card form' }, field('Name', input(app.name, (value) => {
-        app.name = value;
-        head.querySelector('h1').textContent = value || project.name;
-      }, { maxlength: 40 }))),
+      body,
+      foundCard(app, { onName: (name) => write(save, `Add ${name || project.name}`) }),
+      h('p', { class: 'sub' }, 'All of this comes from its folder: there is nothing to fill in.'),
       h('h2', {}, 'What you want to do with it'),
-      ready ? [h('p', { class: 'sub' }, "Ready to use: the project doesn't need to have fastlane."), ready] : h('p', { class: 'card empty' }, "I don't recognize this kind of project, so there is nothing ready-made for it. You can write the commands yourself."),
-      needsTitle,
-      needs.el,
-      lanes && [h('h2', {}, 'What the project already knows how to do'), h('p', { class: 'sub' }, 'Its fastlane lanes and its scripts.'), lanes],
-      h('h2', {}, 'Anything else'),
-      commandList(commands),
+      mine ? [h('p', { class: 'sub' }, 'It already knows how to publish, so its own lanes are the ones chosen.'), lanes]
+        : ready ?? h('p', { class: 'card empty' }, "I don't recognize this kind of project, so there is nothing ready-made for it. You can use its scripts or write the commands yourself."),
+      needsSection,
+      h('details', { class: 'how more-actions', open: !mine && !ready }, h('summary', {}, mine ? 'Ready-made actions and commands of your own' : lanes ? 'Its own lanes and scripts, and commands of yours' : 'Commands of your own', icon('down', 'chevron')), rest),
       problem,
-      h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: '#/add' }, icon('back'), 'Back'), save),
+      h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: '#/add' }, 'Choose another'), save),
     );
     scrollTo(0, 0);
   }
 
-  if (picked) fill(picked);
-  else askFolder();
-  return { el, title: 'Add an app', update() {} };
+  if (folder && folder === picked) look();
+  else {
+    swap(head, h('div', { class: 'title' }, h('h1', {}, 'Add an app')));
+    swap(body, h('div', { class: 'card form' }, h('p', {}, 'Do you want to add the app of this folder? Its files are read to fill it in, and nothing of it runs.'), h('code', { class: 'mono' }, raw(folder)), h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: '#/add' }, 'Choose another folder'), button('Read the folder', { kind: 'primary', onclick: look }))));
+  }
+  return {
+    el,
+    get title() {
+      return title;
+    },
+    update() {},
+  };
 }

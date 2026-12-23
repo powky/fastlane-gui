@@ -5,7 +5,7 @@
 // The README describes every field.
 
 import { ADDONS } from './addons.mjs';
-import { KINDS, NEEDS, RECIPES } from './recipes.mjs';
+import { KINDS, NEEDS, NOTES_LIMIT, RECIPES } from './recipes.mjs';
 
 export const GROUPS = [
   { id: 'release', label: 'Publish' },
@@ -176,7 +176,8 @@ function checkInput(value, path) {
   object(value, path, ['id', 'type', 'label', 'help', 'options', 'default', 'max', 'required']);
   const input = {
     id: text(value.id, `${path}.id`, { pattern: INPUT_ID }),
-    type: oneOf(value.type, `${path}.type`, ['choice', 'text']),
+    // `notes` is a text too: the one that the store shows with a version. The panel keeps it and can write it.
+    type: oneOf(value.type, `${path}.type`, ['choice', 'text', 'notes']),
     label: text(value.label, `${path}.label`, { max: 60 }),
     help: text(value.help, `${path}.help`, { optional: true }),
   };
@@ -193,7 +194,7 @@ function checkInput(value, path) {
     unique(input.options, `${path}.options`, 'value');
     input.default = oneOf(value.default, `${path}.default`, input.options.map((o) => o.value), input.options[0].value);
   } else {
-    input.max = Number.isInteger(value.max) && value.max > 0 && value.max <= 4000 ? value.max : 500;
+    input.max = Number.isInteger(value.max) && value.max > 0 && value.max <= 4000 ? value.max : input.type === 'notes' ? null : 500;
     input.required = value.required === true;
   }
   return input;
@@ -205,6 +206,8 @@ function checkAction(raw, path, app) {
     'id', 'group', 'label', 'description', 'platform', 'where', 'command', 'inputs', 'audience', 'confirm', 'bumps', 'keys', 'artifacts', 'phases', 'hidden', 'recipe',
   ]);
   const inputs = unique(list(value.inputs, `${path}.inputs`, 8, checkInput), `${path}.inputs`);
+  // Each store takes its own length.
+  for (const input of inputs) if (input.type === 'notes') input.max ??= NOTES_LIMIT[value.platform] ?? NOTES_LIMIT.android;
   const command = list(value.command, `${path}.command`, 40, (part, at) => text(part, at, { max: 400 }));
   if (!command.length) fail(`${path}.command`, 'is missing');
   if (/[{}]/.test(command[0])) fail(`${path}.command[0]`, "the program can't come from an input");

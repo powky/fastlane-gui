@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs fastlane-gui on the machine that builds, or updates it. The panel goes on this same machine or on a server.
-# It works on macOS, which builds everything, and on Linux, which builds Android. Run it again to update: it remembers.
+# For now it is for macOS. On Linux it goes too, to build only Android, as an experiment. Run it again to update: it
+# remembers.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -119,6 +120,7 @@ case "$OS" in
   Linux) [ "$HEADLESS" = 1 ] || { command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; } || die "The page needs systemd with user services. Here you can have everything as a command, without them: ./install.sh --headless. For only the panel, use Docker: docs/homelab.md" "La página necesita systemd con servicios de usuario. Aquí puedes tenerlo todo como comando, sin ellos: ./install.sh --headless. Para solo el panel, usa Docker: docs/homelab.es.md";;
   *) die "It installs on macOS and on Linux" "Se instala en macOS y en Linux";;
 esac
+if [ "$OS" = Linux ]; then say "! For now fastlane-gui is for macOS. On Linux it only builds Android, as an experiment" "! De momento fastlane-gui es para macOS. En Linux solo compila para Android, como experimento"; fi
 UNITS=$HOME/.config/systemd/user
 
 drop() { # what stays running under this name, on this machine

@@ -1,7 +1,10 @@
 // The ready-made actions: what the panel can do with an app that has no lanes of its own. This is how each one looks
 // and what it needs. What it does is in recipes/fastlane/Fastfile, and only the Mac runs it.
 
-const NOTES = { id: 'notes', type: 'text', label: "What's new", help: 'Your testers see it on Google Play.', max: 500 };
+/** What each store takes of a text about a version. */
+export const NOTES_LIMIT = { android: 500, ios: 4000 };
+const NOTES = { id: 'notes', type: 'notes', label: "What's new", help: 'It goes with this version to Google Play.', max: NOTES_LIMIT.android };
+const IOS_NOTES = { id: 'notes', type: 'notes', label: "What's new", help: 'Your testers see it in TestFlight. For the App Store, copy it when you send the version to review.', max: NOTES_LIMIT.ios };
 const TRACK = { id: 'track', type: 'choice', label: 'Track', options: [{ value: 'internal', label: 'Internal' }, { value: 'alpha', label: 'Closed' }], default: 'internal' };
 const FORMAT = {
   id: 'format', type: 'choice', label: 'File', options: [{ value: 'apk', label: 'APK' }, { value: 'aab', label: 'AAB' }, { value: 'both', label: 'APK and AAB' }], default: 'apk',
@@ -28,7 +31,7 @@ export const RECIPES = {
   },
   testflight: {
     lane: ['ios', 'testflight_beta'], platform: 'ios', group: 'release', where: 'mac', audience: 'testers', label: 'TestFlight',
-    description: 'Archives the app, signs it and uploads it to TestFlight.', needs: ['apple'], bumps: ['ios'], phases: 'ios-release', files: ['ipa'], inputs: [], asks: ['scheme', 'configuration', 'profile'],
+    description: 'Archives the app, signs it and uploads it to TestFlight.', needs: ['apple'], bumps: ['ios'], phases: 'ios-release', files: ['ipa'], inputs: [IOS_NOTES], asks: ['scheme', 'configuration', 'profile'],
   },
   'android-build': {
     lane: ['android', 'signed_build'], platform: 'android', group: 'build', where: 'mac', audience: null, label: 'Signed Android app',

@@ -13,7 +13,7 @@ import { addonsOf } from './addons.mjs';
 import { expand } from './config.mjs';
 import { projectIn } from './detect.mjs';
 import { readText } from './files.mjs';
-import { branchesFromFiles, branchesOf, fileAt, gitOf } from './git.mjs';
+import { branchesFromFiles, branchesOf, fileAt, gitOf, headFromFiles } from './git.mjs';
 import { needsOf } from './tools.mjs';
 import { readVersion } from './versions.mjs';
 
@@ -97,6 +97,13 @@ function iconFile(app) {
   }
 }
 
+/** What says whether the icon of a project is still the same one, without reading it. */
+export function iconStamp(app) {
+  const file = iconFile(app);
+  const about = file && fs.statSync(file);
+  return file ? `${file} ${about.mtimeMs} ${about.size}` : null;
+}
+
 export function iconHash(app) {
   const file = iconFile(app);
   return file ? createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 24) : null;
@@ -104,14 +111,14 @@ export function iconHash(app) {
 
 const ifPng = (data) => (data.subarray(0, PNG.length).equals(PNG) ? data : null);
 
-/** The app's icon as a 256px PNG. */
-export async function iconImage(app) {
+/** The app's icon as a PNG of that size. */
+export async function iconImage(app, size = 256) {
   const file = iconFile(app);
   if (!file) return null;
   if (process.platform !== 'darwin') return ifPng(fs.readFileSync(file));
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fastlane-gui-')), 'icon.png');
   try {
-    await run('/usr/bin/sips', ['-s', 'format', 'png', '-Z', '256', file, '--out', out]);
+    await run('/usr/bin/sips', ['-s', 'format', 'png', '-Z', String(size), file, '--out', out]);
     return ifPng(fs.readFileSync(isFile(out) ? out : file));
   } finally {
     fs.rmSync(path.dirname(out), { recursive: true, force: true });
@@ -127,7 +134,7 @@ function platformsOf(app, project) {
 
 /** How a project is read when nobody says otherwise. The agent does it in a thread apart: see reader.mjs. */
 const HERE = {
-  project: projectIn, branches: async (folder) => branchesFromFiles(folder),
+  project: projectIn, branches: async (folder) => branchesFromFiles(folder), head: async (folder) => headFromFiles(folder),
   versions: async (folder, sources) => Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, readVersion(folder, source)])),
 };
 
@@ -143,12 +150,12 @@ export async function factsOf(app, { accounts = [], last = {}, toolbox = null, r
   const branchesNow = ask ? branchesOf(folder, { server: last.server }) : reader.branches(folder).then((all) => all.filter((one) => !one.remote), () => []);
   let problem = null;
   const [project, git, branches, versions] = await Promise.all([
-    reader.project(folder).catch((error) => ((problem = `Couldn't read that project: ${error.message}`), null)), ask ? gitOf(folder) : null, branchesNow, versionsNow(app, last, reader),
+    reader.project(folder).catch((error) => ((problem = `Couldn't read that project: ${error.message}`), null)), ask ? gitOf(folder) : reader.head?.(folder).catch(() => null), branchesNow, versionsNow(app, last, reader),
   ]);
   const bundled = app.actions.some((action) => action.command[0] === 'bundle');
   return {
     // A lane of ours that doesn't know the flavors would build whatever came first.
-    ...(problem && depends(app) ? { problem } : {}), versions, git, keys: keysOf(app, accounts), iconHash: iconHash(app), kind: project?.kind ?? null, options: { ...project?.options, branches },
+    ...(problem && depends(app) ? { problem } : {}), versions, git: git ?? null, keys: keysOf(app, accounts), iconHash: iconHash(app), kind: project?.kind ?? null, options: { ...project?.options, branches },
     tools: project && toolbox?.known ? toolbox.report(needsOf({ ...project, bundled }, platformsOf(app, project))) : [], addons: addonsOf(app, project, toolbox?.known),
   };
 }

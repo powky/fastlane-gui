@@ -26,13 +26,18 @@ export function askedWith(action, inputs) {
   return Object.entries(inputs ?? {})
     .map(([id, value]) => {
       const input = action?.inputs.find((one) => one.id === id);
-      if (!value || input?.type === 'text' || (action?.recipe && USUAL.has(id) && value === input?.default)) return null;
+      // Of an action that is no longer there, only the branch says something on its own.
+      if (!action && !/^refs\//.test(value)) return null;
+      if (!value || ['text', 'notes'].includes(input?.type) || (action?.recipe && USUAL.has(id) && value === input?.default)) return null;
       // A branch keeps its name when it is no longer there.
       return t(input?.options?.find((option) => option.value === value)?.label ?? value.replace(/^refs\/(heads|remotes)\//, ''));
     })
     .filter(Boolean)
     .join(', ');
 }
+
+/** What is new in what a run publishes: whoever lets it out has to be able to read it. */
+export const notesOf = (action, inputs) => (action?.inputs ?? []).filter((input) => input.type === 'notes').map((input) => inputs?.[input.id]).find(Boolean) ?? inputs?.notes ?? null;
 
 const decimals = { format: (n) => n.toLocaleString(locale(), { maximumFractionDigits: 2 }) };
 
