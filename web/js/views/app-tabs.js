@@ -7,6 +7,7 @@ import { t } from '../../shared/i18n.mjs';
 import { button, h, icon, raw, remember, remembered, swap } from '../dom.js';
 import { appIcon, historyList, jobList, LONG, segmented } from '../parts.js';
 import { appOf } from '../state.js';
+import { isStep, storePath } from '../stores.js';
 import { addonsCard, commandRow, factsOf, inviteCard, keysReady, newsSection, noWayOut, releaseRow, toolsCard } from './app.js';
 import { peopleLine } from './connect.js';
 
@@ -94,13 +95,14 @@ function publishTab(id) {
   const title = h('div', {});
   const keys = h('div', { class: 'keys' });
   const rows = h('div', { class: 'card list' });
+  const path = storePath(id);
   const invite = h('div', { class: 'firsts' });
   const people = h('div', { class: 'people' });
   const faster = h('details', { class: 'card fold hint' });
   const news = newsSection();
   // What is new goes with a version of a store, and never with an update over the air.
   const newsOf = h('div', {}, news.el);
-  const el = h('div', { class: 'tab' }, facts, tools, h('section', { class: 'section' }, h('div', { class: 'section-head' }, title, keys), rows, people, invite), newsOf, faster);
+  const el = h('div', { class: 'tab' }, facts, tools, h('section', { class: 'section' }, h('div', { class: 'section-head' }, title, keys), rows, path.el, people, invite), newsOf, faster);
   let chosen = remembered(`way:${id}`, null);
   let shown = null;
 
@@ -122,10 +124,15 @@ function publishTab(id) {
         : h('h2', {}, way?.title ?? 'To the stores'));
     }
     swap(keys, keysReady(app));
-    swap(rows, way ? way.actions.map((action) => releaseRow(app, action)) : noWayOut(app));
+    // What publishes in a store goes with the path of that store. Here stays what isn't of only one of them.
+    path.draw(app, way?.group === 'release' ? way.actions : null);
+    const loose = way?.actions.filter((action) => way.group !== 'release' || !path.takes(action));
+    swap(rows, loose ? loose.map((action) => releaseRow(app, action)) : noWayOut(app));
+    rows.hidden = !rows.childNodes.length;
     swap(people, way?.group === 'build' && peopleLine(app));
     people.hidden = !people.childNodes.length;
-    swap(invite, way?.group === 'ota' ? [] : inviteCard(app));
+    // A store that already said something of the app doesn't have to be checked.
+    swap(invite, way?.group === 'ota' ? [] : inviteCard(app, { known: path.answered }));
     invite.hidden = !invite.childNodes.length;
     news.draw(app);
     newsOf.hidden = way?.group === 'ota';
@@ -133,7 +140,7 @@ function publishTab(id) {
     faster.hidden = !faster.childNodes.length;
   }
 
-  return { el, draw, leave: () => news.save() };
+  return { el, draw, update: path.update, leave: () => (news.save(), path.dispose()) };
 }
 
 /** Everything else that it can run, in the open: each part says what it is for, and the longest ones show the first few. */
@@ -171,7 +178,8 @@ function actionsTab(id) {
     swap(tools, toolsCard(app, rest.flatMap(([, actions]) => actions)) ?? []);
     tools.hidden = !tools.childNodes.length;
     swap(faster, addonsCard(app) ?? []);
-    find.hidden = rest.reduce((sum, [, actions]) => sum + actions.length, 0) <= LONG;
+    // The steps of a version are only in its path, and only when their moment comes. Here they can always be found.
+    find.hidden = rest.reduce((sum, [, actions]) => sum + actions.length, 0) <= LONG && !every.some(([, actions]) => actions.some(isStep));
     search.placeholder = t(`Search in ${every.reduce((sum, [, actions]) => sum + actions.length, 0)} actions`);
     swap(
       list,
