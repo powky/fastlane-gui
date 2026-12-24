@@ -53,6 +53,9 @@ const commandLine = (text) => h('code', { class: 'mono typed' }, text.split(' ')
 /** Something to run in a terminal, or to paste somewhere: whole, and with its button. */
 const toCopy = (text, label = null) => h('div', { class: 'invite' }, label && h('span', {}, label), commandLine(text), copyButton(text, { of: text }));
 
+/** What somebody has to know before they go on. The mark says the same as the color. */
+const heed = (text, props = {}) => h('div', { class: 'heed', ...props }, icon('hand'), h('p', { class: 'main' }, text));
+
 const toLink = ({ label, url }, kind) => h('a', { class: `btn ${kind}`, href: url, target: '_blank', rel: 'noreferrer', data: { key: `to-${url}` } }, label, icon('link'));
 
 /** A part that is there for whoever wants it, behind its name. `note` says what is inside. */
@@ -194,13 +197,13 @@ export function runView([id]) {
       now,
       h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && !waits && time)),
       waits && [
-        h('p', { class: 'note' }, askedFor(run)), run.note && h('p', { class: 'note wait-note' }, run.note), approvalFacts(run), takenBy(run),
+        h('p', { class: 'note' }, askedFor(run)), run.note && heed(run.note), approvalFacts(run), takenBy(run),
         h('div', { class: 'answer' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), allowButton(run)),
       ],
       run.status === 'running' && !run.note && far.el,
       run.status === 'queued' && h('p', { class: 'note' }, waitingFor(run)),
       run.status === 'running' && (run.note || !S.agent.online) && h('p', { class: 'note' }, S.agent.online ? run.note : "Your Mac went offline. The job goes on there, and this catches up when it's back."),
-      stuck && h('p', { class: 'note wait-note', role: 'status' }, 'It has been quiet for a while, at a point where Xcode sometimes asks for the keychain. Look at the screen of your Mac: if there is a window, answer it there.'),
+      stuck && heed('It has been quiet for a while, at a point where Xcode sometimes asks for the keychain. Look at the screen of your Mac: if there is a window, answer it there.', { role: 'status' }),
     );
     // Until it starts there is nothing to read.
     box.hidden = ['waiting', 'queued'].includes(run.status);
@@ -250,8 +253,8 @@ export function runView([id]) {
         h('h2', { tabindex: '-1', data: { key: 'result' } }, outcome.own ? raw(outcome.title) : outcome.title),
         outcome.now.length > 0 && h('p', {}, outcome.now.flatMap((text) => [text, ' '])),
         outcome.next && h('p', { class: 'sub' }, outcome.next),
-        outcome.problem && h('p', { class: 'note wait-note' }, outcome.problem),
-        run.status === 'cancelled' && isAsking(lastLineOf(textOf(id))) && h('p', { class: 'note wait-note' }, 'It was at a point where Xcode sometimes asks for the keychain. Next time, look at the screen of your Mac: if there is a window, answer it there.'),
+        outcome.problem && heed(outcome.problem),
+        run.status === 'cancelled' && isAsking(lastLineOf(textOf(id))) && heed('It was at a point where Xcode sometimes asks for the keychain. Next time, look at the screen of your Mac: if there is a window, answer it there.'),
         h('div', { class: 'buttons' }, back, outcome.onward && onwardButton(app, outcome.onward), links, run.status !== 'ok' && again('primary'))),
     );
   }
