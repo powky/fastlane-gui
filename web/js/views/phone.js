@@ -18,7 +18,7 @@ const addressNow = () => (isLocal() ? S.reach.addresses[0] ?? null : location.or
 function passwordForm(onDone) {
   const values = { current: '', next: '' };
   const problem = h('p', { class: 'problem', role: 'alert' });
-  const box = (key, label, autocomplete) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), secretInput({ autocomplete, minlength: key === 'next' ? 10 : 1, oninput: (event) => (values[key] = event.target.value) }).el);
+  const box = (key, label, autocomplete) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), secretInput({ of: label, autocomplete, minlength: key === 'next' ? 10 : 1, oninput: (event) => (values[key] = event.target.value) }).el);
   const { hasPassword } = S;
   return h(
     'form',

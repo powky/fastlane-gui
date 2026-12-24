@@ -4,7 +4,7 @@
 import { when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { BIGGEST, canGo, inStore, isPicture, kindFor, languageName, languagesOf, languageWord, LISTING, LONGEST, pictureIn, pictureProblems, sizesOf } from '../../shared/listing.mjs';
-import { changeCount, STORE } from '../../shared/notes.mjs';
+import { changeCount, STORE, storeName } from '../../shared/notes.mjs';
 import { ACCOUNT, accountFor } from '../../shared/stores.mjs';
 import { api } from '../api.js';
 import { askToRun } from '../ask.js';
@@ -60,6 +60,8 @@ export function listingView([id]) {
   let built = null;
 
   const listing = listingOf(id, () => draw());
+  // Its tab already looks chosen, so nobody thinks of pressing it to go back. On a phone, the bar has its own way.
+  const up = h('a', { class: 'way-back', href: `#/app/${id}`, data: { key: 'up' } });
   const top = tabs ? appTop(id, '') : { el: h('header', { class: 'page-head' }), draw() {
     const app = appOf(id);
     swap(this.el, app && appIcon(app, 48), h('div', { class: 'title' }, h('h1', {}, 'Store listing'), h('p', { class: 'sub' }, h('a', { href: `#/app/${id}` }, raw(app?.name ?? id)))));
@@ -70,7 +72,7 @@ export function listingView([id]) {
   const where = h('div', { class: 'listing-where' });
   const status = h('p', { class: 'sub listing-status' });
   const head = h('section', { class: 'section' },
-    h('div', { class: 'listing-head' }, h('div', { class: 'title' }, tabs && h('h2', {}, 'Store listing'), h('p', { class: 'sub' }, 'What people see in the store before they install the app. Nothing changes there until you publish it.')), where),
+    h('div', { class: 'listing-head' }, h('div', { class: 'title' }, up, tabs && h('h2', {}, 'Store listing'), h('p', { class: 'sub' }, 'What people see in the store before they install the app. Nothing changes there until you publish it.')), where),
     status);
   const note = h('p', { class: 'note' });
   const connect = h('section', { class: 'section steps' });
@@ -429,13 +431,13 @@ export function listingView([id]) {
 
   function drawStatus(account) {
     const { readAt } = here();
-    const reads = listing.reading.has(platform) && `Reading ${STORE[platform]}. With many languages it takes a while.`;
+    const reads = listing.reading.has(platform) && `Reading ${storeName(platform)}. With many languages it takes a while.`;
     const wrong = listing.trouble[platform];
     status.hidden = !account?.ok && !readAt;
     refresh(status, [platform, readAt, reads, wrong, S.agent.online, account?.ok], () => {
       write(calm, reads || wrong || '');
       const again = (label) => account?.ok && button(label, { kind: 'link', small: true, data: { key: 'again' }, onclick: () => listing.read(platform) });
-      const ago = readAt && h('span', {}, `What ${STORE[platform]} had`, ' ', h('span', { class: 'ago', data: { ts: readAt } }, when(readAt)));
+      const ago = readAt && h('span', {}, `What ${storeName(platform)} had`, ' ', h('span', { class: 'ago', data: { ts: readAt } }, when(readAt)));
       if (reads) return [icon('spinner', 'spin'), h('span', {}, reads)];
       // What an account lacks, and how to solve it, is said where it is set up.
       if (wrong) return [h('span', { class: 'bad' }, wrong), again('Try again'), S.agent.online && h('a', { class: 'btn link small', href: `#/app/${id}/configure/${ACCOUNT[platform]}`, data: { key: 'account' } }, 'Check the account')];
@@ -476,7 +478,7 @@ export function listingView([id]) {
     needs.update(new Set([recipe]));
     save.disabled = !ready();
     swap(connect,
-      h('div', { class: 'title' }, h('h3', {}, account ? `The key of ${account.name} isn't on your Mac` : `Connect ${STORE[platform]} to bring what it has`), h('p', { class: 'sub' }, platform === 'android' ? 'The app has to be there already. Its account needs the permission “Manage store presence”.' : 'The app has to be there already. Its key needs the role “App Manager”.')),
+      h('div', { class: 'title' }, h('h3', {}, account ? `The key of ${account.name} isn't on your Mac` : `Connect ${storeName(platform)} to bring what it has`), h('p', { class: 'sub' }, platform === 'android' ? 'The app has to be there already. Its account needs the permission “Manage store presence”.' : 'The app has to be there already. Its key needs the role “App Manager”.')),
       needs.el, problem, h('div', { class: 'buttons' }, save));
   }
 
@@ -591,6 +593,7 @@ export function listingView([id]) {
     gone.hidden = Boolean(app);
     body.hidden = !app;
     if (!app) return;
+    swap(up, icon('back'), `Back to ${app.name}`);
     const platforms = Object.keys(app.listing ?? {});
     if (!platforms.includes(platform)) platform = platforms[0] ?? 'android';
     const ready = here();
@@ -620,7 +623,7 @@ export function listingView([id]) {
       news.hidden = !isNew;
       if (isNew) {
         refresh(news, [platform, language, Boolean(draft[language])], () => [
-          h('p', {}, h('b', {}, raw(languageName(language))), ' ', `isn't in ${STORE[platform]} yet. It goes with everything that the store asks for, or it doesn't go.`),
+          h('p', {}, h('b', {}, raw(languageName(language))), ' ', `isn't in ${storeName(platform)} yet. It goes with everything that the store asks for, or it doesn't go.`),
           draft[language] && button('Take it out', { kind: 'link', small: true, data: { key: 'take-out' }, onclick: () => {
             const [code, written] = [language, Object.keys(listing.draftOf(platform)[language] ?? {})];
             [language, extra] = [here().store.language, null];

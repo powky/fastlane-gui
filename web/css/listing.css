@@ -3,6 +3,9 @@
 .listing-line { color: inherit; }
 .listing-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; }
 .listing-head .title { flex: 1 1 300px; display: flex; flex-direction: column; gap: 3px; }
+.way-back { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; min-height: 30px; margin: -8px 0 2px -4px; padding-right: 6px; border-radius: 8px; color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; transition: color 120ms; }
+.way-back .ic svg { width: 14px; height: 14px; }
+@media (hover: hover) { .way-back:hover { color: var(--ink); } }
 .listing-head .title .sub { max-width: 58ch; text-wrap: pretty; }
 .listing-where { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .listing-where .segmented { align-self: center; }
@@ -123,6 +126,7 @@
 }
 
 @media (max-width: 780px) {
+  .way-back { display: none; }
   .listing-where { width: 100%; }
   .listing-where .segmented { width: 100%; align-self: stretch; }
   .listing-where .segmented button { flex: 1; }
@@ -149,6 +153,7 @@
 }
 
 @media (pointer: coarse) {
+  .way-back { min-height: 44px; }
   .shot-tools button { height: 44px; }
   .is-one .shot-add { height: 44px; }
   .listing-texts .one-line { min-height: 46px; }
