@@ -412,7 +412,7 @@ export const ES = {
   'Google Play listing': 'Ficha de Google Play',
   'What you changed in its page of the store: the texts and the screenshots.': 'Lo que cambiaste en su página de la tienda: los textos y las capturas.',
   'Publishing': 'Publicando',
-  'The changes in its Google Play listing go out for everyone. They can take a few hours to show up.': 'Los cambios en su ficha de Google Play salen para todos. Pueden tardar unas horas en verse.',
+  'The changes in its Google Play listing go out for everyone, once Google reviews them: in a few hours, or up to 7 days.': 'Los cambios de su ficha en Google Play salen para todos, cuando Google los revise: en unas horas, o hasta en 7 días.',
   'App Store listing': 'Ficha de la App Store',
   'The new promotional text goes out on the App Store for everyone. It can take a few hours to show up.': 'El nuevo texto promocional sale en la App Store para todos. Puede tardar unas horas en verse.',
   "The changes in its App Store listing are saved in the version that isn't out yet. People see them when that version goes out.": 'Los cambios en su ficha de la App Store quedan guardados en la versión que todavía no sale. La gente los ve cuando salga.',

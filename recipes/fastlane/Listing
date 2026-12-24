@@ -43,24 +43,25 @@ end
 def google_said(app)
   yield
 rescue StandardError => e
-  case [e.message, (e.body if e.respond_to?(:body))].compact.join(" ")
+  case words_of_google(e)
   when /package not found/i
     stop!(
       "Google Play doesn't know #{app} yet. The first version is uploaded by hand in Play Console; from then on, its listing can be changed from here.",
       "Google Play todavía no conoce #{app}. La primera versión se sube a mano en Play Console; desde entonces su ficha se puede cambiar desde aquí."
     )
-  when /changes_already_in_review|already have changes in review/i
+  when UNDER_REVIEW
     stop!(
       "Google Play is reviewing other changes of this app, and publishing now would take them out of the review. Nothing was published: do it when the review ends.",
       "Google Play está revisando otros cambios de esta app, y publicar ahora los sacaría de la revisión. No se publicó nada: hazlo cuando la revisión termine."
     )
-  when /permission|forbidden|unauthorized/i
+  when NOT_ALLOWED
     stop!(
       "Google Play doesn't let that account change the listing of #{app}. In Play Console → Users and permissions, give its email 'Manage store presence' for this app.",
       "Google Play no deja que esa cuenta cambie la ficha de #{app}. En Play Console → Usuarios y permisos, dale a su correo «Administrar la presencia en Play Store» en esta app."
     )
   else
-    raise
+    raise unless e.respond_to?(:body)
+    stop!("Google Api Error: #{words_of_google(e)}", "Google Api Error: #{words_of_google(e)}")
   end
 end
 
@@ -94,22 +95,6 @@ def google_pictures(client, language, kind, list, now)
     end
   end
   list["after"].drop(stays).each { |key| client.upload_image(image_path: listing_file(list["files"].fetch(key)), image_type: kind, language: language) }
-end
-
-# Sending something for review takes out of it whatever Google is reviewing, and starts again with everything. The page of
-# an app isn't worth that, so it asks for a no instead: the versions of fastlane that don't know how, go as always.
-# Returns whether somebody has to send it for review by hand, which Google asks for after it turned something down.
-def google_publish(client, app)
-  google = client.client
-  careful = google.method(:commit_edit).parameters.any? { |_, name| name == :changes_in_review_behavior } ? { changes_in_review_behavior: "ERROR_IF_IN_REVIEW" } : {}
-  begin
-    google.commit_edit(app, client.current_edit.id, **careful)
-    false
-  rescue StandardError => e
-    raise unless [e.message, (e.body if e.respond_to?(:body))].compact.join(" ").match?(/changesNotSentForReview to true/i)
-    google.commit_edit(app, client.current_edit.id, changes_not_sent_for_review: true, **careful)
-    true
-  end
 end
 
 platform :android do
@@ -150,13 +135,14 @@ platform :android do
           end
         end
         heading("Publishing", "Publicando")
-        google_publish(client, app)
+        commit_play(client, app: app)[:by_hand]
       end
     end
     if by_hand
       finish("It is saved in Google Play, and it asks you to send it for review yourself: Play Console → Publishing overview", "Quedó guardado en Google Play, y te pide que lo mandes tú a revisión: Play Console → Descripción general de la publicación")
     else
-      finish("Google Play has it. It can take a few hours to show up", "Google Play ya lo tiene. Puede tardar unas horas en verse")
+      note_about_managed_publishing
+      finish("Google Play has it, and people see it once it is reviewed: it can take a few hours, or up to 7 days", "Google Play ya lo tiene, y la gente lo ve cuando lo revisen: puede tardar unas horas, o hasta 7 días")
     end
   end
 end

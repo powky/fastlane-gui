@@ -132,7 +132,7 @@ export const RECIPES = {
   'google-play-listing': {
     lane: ['android', 'google_play_listing'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Publish the listing', label: 'Google Play listing',
     description: 'What you changed in its page of the store: the texts and the screenshots.', needs: ['google'], bumps: [], phases: listingPhases([['Publishing', '── (Publishing|Publicando)']]), files: [], inputs: [], asks: [], inside: false, listing: true, later: true,
-    says: () => 'The changes in its Google Play listing go out for everyone. They can take a few hours to show up.',
+    says: () => 'The changes in its Google Play listing go out for everyone, once Google reviews them: in a few hours, or up to 7 days.',
   },
   'app-store-listing': {
     lane: ['ios', 'app_store_listing'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Publish the listing', label: 'App Store listing',

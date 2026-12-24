@@ -95,14 +95,15 @@ module Supply
       CALLS << "commit #{changes_in_review_behavior} #{changes_not_sent_for_review}".strip
       raise GoogleError.new("FAILED_PRECONDITION", '{"error":{"message":"You already have changes in review. Cancel this review or wait"}}') if GOOGLE["reviewing"]
       raise GoogleError.new("badRequest: Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true") if GOOGLE["by_hand"] && !changes_not_sent_for_review
-      raise GoogleError.new("Google Api Error: badRequest: #{GOOGLE['declares']}") if GOOGLE["declares"]
+      raise GoogleError.new("Invalid request", '{"error":{"message":"This edit has already been successfully committed, please create a new Edit."}}') if GOOGLE.delete("late") && GOOGLE.merge!(JSON.parse(JSON.generate(DRAFT)))
+      raise GoogleError.new("Invalid request", JSON.generate("error" => { "message" => GOOGLE["declares"] })) if GOOGLE["declares"]
       raise "another app: #{app} #{id}" unless app == "com.example.trail"
       GOOGLE.merge!(JSON.parse(JSON.generate(DRAFT)))
     end
   end
 
   class Client
-    attr_reader :current_edit
+    attr_accessor :current_edit, :current_package_name
 
     def self.make_from_config
       new
@@ -120,11 +121,13 @@ module Supply
       raise GoogleError.new("Google Api Error: PERMISSION_DENIED: The caller does not have permission") if GOOGLE["closed"]
       raise "another app" unless package_name == Supply.config[:package_name]
       DRAFT.replace(JSON.parse(JSON.generate(GOOGLE)))
-      @current_edit = Edit.new("draft")
+      @current_edit, @current_package_name = Edit.new("draft"), package_name
     end
 
     def abort_current_edit
+      raise "there is no draft" unless current_edit
       CALLS << "abort"
+      @current_edit = nil
     end
 
     def listing_for_language(language)
@@ -424,7 +427,10 @@ check("a permission of the app isn't one of the account", trouble.to_s.include?(
 # https://support.google.com/googleplay/android-developer/answer/9859654
 google!
 publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } })
-check("it says that Google reviews it before anybody sees it", SAID.any? { |line| line.match?(/review/i) })
+check("it says that Google reviews it before anybody sees it", SAID.last == "Google Play has it, and people see it once it is reviewed: it can take a few hours, or up to 7 days" && SAID.any? { |line| line.include?("With managed publishing on, it also waits for you") })
+google!("late" => true)
+trouble = publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } })
+check("what did go out isn't told as a failure when its answer gets lost", trouble.nil? && GOOGLE["texts"]["en-US"]["title"] == "Trail: maps" && SAID.last.start_with?("Google Play has it"))
 
 KIND = "APP_IPHONE_67".freeze
 W, X, Y = %w[w x y].map { |text| sum_of(text) }
