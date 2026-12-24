@@ -5,6 +5,7 @@ import { t } from '../../shared/i18n.mjs';
 import { button, h, icon, raw, swap } from '../dom.js';
 import { appIcon, historyList, jobList } from '../parts.js';
 import { S } from '../state.js';
+import { keepNews, storeNews } from '../stores.js';
 
 function appRow(app) {
   const v = app.versions;
@@ -19,6 +20,7 @@ function appRow(app) {
     h(
       'span',
       { class: 'meta' },
+      storeNews(app),
       app.problem ? h('span', { class: 'bad' }, 'Needs attention') : last ? h('span', { class: last.status === 'failed' ? 'bad' : '' }, raw(`${t(last.label)}: ${t(STATUS[last.status]).toLowerCase()} ${t(when(last.at))}`)) : h('span', {}, 'Nothing published from here'),
       missing.length > 0 && h('span', { class: 'wait' }, `Missing ${missing.map((one) => t(one.label)).join(', ')}`),
     ),
@@ -51,6 +53,7 @@ export function homeView() {
 
   drawApps();
   jobs.update();
+  const stopNews = keepNews();
   return {
     el,
     title: 'Releases',
@@ -61,6 +64,7 @@ export function homeView() {
     },
     dispose() {
       jobs.dispose();
+      stopNews();
     },
   };
 }
