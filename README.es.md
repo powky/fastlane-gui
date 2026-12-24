@@ -281,6 +281,10 @@ necesitas los de la tienda donde publicas. Para un APK, solo la llave de Android
 
 Una misma cuenta sirve para todas tus apps: se guarda una vez, en **Ajustes → Cuentas de las tiendas**.
 
+**Configurar** te lleva por estos pasos uno por uno, con el enlace a cada página, y recuerda en cuál ibas. Al guardar una
+cuenta le pregunta a la tienda si entra a esa app, y dice qué falta. En una terminal, `fastlane-gui accounts steps google`
+y `fastlane-gui accounts check mi-app`.
+
 <details>
 <summary><b>Google Play, paso a paso</b></summary>
 
@@ -360,11 +364,20 @@ valores](#seguridad) en la salida.
 ## Desde el teléfono
 
 Desde él ves cómo va un build y por qué falló, publicas, das permiso a lo que llega a todos y escribes las novedades. Al
-principio el panel solo le responde a tu Mac. Para entrar desde otro aparato:
+principio el panel solo le responde a tu Mac. Un comando lo abre:
 
-1. Ábrelo a tu red con `./install.sh --lan`. Queda en `http://<dirección>:4970`, con la dirección del server o la de tu
-   Mac, según dónde viva. Con `--local` se vuelve a cerrar.
-2. Crea una contraseña en **Ajustes**, o con `fastlane-gui password`. Hasta que la crees, nadie más puede entrar.
+```bash
+fastlane-gui phone        # lo abre a tu red, pide una contraseña y enseña un código para la cámara
+fastlane-gui phone off    # vuelve a entrar solo tu Mac
+```
+
+Te pregunta antes de abrir nada. **Ajustes → Desde el teléfono** enseña el mismo código, o lo que falta todavía.
+
+- El teléfono tiene que estar en la misma red. Para entrar desde fuera, usa una VPN o [un nombre
+  tuyo](docs/homelab.es.md#tu-propio-dominio-con-https).
+- Si el panel vive en Docker y no puede saber la dirección de su server, dila una vez: `fastlane-gui phone --host
+  192.168.1.20`.
+- Sin HTTPS, el navegador de un teléfono no deja que una página te avise con la pantalla apagada.
 
 ## Solo con comandos
 
@@ -418,7 +431,8 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
   un modelo que obedecía lo que pidiera un commit malicioso: ninguno pudo correr un comando ni leer un archivo.
 - **Lo que se puede instalar es una lista cerrada.** El panel puede pedir Java o CocoaPods por su nombre, nunca un paquete
   que él elija, y nadie acepta por ti las licencias del SDK de Android.
-- **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo instales con `--lan`.
+- **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo abras con `fastlane-gui phone` o lo instales con
+  `--lan`.
 - **Lo que llega a todo el mundo siempre necesita a una persona.** Una acción marcada para todos que se pida con un comando
   espera tu sí, en la página o en el teclado. Es un freno contra descuidos, no contra quien ya controle tu Mac.
 - **La Mac se conecta de adentro hacia afuera**, por ssh, y no abre ningún puerto a la red. El agente y el comando hablan
