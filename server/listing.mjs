@@ -82,12 +82,17 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
   const accountOf = (app, platform) => accounts().find((one) => one.type === NEED[platform] && one.id === app.definition.setup?.[NEED[platform]]) ?? null;
   const publisherOf = (app, platform) => app.definition.actions.find((action) => action.recipe === LISTING[platform].action) ?? null;
   const fileOf = ({ sha256, type }) => path.join(folder, `${sha256}.${type}`);
+  /** A picture that somebody brought. A database that came back from a copy can name some that aren't here any more. */
+  const broughtBy = (platform, key) => {
+    const one = store.picture(platform, key);
+    return one && fs.existsSync(fileOf(one)) ? one : null;
+  };
 
   /** The pictures of a draft that are here, by their key. */
   function filesIn(platform, draft) {
     const keys = Object.values(draft).flatMap((fields) => Object.entries(fields).filter(([field]) => isPicture(platform, field)).flatMap(([, { value }]) => value));
     return Object.fromEntries([...new Set(keys)].flatMap((key) => {
-      const one = store.picture(platform, key);
+      const one = broughtBy(platform, key);
       return one ? [[key, { sha256: one.sha256, type: one.type, size: one.size, width: one.width, height: one.height }]] : [];
     }));
   }
@@ -111,15 +116,13 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
   }
 
   function view(app) {
-    const active = store.active().filter((run) => run.app === app.id);
     return {
       stores: Object.fromEntries(platformsOf(app).map((platform) => {
         const known = store.listing(app.id, platform);
         const draft = store.draft(app.id, platform);
         const account = accountOf(app, platform);
-        const action = publisherOf(app, platform);
         return [platform, {
-          account: account && { name: account.name, ok: account.ok, email: account.email }, action: action?.id ?? null, run: active.find((run) => run.action === action?.id)?.id ?? null,
+          account: account && { name: account.name, ok: account.ok, email: account.email }, action: publisherOf(app, platform)?.id ?? null,
           readAt: known?.readAt ?? null, store: known?.data ?? null, draft, files: filesIn(platform, draft), mark: markOf(platform, known?.data, draft), stamp: stamps.get(at(app.id, platform)) ?? 0,
         }];
       })),
@@ -162,13 +165,13 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
     if (keep) {
       // Somebody changed it in the store, and what is here stays: from now on it is over what the store has now.
       if (!old) throw new HttpError(409, 'There is nothing changed there');
-      next = isPicture(platform, field) ? old.value.filter((key) => present?.includes(key) || store.picture(platform, key)) : old.value;
+      next = isPicture(platform, field) ? old.value.filter((key) => present?.includes(key) || broughtBy(platform, key)) : old.value;
     } else if (isPicture(platform, field)) {
       if (!Array.isArray(next) || !next.every((key) => typeof key === 'string') || next.length > 40) throw new HttpError(400, "The list of pictures can't be read");
       if (next.length > about.most) throw new HttpError(400, about.most === 1 ? 'Only one goes here' : `Up to ${about.most} go here`);
       for (const key of next) {
         if (present?.includes(key)) continue;
-        const file = store.picture(platform, key);
+        const file = broughtBy(platform, key);
         if (!file) throw new HttpError(404, 'That picture is no longer here: add it again');
         const wrong = pictureProblems(platform, field, file).find((one) => one.stops);
         if (wrong) throw new HttpError(422, wrong.text);
@@ -231,7 +234,7 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
 
   /** A picture, from here or from its store. The ones of a store come through the Mac, and in small they stay for a while. */
   async function show(app, platform, key, size) {
-    const own = store.picture(platform, key);
+    const own = broughtBy(platform, key);
     if (own) return fs.readFileSync(fileOf(own));
     if (!isThere(store.listing(app.id, platform), key)) throw new HttpError(404, 'That picture is no longer there');
     const kept = path.join(seen, print('sha256', at(platform, key)));
@@ -306,7 +309,9 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
     }
     // One of the App Store can stay half way, so the store has the last word also when it failed.
     const app = store.app(run.app);
-    if (app && agent.online && accountOf(app, platform)?.ok) Promise.resolve().then(() => read(app, platform)).catch((error) => log(`listing of ${run.app}: ${error.message}`));
+    if (!app || !agent.online || !accountOf(app, platform)?.ok) return;
+    // Somebody may be reading it since before it ended: that answer can be of how it was.
+    Promise.resolve(reading.get(at(app.id, platform))).catch(() => {}).then(() => read(app, platform)).catch((error) => log(`listing of ${run.app}: ${error.message}`));
   }
 
   const planOf = (id) => {

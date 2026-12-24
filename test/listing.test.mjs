@@ -15,7 +15,7 @@ import { Listings, readAppStore, readGooglePlay, staying } from '../agent/listin
 import { createPanel } from '../server/panel.mjs';
 import { withoutAlpha } from '../server/picture.mjs';
 import { sha256 } from '../server/store.mjs';
-import { changesOf, kindFor, languagesOf, LISTING, openOf, pictureIn, pictureProblems, problemsIn, textProblems, tidy, troubleWith } from '../shared/listing.mjs';
+import { changesOf, kindFor, languagesOf, languagesSaid, linesOf, LISTING, openOf, pictureIn, pictureProblems, picturesSaid, problemsIn, textProblems, tidy, troubleWith } from '../shared/listing.mjs';
 import { jpeg, png } from './pictures.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -279,6 +279,26 @@ test('in the App Store almost everything waits for a version that can be edited'
   assert.deepEqual(waits('texts'), ['en-US APP_IPHONE_67']);
   assert.deepEqual(waits('always'), ['en-US description', 'en-US APP_IPHONE_67', 'es-MX promotional_text'], 'and a new language waits too');
   assert.equal(waits('none').length, 4);
+});
+
+test('a language that starts with a copy says what nobody has translated yet', () => {
+  const copy = { name: change('Trail', null), description: change('Walk.', null), keywords: change('mapa', null), support_url: change('https://example.com', null) };
+  const warned = (language, more) => problemsIn('ios', STORE, { [language]: { ...copy, ...more } }).map(({ field, text }) => `${field}: ${text}`);
+  assert.deepEqual(warned('es-MX', {}), ['description: It says the same as in English (United States)'], 'a name and an address can be the same');
+  assert.deepEqual(warned('en-GB', {}), [], 'in the same language there is nothing to translate');
+  assert.deepEqual(warned('es-MX', { description: change('Camina.', null) }), []);
+});
+
+test('what changes is said by its lines and by its pictures', () => {
+  const drawn = (before, after) => linesOf(before, after).map(({ is, text }) => ({ out: '-', in: '+', same: ' ', more: '…' })[is] + text);
+  assert.deepEqual(drawn('One\n\ntwo\nthree\nfour\nfive', 'One\n\ntwo!\nthree\nfour\nfive\nsix'), ['…', '-two', '+two!', ' three', '…', ' five', '+six']);
+  assert.deepEqual([drawn('', 'New'), drawn('Old', ''), drawn('a\nb\nc', 'b')], [['+New'], ['-Old'], ['-a', ' b', '-c']]);
+  const long = Array.from({ length: 900 }, (_, i) => `line ${i}`).join('\n');
+  assert.equal(drawn(long, long.replaceAll('line', 'row')).length, 1800, 'a whole other text is not compared line by line');
+  assert.equal(picturesSaid(['a', 'b', 'c'], ['c', 'a', 'x', 'y']), '2 pictures added, 1 picture removed, in another order');
+  assert.equal(picturesSaid(['a', 'b'], ['x', 'a', 'b']), '1 picture added');
+  assert.equal(languagesSaid(['en-US', 'en-GB', 'es-419']), 'English and Spanish');
+  assert.equal(languagesSaid(['en-US', 'es-419', 'fr-FR', 'de-DE', 'it-IT', 'pt-BR']), 'English, Spanish, French, and 3 more languages');
 });
 
 // ── reading the stores ───────────────────────────────────────────────────────────────────────────────────────────────

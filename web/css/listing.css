@@ -125,6 +125,9 @@
   .listing-texts textarea { max-height: 50dvh; }
   .shot-kind { padding: 14px; }
   .shots { --high: 184px; }
+  /* In a line of its own it would leave a hole as tall as a picture. */
+  .shots:not(.is-one) .shot-adding { flex: 1 0 100%; }
+  .shots:not(.is-one) .shot-add { flex: 1; flex-direction: row; width: auto; height: 52px; }
   .listing-more select { width: 100%; }
   /* How much there is to publish is worth its line also here. */
   .savebar.listing-bar > div:first-child:not(:has(.problem:not(:empty))) { position: static; width: auto; height: auto; clip-path: none; overflow: visible; padding: 0 4px; }
@@ -135,9 +138,12 @@
   .shot-view .buttons .shot-out { flex: none; order: 0; margin-left: auto; }
 }
 
+@media (pointer: coarse) and (min-width: 781px) {
+  .shots:not(.is-one, .is-empty) .shot-add { height: calc(var(--high) + 46px); }
+}
+
 @media (pointer: coarse) {
   .shot-tools button { height: 44px; }
-  .shot-add { height: calc(var(--high) + 46px); }
   .is-one .shot-add { height: 44px; }
   .listing-status .btn.link.small, .field-under .btn.link.small { min-height: 0; }
 }
