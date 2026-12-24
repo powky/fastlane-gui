@@ -333,6 +333,46 @@ test('an app that changed its identifier starts again, and one without accounts 
   await call('POST', '/api/apps/shop/stores');
 });
 
+// ── the command ──────────────────────────────────────────────────────────────
+
+const cli = (...args) => new Promise((resolve) => {
+  execFile(process.execPath, [path.join(ROOT, 'bin/fastlane-gui'), ...args], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1' } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, out: stdout, err: stderr, ...(args.includes('--json') ? { answer: JSON.parse(stdout) } : {}) }));
+});
+
+test('the command says where each version is in a few lines, and what can be done now', async () => {
+  const before = count();
+  const { code, out } = await cli('stores', 'shop');
+  assert.equal(code, 0, out);
+  assert.equal(count(), before + 2, 'it asks again');
+  assert.match(out, /^Shop {2}What the stores said just now\n\nGoogle Play\n {2}● Internal testing {2}2\.3\.0 \(57\) {2}Your testers have it.*\n {2}✓ Production {8}2\.2\.0 \(55\) {2}Reaches everyone.*\n\nApp Store\n/);
+  assert.match(out, /● TestFlight {2}2\.3\.0 \(61\) {2}Ready for your testers, since today at/);
+  assert.match(out, /○ Review {18}Nothing in review\n {2}✓ App Store {3}2\.2\.0 \(58\) {2}Reaches everyone, since Nov 30(, 2026)?\n/);
+  assert.match(out, /What can be done now\n {2}fastlane-gui edit shop --add google-play-production\n {2}fastlane-gui edit shop --add app-store-review\n {2}fastlane-gui run shop google-play-production --from internal {2}Release to production\n {2}fastlane-gui run shop app-store-review {2}Send to review\n/);
+  const kept = await cli('stores', 'shop', '--kept', '--platform', 'ios');
+  assert.equal(count(), before + 2, 'and with --kept it does not');
+  assert.doesNotMatch(kept.out, /Google Play/);
+});
+
+test('and with --json, the state as it is, and what comes next', async () => {
+  const { code, answer } = await cli('stores', 'shop', '--json');
+  assert.deepEqual([code, answer.app, answer.android.tracks.length, answer.ios.testflight[0].state], [0, 'shop', 2, 'ready']);
+  assert.deepEqual(answer.next[0], { platform: 'android', label: 'Release to production', action: 'google-play-production', inputs: { from: 'internal' }, added: false });
+  const { answer: one } = await cli('stores', 'shop', '--platform', 'android', '--json');
+  assert.deepEqual([one.ios, one.next.length], [null, 1]);
+  assert.deepEqual([(await cli('stores', 'shop', '--platform', 'windows', '--json')).code, (await cli('stores', '--json')).code, (await cli('stores', 'shop', '--nope', 'x', '--json')).code], [2, 2, 2]);
+});
+
+test('a store that said no is seen in the command too, with what to do', async () => {
+  const good = said;
+  agent.apps.save({ ...agent.apps.get('shop'), packages: { android: 'com.example.new', ios: null } });
+  await agent.sync();
+  said = { android: google({}, { id: 'com.example.new', error: "Google Play doesn't know com.example.new yet", reason: 'missing' }), ios: null };
+  const { code, out } = await cli('stores', 'shop');
+  assert.equal(code, 1);
+  assert.match(out, /○ Google Play doesn't know com\.example\.new yet\. The first version is uploaded by hand in Play Console\./);
+  said = good;
+});
+
 test('without the Mac it says from when it is, and asks nothing', async () => {
   await agent.stop();
   await until(async () => !(await call('GET', '/api/state')).body.agent.online, 'the Mac to be offline');

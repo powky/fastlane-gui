@@ -927,6 +927,14 @@ export const ES = {
   'Which ones? fastlane-gui accounts steps google|apple|signing': '¿Cuáles? fastlane-gui accounts steps google|apple|signing',
   '{0} has nothing to check yet. To know what each store takes: fastlane-gui accounts steps google|apple': '{0} no tiene nada que comprobar todavía. Para saber qué pide cada tienda: fastlane-gui accounts steps google|apple',
 
+  // cli/stores.mjs
+  'What it said': 'Lo que dijo',
+  'Nothing there yet: the first version goes to your testers.': 'Todavía no hay nada: la primera versión les llega a tus testers.',
+  'What the stores said': 'Lo que dijeron las tiendas',
+  'Nobody has asked the stores yet': 'Nadie les ha preguntado todavía a las tiendas',
+  'Nobody can ask its stores: it needs an account of them. See: fastlane-gui accounts': 'No hay cómo preguntarles a sus tiendas: hace falta una cuenta. Mira: fastlane-gui accounts',
+  'What can be done now': 'Lo que se puede hacer ahora',
+
   // cli/text.mjs
   '“--{0}” is unknown. See: fastlane-gui {1} --help': 'No conozco «--{0}». Mira: fastlane-gui {1} --help',
 
