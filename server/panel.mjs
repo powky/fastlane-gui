@@ -17,7 +17,7 @@ import { isActive } from '../shared/format.mjs';
 import { codeOf, firstOf, lookAgain, runsOf, seenOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
-import { isStep, talksTo, versionThatGoes, whatGoes } from '../shared/stores.mjs';
+import { isStep, talksTo, whatGoes } from '../shared/stores.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
@@ -267,7 +267,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const { versions = {}, options = {}, git = null } = app.facts;
     let values;
     try {
-      const asks = inputsFor(app.definition, action, options, store.answers(app.id)[action.id]);
+      const asks = asksOf(app, action);
       const given = { ...inputs };
       const platform = action.platform ?? 'both';
       const branch = given.branch && options.branches?.find((one) => [one.value, one.label, one.also].includes(given.branch))?.value;
@@ -384,8 +384,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return lookAgain(before, look());
   }
 
+  /** What an action asks for, with the answers that it starts from. */
+  const asksOf = ({ id, definition, facts }, action) => inputsFor(definition, action, facts.options ?? {}, store.answers(id)[action.id]);
   /** The answers of an action with the ones that nobody gave, as a job of it would have them. */
-  const answersOf = ({ id, definition, facts }, action, given) => Object.fromEntries(inputsFor(definition, action, facts.options ?? {}, store.answers(id)[action.id]).map((input) => [input.id, given?.[input.id] ?? input.default ?? '']));
+  const answersOf = (app, action, given) => Object.fromEntries(asksOf(app, action).map((input) => [input.id, given?.[input.id] ?? input.default ?? '']));
 
   /** The next run the Mac should start, already marked as running, or null. */
   function claim() {
