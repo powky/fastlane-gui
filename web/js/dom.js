@@ -1,6 +1,6 @@
 // Building the page: elements, icons and small text helpers. What people read is translated here, on its way in.
 
-import { t } from '../shared/i18n.mjs';
+import { language, t } from '../shared/i18n.mjs';
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -64,6 +64,7 @@ const ICONS = {
   wrench: stroke('<path d="M13.6 4.3a3.4 3.4 0 0 1-4.4 4.2l-4.7 4.7a1.4 1.4 0 0 1-2-2l4.7-4.7a3.4 3.4 0 0 1 4.2-4.4L9.3 4.2l2.3 2.3z"/>', 1.4),
   eye: stroke('<path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="2"/>', 1.5),
   'eye-off': stroke('<path d="M6.3 3.9A6 6 0 0 1 8 3.6c4 0 6.4 4.4 6.4 4.4a11 11 0 0 1-1.8 2.3M4 5.1A10.7 10.7 0 0 0 1.6 8S4 12.4 8 12.4a6 6 0 0 0 3-.8M2.4 2.4l11.2 11.2"/>', 1.5),
+  help: stroke('<circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.75 1.75 0 0 1 3.4.5c0 1.2-1.7 1.4-1.7 2.5M8 11.5v.1"/>', 1.6),
   laptop: stroke('<rect x="3" y="3.4" width="10" height="6.8" rx="1.3"/><path d="M1.6 12.8h12.8"/>', 1.6),
 };
 
@@ -73,6 +74,9 @@ export function icon(name, extra = '') {
   el.innerHTML = ICONS[name];
   return el;
 }
+
+/** The guide, in the language of the page: `part` is the heading to open it at, in each language. */
+export const guide = (part = {}) => `https://github.com/powky/fastlane-gui/blob/main/README${language() === 'es' ? '.es' : ''}.md${part[language()] ? `#${part[language()]}` : ''}`;
 
 export function button(label, { icon: name, kind = 'quiet', small = false, ...props } = {}) {
   return h('button', { type: 'button', ...props, class: ['btn', kind, small && 'small', props.class].filter(Boolean).join(' ') }, name && icon(name), label);

@@ -7,9 +7,10 @@ import { duration, PLATFORM, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { STORE, storesOf } from '../../shared/notes.mjs';
 import { api } from '../api.js';
+import { asksFirst, askToRun, verbOf } from '../ask.js';
 import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
 import { notesBox } from '../notes.js';
-import { appIcon, asksFirst, askToRun, AUDIENCE, groupLine, historyList, jobList, LONG, nextVersion, platformTag, segmented, verbOf } from '../parts.js';
+import { appIcon, AUDIENCE, groupLine, historyList, jobList, LONG, nextVersion, platformTag, segmented } from '../parts.js';
 import { appOf, S } from '../state.js';
 import { inviteLine } from './form.js';
 

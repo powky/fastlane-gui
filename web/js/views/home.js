@@ -8,14 +8,14 @@ import { S } from '../state.js';
 
 function appRow(app) {
   const v = app.versions;
-  const codes = [v.android != null && `Android ${v.android}`, v.ios != null && `iOS ${v.ios}`].filter(Boolean).join(' · ');
+  const codes = [v.android != null && `Android ${v.android}`, v.ios != null && `iOS ${v.ios}`].filter(Boolean).join(', ');
   const last = app.actions.filter((a) => a.group === 'release' && a.last).map((a) => ({ ...a.last, label: a.label })).sort((a, b) => b.at - a.at)[0];
   const missing = [...app.keys.filter((key) => !key.ok), ...app.tools.filter((tool) => tool.missing)];
   return h(
     'a',
     { class: 'row app', href: `#/app/${app.id}`, data: { key: `app-${app.id}` } },
     appIcon(app, 48),
-    h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(app.name)), v.version && h('span', { class: 'version num' }, v.version)), h('span', { class: 'sub num' }, codes || app.folder)),
+    h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(app.name)), v.version && h('span', { class: 'version num' }, v.version)), h('span', { class: 'sub num' }, codes ? `Builds: ${codes}` : raw(app.folder))),
     h(
       'span',
       { class: 'meta' },

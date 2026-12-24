@@ -4,8 +4,10 @@
 import { when } from '../../shared/format.mjs';
 import { language, LANGUAGES, locale } from '../../shared/i18n.mjs';
 import { api, setSession } from '../api.js';
-import { button, h, icon, raw, remember, remembered, secretInput, swap, toast, write } from '../dom.js';
-import { askToRun, macLine, segmented } from '../parts.js';
+import { askToRun } from '../ask.js';
+import { $, button, guide, h, icon, raw, remember, remembered, secretInput, swap, toast, write } from '../dom.js';
+import { macLine, segmented } from '../parts.js';
+import { openDialog } from '../sheet.js';
 import { S } from '../state.js';
 import { inTabs, showInTabs } from './app-tabs.js';
 import { accountForm } from './form.js';
@@ -46,6 +48,7 @@ export function settingsView() {
         remember('language', value);
         location.reload();
       }, 'Language')))),
+    h('section', { class: 'section' }, h('h2', {}, 'Help'), h('div', { class: 'card row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, 'The guide'), h('span', { class: 'sub' }, 'How to connect each store, what it needs and what to do when something fails.')), h('a', { class: 'btn ghost small', href: guide(), target: '_blank', rel: 'noreferrer' }, 'Open it', icon('link')))),
   );
 
   function drawMac(backups = null) {
@@ -126,9 +129,20 @@ export function settingsView() {
       S.accounts.length > 0 && h('div', { class: 'card list' }, S.accounts.map((account) =>
         h('div', { class: 'row' },
           h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(account.name)), h('span', { class: 'tag' }, account.type === 'google' ? 'Google Play' : 'App Store')), h('span', { class: account.ok ? 'sub' : 'wait' }, account.ok ? (account.email ? raw(account.email) : `Team ${account.team}`) : `Can't find ${account.missing.join(', ')}`)),
-          button('Remove', { kind: 'ghost', small: true, 'aria-label': `Remove ${account.name}`, onclick: () => api.delete(`/api/accounts/${account.type}/${account.id}`).then(() => toast('Account removed. Its file is still on your Mac.'), (error) => toast(error.message)) })))),
+          button('Remove', { kind: 'ghost', small: true, 'aria-label': `Remove ${account.name}`, onclick: () => askToForget(account) })))),
       adding ? h('div', { class: 'card form' }, accountForm(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'For the ready-made actions. All your apps can use them.')),
     );
+  }
+
+  /** Whoever publishes with it stops being able to: it is said before, and not when the next one fails. */
+  function askToForget(account) {
+    openDialog(h('div', { class: 'ask' },
+      h('header', {}, h('div', {}, h('h2', {}, `Remove ${account.name}?`), h('p', { class: 'sub' }, account.type === 'google' ? 'Google Play' : 'App Store'))),
+      h('p', {}, 'The panel forgets it. Its file stays on your Mac, and you can add it again.'),
+      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), button('Remove', { kind: 'danger', onclick: async () => {
+        $('#dialog').close();
+        await api.delete(`/api/accounts/${account.type}/${account.id}`).then(() => toast('Account removed. Its file is still on your Mac.'), (error) => toast(error.message));
+      } }))));
   }
 
   function drawPassword() {
@@ -171,7 +185,7 @@ export function settingsView() {
         devices,
         h('h2', {}, "Where it's open"),
         h('div', { class: 'card list' }, sessions.map((session) =>
-          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, raw(session.device)), h('span', { class: 'sub' }, session.current ? 'this device' : `used ${when(session.seenAt)}`)),
+          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, raw(session.device.replace(' on ', ' · '))), h('span', { class: 'sub' }, session.current ? 'this device' : `used ${when(session.seenAt)}`)),
             session.current
               ? button('Sign out', { kind: 'ghost', small: true, onclick: async () => {
                   await api.post('/api/logout').catch(() => {});

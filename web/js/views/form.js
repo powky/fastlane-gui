@@ -129,7 +129,7 @@ export function accountForm(type, onSaved, onCancel, { team = '', keys = [] } = 
  * What the chosen recipes need: a line for each thing, that says which one it uses or that it is missing, and opens to
  * choose another. `app` is { name, packages, setup, options, found, edited } and changes here.
  */
-export function needRows(app, onChange = () => {}) {
+export function needRows(app, onChange = () => {}, { later: canWait = true } = {}) {
   const el = h('div', { class: 'card list needs' });
   /** The lines that somebody opened or closed. Until they do, the first one with something missing is open. */
   const open = new Map();
@@ -151,7 +151,7 @@ export function needRows(app, onChange = () => {}) {
       h('div', { class: 'need' }, ...content, howTo(need)),
     );
   }
-  const later = 'You can add it now, or later from “Configure”.';
+  const later = canWait ? 'You can add it now, or later from “Configure”.' : 'Add it here: every app of yours can use it.';
 
   function account(need) {
     const options = S.accounts.filter((one) => one.type === need);

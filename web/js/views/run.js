@@ -3,9 +3,10 @@
 import { bytes, duration, isActive, notesOf, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
+import { askToRun } from '../ask.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
 import { terminal, textOf, watch } from '../log.js';
-import { appIcon, askedFor, askToRun, badge, cancelRun, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
+import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { appOf, findRun, S } from '../state.js';
 
 const ASKED = { web: 'from the panel', mac: "from your Mac's terminal" };
@@ -70,8 +71,8 @@ export function runView([id]) {
       h(
         'div',
         { class: 'links' },
-        isActive(run) && run.status !== 'waiting' && button('Cancel', { icon: 'stop', kind: 'stop', disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: 'cancel' } }),
-        run.status === 'waiting' && button('Decline', { kind: 'ghost', onclick: () => cancelRun(run) }),
+        isActive(run) && run.status !== 'waiting' && button('Cancel', { icon: 'stop', kind: 'stop', disabled: run.cancelRequested, onclick: () => askToCancel(run), data: { key: 'cancel' } }),
+        run.status === 'waiting' && button('Decline', { kind: 'ghost', onclick: () => askToCancel(run) }),
         run.status === 'waiting' && button('Allow and publish', { kind: 'danger', onclick: () => api.post(`/api/runs/${id}/approve`).catch((error) => toast(error.message)) }),
         !isActive(run) && canRepeat && button('Run again', { icon: 'play', kind: 'quiet', onclick: () => askToRun(app, app.actions.find((a) => a.id === run.action), run.inputs, { ask: Boolean(run.inputs?.branch), version: (run.after ?? run.before)?.version }), data: { key: 'repeat' } }),
       ),

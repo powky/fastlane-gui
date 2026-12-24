@@ -7,18 +7,27 @@ import path from 'node:path';
 
 import { checkDefinition } from '../shared/definition.mjs';
 import { tilde } from './config.mjs';
-import { canInstall, TOOLS } from './tools.mjs';
+import { canInstall, installSteps, TOOLS } from './tools.mjs';
 
 export const SYSTEM = 'this-mac';
 const COMMAND = path.join(import.meta.dirname, '../bin/fastlane-gui');
+
+/** The ones that weigh gigabytes, or bring others along. */
+const BIG = new Set(['flutter', 'android-sdk', 'java']);
+
+/** What installing one does, to read it before saying yes. */
+function warningOf(id) {
+  const [first] = installSteps(id, { known: { tools: { brew: { path: 'brew' } } } }) ?? [];
+  return first && `${BIG.has(id) ? 'Homebrew installs it on your Mac, and it is big: it can take several minutes. It runs' : 'Homebrew installs it on your Mac. It runs'}: ${first.argv.join(' ')}`;
+}
 
 export function systemApp(base) {
   const doctor = [process.execPath, COMMAND, 'doctor', '--fix', '--yes'];
   return checkDefinition({
     id: SYSTEM, name: 'This Mac', folder: tilde(base), system: true,
     actions: [
-      { id: 'install-missing', group: 'other', label: 'Install what is missing', description: 'Every program that your apps need and is not on this Mac.', where: 'mac', command: doctor },
-      ...Object.keys(TOOLS).filter(canInstall).map((id) => ({ id: `install-${id}`, group: 'other', label: `Install ${TOOLS[id].label}`, description: TOOLS[id].what, where: 'mac', command: [...doctor, '--only', id] })),
+      { id: 'install-missing', group: 'other', label: 'Install what is missing', description: 'Every program that your apps need and is not on this Mac.', confirm: 'Homebrew installs them on your Mac, one after another. Several can take many minutes.', where: 'mac', command: doctor },
+      ...Object.keys(TOOLS).filter(canInstall).map((id) => ({ id: `install-${id}`, group: 'other', label: `Install ${TOOLS[id].label}`, description: TOOLS[id].what, confirm: warningOf(id), where: 'mac', command: [...doctor, '--only', id] })),
     ],
   });
 }

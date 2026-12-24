@@ -21,7 +21,8 @@ const METHOD = {
 
 /**
  * `asks` are the questions that depend on the project: its flavors, its schemes… They only show up when it has more
- * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose.
+ * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose. `verb` is
+ * what its button says, when it isn't «Publish», «Build» or «Run».
  */
 export const RECIPES = {
   'google-play': {

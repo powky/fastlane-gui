@@ -104,6 +104,7 @@ export function openDialog(content, onClose = null) {
   const grabber = document.createElement('div');
   grabber.className = 'grabber';
   dialog.replaceChildren(grabber, content);
+  dialog.setAttribute('aria-label', content.querySelector('h2')?.textContent ?? '');
   dialog.onclose = onClose;
   dialog.showModal();
   // Not every browser looks at its `autofocus`.

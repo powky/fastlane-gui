@@ -3,8 +3,9 @@
 import { STATUS, duration, when } from '../shared/format.mjs';
 import { language, pickLanguage, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { api, setSession, signedIn, whenSignedOut } from './api.js';
-import { $, h, icon, raw, remembered, swap, toast } from './dom.js';
+import { $, button, guide, h, icon, raw, remembered, swap, toast } from './dom.js';
 import { appIcon, macLine } from './parts.js';
+import { openDialog } from './sheet.js';
 import { appOf, connect, listen, S } from './state.js';
 import { addView, newView } from './views/add.js';
 import { appView } from './views/app.js';
@@ -20,7 +21,7 @@ const ROUTES = [
   [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, (which) => (inTabs() ? tabsView : appView)(which), () => '#/'],
   // «edit» is what it was called before.
   [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
-  [/^\/run\/([\w-]+)$/, runView, () => (view?.app ? cameFrom.get(view.app) ?? `#/app/${view.app}` : '#/')],
+  [/^\/run\/([\w-]+)$/, runView, () => (!view?.app ? '#/' : appOf(view.app)?.system ? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
   [/^\/settings$/, settingsView, () => '#/'],
@@ -56,22 +57,40 @@ function drawShell() {
       return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, raw(app.name)), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
     })),
     item('#/add', path === '/add' || path.startsWith('/new/'), icon('plus'), 'Add an app'),
-    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('gear'), 'Settings')),
+    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('gear'), 'Settings'), h('a', { href: guide(), class: 'item', target: '_blank', rel: 'noreferrer', data: { key: 'side-help' } }, icon('help'), 'Help')),
   );
   const up = back?.();
   swap(
     bar,
     up ? h('a', { class: 'icon-btn', href: up, 'aria-label': 'Back', data: { key: 'back' } }, icon('back')) : h('img', { src: '/icon.svg', alt: '', width: 28, height: 28 }),
     h('span', { class: up ? 'strong name' : 'strong' }, up ? (here ? appOf(here)?.name ?? '' : view?.title ?? '') : 'Releases'),
-    h('span', { class: `mac ${state}`, title: text }, h('i'), h('span', { class: 'sr' }, text)),
+    // All right is a dot. What isn't says so, also where there is little room.
+    h('span', { class: `mac ${state}`, title: text }, h('i'), state === 'on' ? h('span', { class: 'sr' }, text) : S.online ? 'Mac offline' : 'No connection'),
     h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Settings', data: { key: 'settings' } }, icon('gear')),
   );
   const name = t('Releases');
   document.title = view?.title && view.title !== 'Releases' ? `${t(view.title)} · ${name}` : S.active.some((r) => r.status === 'running') ? `● ${name}` : name;
 }
 
+/** They said yes to losing what they had half written. */
+let leaving = false;
+
+function askToLeave(path) {
+  // The address goes back to what is on the screen until they answer.
+  history.replaceState(null, '', `#${here}`);
+  openDialog(h('div', { class: 'ask' },
+    h('header', {}, h('div', {}, h('h2', {}, 'Leave without saving?'))),
+    h('p', {}, 'What you changed here will be lost.'),
+    h('div', { class: 'buttons' }, button('Stay', { kind: 'ghost', onclick: () => $('#dialog').close() }), button('Leave without saving', { kind: 'danger', onclick: () => {
+      leaving = true;
+      location.hash = `#${path}`;
+    } }))));
+}
+
 function go() {
   const path = location.hash.slice(1) || '/';
+  if (view?.unsaved && !leaving && here !== null) return askToLeave(path);
+  leaving = false;
   const route = ROUTES.map(([pattern, make, up]) => [pattern.exec(path), make, up]).find(([found]) => found);
   $('#dialog').open && $('#dialog').close();
   const isBack = here !== null && (returning || back?.() === `#${path}`);
@@ -147,6 +166,8 @@ whenSignedOut(() => door('Your session ended. Sign in again.'));
 setInterval(() => {
   for (const el of document.querySelectorAll('.ago[data-ts]')) el.textContent = t(when(Number(el.dataset.ts)));
 }, 30_000);
+
+addEventListener('beforeunload', (event) => view?.unsaved && event.preventDefault());
 
 const code = /^#\/enter\/([\w-]+)$/.exec(location.hash)?.[1];
 if (code) {

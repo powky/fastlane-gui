@@ -33,7 +33,11 @@ export function configureView([id]) {
 
   // Nothing here is being changed until somebody does: the bar to save only shows up then.
   const bar = h('div', { class: 'savebar', hidden: true });
-  const touched = () => (bar.hidden = false);
+  let unsaved = false;
+  const touched = () => {
+    bar.hidden = false;
+    unsaved = true;
+  };
   const change = (action, name, value) => {
     changes.set(action.id, { ...(changes.get(action.id) ?? { id: action.id }), [name]: value });
     touched();
@@ -44,12 +48,13 @@ export function configureView([id]) {
     ? h('section', { class: 'part' }, h('div', { class: 'part-about' }, label && h('h2', {}, label), about && h('p', { class: 'sub' }, about)), h('div', { class: 'section steps' }, ...content))
     : h('section', { class: 'section steps' }, h('h2', {}, label), ...content));
 
-  const needs = needRows(draft, touched);
+  const needs = needRows(draft, touched, { later: false });
   const needsSection = part("What it's published with", 'The accounts of the stores and its signature.', needs.el);
   const drawNeeds = () => {
     needs.update(new Set([...app.actions.filter((action) => action.recipe && !removed.has(action.id)).map((action) => action.recipe), ...recipes]));
     needsSection.hidden = needs.empty;
-    if (needs.guessed) touched();
+    // What was chosen by itself can be saved, and nobody loses anything by leaving it.
+    if (needs.guessed) bar.hidden = false;
   };
 
   const long = app.actions.length > LONG;
@@ -57,6 +62,10 @@ export function configureView([id]) {
     // By sections, its section is already said.
     const about = [!long && GROUPS.find((g) => g.id === action.group).label, action.recipe ? long && action.description : h('code', { class: 'mono' }, raw(action.command))].filter(Boolean);
     const reach = h('div', { class: 'field' });
+    /** Every action has the same controls: read aloud, each one says which it is of. */
+    const of = (label) => ({ 'aria-label': `${t(label)}: ${t(action.label)}` });
+    /** What a ready-made action says of itself is ours, so it is in the language of the page. */
+    const own = (text) => (action.recipe && text ? t(text) : text);
     let { group } = action;
     const drawReach = () => swap(reach, !action.recipe && ['release', 'ota'].includes(group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented([{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }], action.audience ?? '', (value) => change(action, 'audience', value || null), 'Who it reaches')]);
     drawReach();
@@ -67,21 +76,22 @@ export function configureView([id]) {
       h(
         'div',
         { class: 'task-fields' },
-        field('Name in the panel', input(action.label, (value) => change(action, 'label', value), { maxlength: 60 })),
-        field('Section', h('select', { onchange: (event) => {
+        field('Name in the panel', input(own(action.label), (value) => change(action, 'label', value), { maxlength: 60, ...of('Name in the panel') })),
+        field('Section', h('select', { ...of('Section'), onchange: (event) => {
           group = event.target.value;
           change(action, 'group', group);
           drawReach();
         } }, GROUPS.map((g) => h('option', { value: g.id, selected: g.id === action.group }, g.label)))),
         reach,
-        field('Description', input(action.description, (value) => change(action, 'description', value || null)), { wide: true, optional: true }),
+        field('Description', input(own(action.description), (value) => change(action, 'description', value || null), of('Description')), { wide: true, optional: true }),
         h('div', { class: 'buttons wide' },
-          button(action.hidden ? 'Show' : 'Hide', { kind: 'ghost', small: true, onclick: (event) => {
+          button(action.hidden ? 'Show' : 'Hide', { kind: 'ghost', small: true, ...of(action.hidden ? 'Show' : 'Hide'), onclick: (event) => {
             const hidden = !(changes.get(action.id)?.hidden ?? action.hidden);
             change(action, 'hidden', hidden);
             write(event.currentTarget, hidden ? 'Show' : 'Hide');
+            event.currentTarget.setAttribute('aria-label', of(hidden ? 'Show' : 'Hide')['aria-label']);
           } }),
-          button('Remove', { kind: 'stop', small: true, onclick: () => {
+          button('Remove', { kind: 'stop', small: true, ...of('Remove'), onclick: () => {
             removed.add(action.id);
             item.remove();
             drawNeeds();
@@ -154,9 +164,10 @@ export function configureView([id]) {
     const body = { name: draft.name, packages: draft.packages, setup: needs.value, actions: [...changes.values()].filter((action) => !removed.has(action.id)), remove: [...removed], recipes: [...recipes], tasks: [...tasks.values()], commands, addons };
     if (!(await send(save, commands.length ? 'Confirm it on your Mac' : 'Saving', body))) return;
     toast('Saved');
+    unsaved = false;
     location.hash = `#/app/${id}`;
   } });
-  bar.append(h('div', {}, h('span', { class: 'strong' }, 'You have changes'), problem), h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: `#/app/${id}` }, 'Discard'), save));
+  bar.append(h('div', {}, h('span', { class: 'strong' }, 'You have changes'), problem), h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: `#/app/${id}`, onclick: () => (unsaved = false) }, 'Discard'), save));
 
   /** What its folder says, and the way to look at it again when the project changed. */
   const facts = h('div', { class: 'section' });
@@ -178,6 +189,7 @@ export function configureView([id]) {
         h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => dialog.close() }), button('Remove from the panel', { kind: 'danger', onclick: async () => {
           try {
             await api.delete(`/api/apps/${id}`);
+            unsaved = false;
             dialog.close();
             location.hash = '#/';
           } catch (error) {
@@ -214,5 +226,10 @@ export function configureView([id]) {
   needsSection.addEventListener('input', touched);
   facts.addEventListener('input', touched);
   more.addEventListener('input', touched);
-  return { el, title: `Configure ${app.name}`, app: id, update: () => top && top.draw() };
+  return {
+    el, title: `Configure ${app.name}`, app: id, update: () => top && top.draw(),
+    get unsaved() {
+      return unsaved;
+    },
+  };
 }
