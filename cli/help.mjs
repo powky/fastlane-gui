@@ -53,8 +53,7 @@ The apps
         --actions <a,b>                   ready-made ones, and the lanes and scripts of the project:
                                           google-play, android-build, testflight, ios-build, ios-simulator, google-play-status,
                                           google-play-production, google-play-rollout, app-store-review, app-store-release,
-                                          apple-device,
-                                          google-play-listing, app-store-listing
+                                          apple-device, google-play-listing, app-store-listing
         --command "…" --label "…"         a command of your own, which this machine asks about; with --group and --audience
         --name, --android <package>, --ios <bundle id>, --google <account>, --apple <account>
         --signing <key.properties>|new    the Android key it already has, or a new one
@@ -152,8 +151,7 @@ Las apps
         --actions <a,b>                   las listas para usar, y las lanes y los scripts del proyecto:
                                           google-play, android-build, testflight, ios-build, ios-simulator, google-play-status,
                                           google-play-production, google-play-rollout, app-store-review, app-store-release,
-                                          apple-device,
-                                          google-play-listing, app-store-listing
+                                          apple-device, google-play-listing, app-store-listing
         --command "…" --label "…"         un comando tuyo, por el que esta máquina pregunta; con --group y --audience
         --name, --android <paquete>, --ios <bundle id>, --google <cuenta>, --apple <cuenta>
         --signing <key.properties>|new    la llave de Android que ya tiene, o una nueva
