@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { LANGUAGES, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
-import { cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
+import { accountFor, cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { changesOf, listOf } from './changes.mjs';
@@ -484,9 +484,7 @@ export class Agent {
   async inStore(app, platform, { again = false } = {}) {
     const id = app.packages[platform];
     if (!id) return null;
-    const type = platform === 'android' ? 'google' : 'apple';
-    const all = this.accounts.all().filter((one) => one.type === type);
-    const account = app.setup?.[type] ? this.accounts.get(type, app.setup[type]) : all.length === 1 ? all[0] : null;
+    const account = accountFor(this.accounts.all(), app.setup, platform);
     const key = [platform, id, account?.id].join(' ');
     const known = this.stores.get(key);
     if (known && (known.asking || (!again && Date.now() - known.at < known.lasts))) return known.said;

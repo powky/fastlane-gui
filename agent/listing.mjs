@@ -10,13 +10,12 @@ import { DefinitionError } from '../shared/definition.mjs';
 import { BIGGEST, isPicture, isPlatform, LISTING, openOf, pictureIn, pictureProblems, troubleWith } from '../shared/listing.mjs';
 import { t } from '../shared/i18n.mjs';
 import { STORE } from '../shared/notes.mjs';
+import { accountFor } from '../shared/stores.mjs';
 import { appStore } from './apple.mjs';
 import { expand, writeFile } from './config.mjs';
 import { readText } from './files.mjs';
 import { withDraft } from './google.mjs';
 
-/** The account of each store, as the setup of an app calls it. */
-const NEED = { android: 'google', ios: 'apple' };
 /** Where the pictures of the stores are. Nobody goes for one anywhere else. */
 const PLACES = /(^|\.)(googleusercontent\.com|ggpht\.com|mzstatic\.com)$/;
 /** The long side of a picture, in pixels, for a list and to look at it. Whole, it comes as the store gives it back. */
@@ -164,7 +163,7 @@ export class Listings {
     if (!app) throw new DefinitionError('That app is gone');
     if (!isPlatform(platform)) throw new DefinitionError('Say which store: android or ios');
     const name = app.packages[platform];
-    const account = app.setup?.[NEED[platform]] ? this.accounts.get(NEED[platform], app.setup[NEED[platform]]) : null;
+    const account = accountFor(this.accounts.all(), app.setup, platform);
     if (!name || !account) throw new DefinitionError(`This app has no account of ${STORE[platform]} connected`);
     // To ask Google Play a draft is opened, and there is one at a time: the one of what is going out comes first.
     if (platform === 'android' && this.busy(id)) throw new DefinitionError('Something of this app is going out now. Read it again when it ends');

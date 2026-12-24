@@ -92,6 +92,8 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
   The next step is [a button in its place](#from-your-testers-to-everyone).
 - **Writes what's new** in each version [from your commits](#whats-new-written-from-your-commits), with the AI that you
   already use, and you have the last word.
+- **Changes its page in each store**: [the texts and the screenshots](#its-page-in-each-store) that people see, in every
+  language. Nothing goes there until you publish it.
 - **Fills itself in.** Pick the folder of an app: its icon, its identifiers, its version, its branch and its signing come
   from there.
 - **Makes signed files without uploading them**: an APK for a phone, an AAB, both, an IPA, or the app for the simulator.
@@ -265,6 +267,24 @@ The text belongs to the version, so the next build finds it written. It goes wit
 TestFlight, and with the version when you send it to the App Store. A lane of yours that reads `options[:notes]` or
 `options[:changelog]` [gets it too](docs/reference.md#inputs).
 
+## Its page in each store
+
+The name, the descriptions, the keywords and the screenshots of your app, in every language and for both stores, in one
+place: **Store listing**, in the page of the app. The panel brings what each store has, and you change it there, also from
+your phone. It counts the characters, says what usually gets a page turned down, and takes each App Store screenshot to
+the device of its size.
+
+Nothing reaches the store until you press **Publish the listing** and say yes to the list of what changes, before and
+after. Only that is touched, and what somebody changed there in the meantime isn't written over. In the App Store the
+texts go with a version: when there is none to edit, it says what can change now, the promotional text, and keeps the rest
+for the next one.
+
+```bash
+fastlane-gui listing my-app --export ./listing   # in the folders of fastlane, for you or your AI
+fastlane-gui listing my-app --import ./listing   # takes what changed in them
+fastlane-gui run my-app google-play-listing      # publishes it, once a person says yes
+```
+
 ## In your homelab
 
 The panel can live on a server that is always on, and the Mac connects to it on its own. If the Mac sleeps, what you ask
@@ -312,7 +332,8 @@ accounts steps google` and `fastlane-gui accounts check my-app`.
 4. In [Play Console](https://play.google.com/console), **Users and permissions → Invite new users**, with the email of
    the service account, which the panel shows with a button to copy it. Give it only the apps it is going to publish, and
    only the permission **Release apps to testing tracks**: with that one it can't publish to production. To take versions
-   there from the panel, it also needs **Release to production, exclude devices, and use Play App Signing**.
+   there from the panel, it also needs **Release to production, exclude devices, and use Play App Signing**, and to change
+   its page in the store, **Manage store presence**.
 5. **The first version of a new app is uploaded by hand** in Play Console. Until then the API doesn't know it.
 
 To check it, run **What's on Google Play** in the app: it changes nothing.
@@ -406,6 +427,7 @@ fastlane-gui notes my-app --collect            # what's new since the version th
 fastlane-gui run my-app android-build --format apk --flavor staging --branch main
 fastlane-gui run my-app google-play --track internal
 fastlane-gui stores my-app                     # where each version is, and what comes next
+fastlane-gui listing my-app                    # its page in each store, and what isn't published yet
 fastlane-gui files last ~/Desktop              # brings the file it left
 fastlane-gui help
 ```
@@ -511,6 +533,8 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
 
 - **Google Play**, with a real Expo app: it was built, signed and uploaded, and Google Play accepted it in its validation
   mode, which checks everything without publishing.
+- **The page of an app in each store**, with the real fastlane against made-up stores: texts, screenshots, a new language,
+  and the ways in which a store says no.
 - **The installation** on macOS, on a server with systemd, on a server with Docker and without Node, and everything on one
   Linux, which also built and signed an Android app.
 - **Only with commands**, as an AI would do it: in a container without systemd it was installed, the app was added with a
@@ -526,8 +550,8 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
 - An AI writing the text from start to end. Claude Code, Codex and Gemini CLI take the request as it is sent, but none had
   a session open where it was tried.
 - TestFlight and the signed IPA, which need a paid Apple account.
-- Taking a version to everyone, and where each one is in the stores. The real fastlane ran against stores that were
-  imitated from the documentation of Google and Apple.
+- Taking a version to everyone, changing its page in the store, and where each version is. The real fastlane ran against
+  stores that were imitated from the documentation of Google and Apple.
 - An AI explaining a failure, and the code of an APK with a real phone.
 - Kotlin Multiplatform, Tuist and Carthage, which it recognizes.
 - Installing the Android SDK with `doctor --fix`.

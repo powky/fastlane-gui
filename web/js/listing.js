@@ -9,8 +9,6 @@ import { h, icon, raw, swap } from './dom.js';
 import { appOf } from './state.js';
 
 const SAVE_AFTER = 700;
-/** The account of each store, as the setup of an app calls it. */
-export const NEED = { android: 'google', ios: 'apple' };
 
 /** The actions that publish a listing have a page of their own: they aren't one more way to take a version out. */
 export const isListing = (action) => RECIPES[action?.recipe]?.listing === true;

@@ -38,8 +38,8 @@ error, el panel dice cuál sin perder la app.
 
 Con **`recipe`** es una de las listas para usar: `google-play`, `testflight`, `android-build`, `ios-build`,
 `ios-simulator`, `google-play-status`, `google-play-production`, `google-play-rollout`, `app-store-review`,
-`app-store-release` o `apple-device`. En ellas solo se cambian `label`, `description`, `group` y `hidden`. Las demás son
-tuyas:
+`app-store-release`, `apple-device`, `google-play-listing` o `app-store-listing`. En ellas solo se cambian `label`,
+`description`, `group` y `hidden`. Las demás son tuyas:
 
 | Campo | Qué es |
 | --- | --- |
@@ -156,7 +156,8 @@ compilación.
 ## Datos y copias
 
 - **El panel** guarda su base, los archivos de los últimos 4 trabajos de cada app que dejaron alguno, y 14 copias diarias.
-  En un server están en `~/.local/share/fastlane-gui`; en una Mac, en `~/.fastlane-gui/panel`.
+  En un server están en `~/.local/share/fastlane-gui`; en una Mac, en `~/.fastlane-gui/panel`. Las imágenes que esperan a
+  publicarse están en `pictures/`, junto a la base, y no van en las copias.
 - **La máquina que compila** guarda en `~/.fastlane-gui` tus apps, tus cuentas, el token, dónde está cada programa, las
   copias de otras ramas, los archivos de los últimos 12 trabajos y 7 copias de la base.
 

@@ -20,6 +20,16 @@ export const FRESH = 10 * 60e3;
 /** Whether it changes in minutes: Apple is processing something. What it has had for days is stuck there. */
 export const isMoving = (said, now = Date.now()) => Boolean(said?.testflight?.some((one) => one.state === 'processing' && now - one.at < DAY));
 
+/** The account of each store, as the setup of an app calls it. */
+export const ACCOUNT = { android: 'google', ios: 'apple' };
+
+/** The account that a store is asked with: the one of the app or, while it has none, the only one there is. */
+export function accountFor(accounts, setup, platform) {
+  const all = accounts.filter((one) => one.type === ACCOUNT[platform]);
+  const chosen = setup?.[ACCOUNT[platform]];
+  return (chosen ? all.find((one) => one.id === chosen) : all.length === 1 ? all[0] : null) ?? null;
+}
+
 /** The ready-made actions that take a version one step further in each store. */
 export const STEPS = { android: ['google-play-production', 'google-play-rollout'], ios: ['app-store-review', 'app-store-release'] };
 

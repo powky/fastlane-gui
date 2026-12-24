@@ -17,7 +17,7 @@ const ball = (x, y, size, color) => box(x - size / 2, y - size / 2, size, size, 
 /** Lines of a text that nobody can read. */
 const lines = (x, y, widths, color, high = 34, gap = 66) => widths.map((w, i) => box(x, y + i * gap, w, high, high / 2, color));
 
-/** Each screen of Trail, over 1290×2796: what goes behind, and its shapes. */
+/** Each screen, over 1290×2796: what goes behind, and its shapes. The last two are of Harbor. */
 const SCREENS = {
   map: ['#e4eedb', [
     ball(260, 620, 900, '#d3e4c6'), ball(1180, 1300, 1100, '#cfe1c2'), ball(180, 1900, 760, '#d8e8cc'), box(760, 0, 120, 1500, 60, '#b5d3ec'), box(760, 1380, 700, 120, 60, '#b5d3ec'),
@@ -35,6 +35,15 @@ const SCREENS = {
   saved: ['#12241a', [
     ...lines(80, 260, [660], '#f0f2f6', 84), ...lines(80, 410, [900, 520], '#8ba596'),
     ...[1000, 640, 820].flatMap((done, i) => [box(80, 680 + i * 600, 1130, 530, 64, '#1d3728'), box(130, 730 + i * 600, 1030, 250, 40, ['#5f9a72', '#c98a6b', '#6b97bf'][i]), ...lines(130, 1030 + i * 600, [[460, 560, 380][i]], '#f0f2f6', 44), box(130, 1125 + i * 600, 1030, 26, 13, '#2f5140'), box(130, 1125 + i * 600, done, 26, 13, '#4bcb8d')]),
+  ]],
+  tides: ['#e8eff7', [
+    ...lines(80, 260, [620], '#14171f', 84), ...lines(80, 410, [880, 460], '#8fa0b5'), box(80, 640, 1130, 900, 70, '#ffffff'),
+    ...[210, 330, 470, 590, 650, 600, 480, 340, 230, 190].map((high, i) => box(150 + i * 100, 1450 - high, 64, high, 32, i === 4 ? '#1f5fa8' : '#a9c6e6')),
+    ...[0, 1, 2].flatMap((i) => [box(80, 1640 + i * 330, 1130, 280, 60, '#ffffff'), ball(220, 1780 + i * 330, 130, ['#1f5fa8', '#7fa9d6', '#c7dbf0'][i]), ...lines(330, 1720 + i * 330, [[420, 520, 380][i]], '#14171f', 44), ...lines(330, 1810 + i * 330, [[700, 610, 660][i]], '#aeb6c2')]),
+  ]],
+  boats: ['#12305a', [
+    ...lines(80, 260, [540], '#f0f5fb', 84), ball(980, 760, 260, '#f7d782'), box(0, 1500, 1290, 1296, 0, '#1f5fa8'), box(260, 1330, 770, 170, 80, '#ffffff'), box(610, 760, 40, 580, 20, '#ffffff'), box(670, 800, 260, 470, 60, '#e8eff7'),
+    ...[1620, 1860, 2100].flatMap((y, i) => lines(120 + i * 60, y, [820 - i * 90], '#5f93cc', 40)),
   ]],
   heart: ['#fbf6f2', [
     ...lines(80, 260, [580], '#14171f', 84), ball(645, 1010, 860, '#f3d9cb'), ball(645, 1010, 690, '#fbf6f2'), ball(645, 590, 90, '#d0552b'), ...lines(490, 950, [310], '#14171f', 110), ...lines(540, 1110, [210], '#aeb6c2'),
@@ -102,6 +111,13 @@ export function demoStores(agent, { published, sold = false }) {
     } },
     'roast android': { language: 'es-419', version: null, languages: { 'es-419': { texts: { title: 'Roast: café para llevar', short_description: 'Pide tu café y pasa a buscarlo.', full_description: 'Pide antes de llegar, y tu café está listo cuando entras.' }, pictures: { phoneScreenshots: ['list', 'heart'].map((one) => play(draw(one, 1080, 2340))) } } } },
   };
+  const harbor = (short) => ({ title: 'Harbor: tides and boats', short_description: short, full_description: 'The tides of your port, the wind and the boats that come in, in one place.\n\nIt tells you before the water goes down.' });
+  stores['harbor android'] = { language: 'en-US', version: null, languages: { 'en-US': { texts: harbor('The tides of your port, before you go out.'), pictures: { phoneScreenshots: ['tides', 'boats'].map((one) => play(draw(one))), icon: [play(png(512, 512, { background: '#12305a', shapes: [ball(256, 256, 250, '#f7d782')] }))] } } } };
+  // This one waits for the review of Apple.
+  stores['harbor ios'] = { language: 'en-US', version: { name: '2.4.0', state: 'IN_REVIEW', live: '2.3.1' }, languages: { 'en-US': {
+    texts: { name: 'Harbor: tides and boats', subtitle: 'Before you go out', promotional_text: '', description: harbor('').full_description, keywords: 'tides,wind,port,sailing,boats', support_url: 'https://harbor.example.com/help', marketing_url: 'https://harbor.example.com', privacy_url: 'https://harbor.example.com/privacy' },
+    pictures: { APP_IPHONE_67: ['tides', 'boats'].map((one) => apple(draw(one))) },
+  } } };
   /** What a job took with it, until it ends well. */
   let going = null;
 
