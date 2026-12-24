@@ -375,6 +375,8 @@ export class Agent {
       // Google Play takes one draft of each app: the one that is only looking ends before this one can open its own.
       await this.drafts.get(app.packages?.android)?.catch(() => {});
       if (action.recipe && this.toolbox.changed) await this.look();
+      // The panel may not know yet that somebody said that it reaches everyone.
+      if (action.audience === 'everyone' && asked.audience !== 'everyone') return await this.giveBack(asked.id, tracked);
       // What somebody said yes to, when it reaches everyone: the code that goes out has to be still that one. What came to
       // its server is seen before it starts, and not while it is being built. Without the server, it is what this Mac had.
       const agreed = action.audience === 'everyone' ? asked.asked?.agreed?.git ?? null : null;

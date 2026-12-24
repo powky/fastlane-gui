@@ -316,10 +316,11 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
    */
   const agreedOn = ({ definition, facts }, action, inputs, asked = null) => (takesCode(definition, action) ? { git: codeOf(facts, inputs) ?? asked?.git ?? null, versions: inputs.branch ? asked?.versions ?? null : facts.versions ?? null } : null);
 
-  /** A job that was on its way waits for a yes again, and says why. It is compared with what somebody said yes to. */
-  function waitAgain(run, note) {
+  /** A job that was on its way waits for a yes, and says why. It is compared with what somebody said yes to, if they did. */
+  function waitAgain(run) {
     const { agreed, ...asked } = run.asked ?? {};
-    const again = announceRun(store.updateRun(run.id, { status: 'waiting', startedAt: null, note, asked: { ...asked, ...agreed } }));
+    const note = run.audience === 'everyone' ? 'It changed between the yes and the moment to start, so nothing was done.' : 'Since it was asked, somebody said that it reaches everyone: now it needs a yes.';
+    const again = announceRun(store.updateRun(run.id, { status: 'waiting', audience: 'everyone', startedAt: null, note, asked: { ...asked, ...agreed } }));
     askVersions(again).catch(() => {});
     return again;
   }
@@ -371,6 +372,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (app.facts.problem) continue;
       // Something went missing while it waited: it is said now, and not after building for a while.
       const action = app.definition.actions.find((a) => a.id === run.action);
+      if (action?.audience === 'everyone' && run.audience !== 'everyone') {
+        waitAgain(run);
+        continue;
+      }
       try {
         if (action) refuse(lacksOf(whatIsThere(app), action));
         if (action) sameAsAsked(run, action);
@@ -912,7 +917,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const run = theRun(id);
       if (run.status !== 'running' || run.command) return { ok: false };
       if (run.cancelRequested) endRun(run, { status: 'cancelled' });
-      else waitAgain(run, 'It changed between the yes and the moment to start, so nothing was done.');
+      else waitAgain(run);
       return { ok: true };
     }],
     ['POST', `/agent/runs/${RUN}/output`, 'mac', async ({ req, url, params: [id] }) => {

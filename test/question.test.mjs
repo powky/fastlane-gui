@@ -463,6 +463,36 @@ test('a yes is to what was asked for, and not to another thing that took its nam
   await swap(['true']);
 });
 
+test('what was asked for testers waits for a yes when it turns out to reach everyone', async () => {
+  const reaches = (audience) => {
+    const app = agent.apps.get('trail');
+    agent.apps.save({ ...app, actions: app.actions.map((one) => (one.id === 'ota' ? { ...one, audience } : one)) });
+  };
+  const now = async (id) => (await call('GET', `/api/runs/${id}`)).body.run;
+  const given = [];
+  agent.launch = (run) => (given.push(run.id), Agent.prototype.launch.call(agent, run));
+  // It is said before its turn comes: the panel knows it, or only the Mac does.
+  for (const known of [true, false]) {
+    reaches('testers');
+    await agent.sync();
+    agent.claim = async () => {};
+    const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
+    assert.equal(run.status, 'queued', 'for testers it needs nobody');
+    reaches('everyone');
+    if (known) await agent.sync();
+    delete agent.claim;
+    await agent.claim();
+    const back = await now(run.id);
+    assert.equal(given.includes(run.id), !known, 'when the panel knows it, it does not even get to the Mac');
+    assert.deepEqual([back.status, back.audience, back.startedAt, back.note], ['waiting', 'everyone', null, 'Since it was asked, somebody said that it reaches everyone: now it needs a yes.']);
+    const said = await cli('approve', run.id, '--json');
+    assert.deepEqual([said.code, said.answer.note], [3, back.note]);
+    assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen: approvalOf(back, await appNow('trail')).seen })).status, 200);
+    assert.deepEqual([(await finished(run.id)).status, (await now(run.id)).note], ['ok', null]);
+  }
+  delete agent.launch;
+});
+
 test('of a branch, its commit and its version are known too, and a branch that is gone says so', async () => {
   for (const one of panel.store.active()) await call('POST', `/api/runs/${one.id}/cancel`, {});
   const { run } = (await ask('trail', 'ota', { branch: 'feat/watch' }, TOKEN)).body;
