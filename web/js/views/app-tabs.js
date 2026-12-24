@@ -127,7 +127,7 @@ function publishTab(id) {
     // What publishes in a store goes with the path of that store. Here stays what isn't of only one of them.
     path.draw(app, way?.group === 'release' ? way.actions : null);
     const loose = way?.actions.filter((action) => way.group !== 'release' || !path.takes(action));
-    swap(rows, loose ? loose.map((action) => releaseRow(app, action)) : noWayOut());
+    swap(rows, loose ? loose.map((action) => releaseRow(app, action)) : noWayOut(app));
     rows.hidden = !rows.childNodes.length;
     swap(people, way?.group === 'build' && peopleLine(app));
     people.hidden = !people.childNodes.length;

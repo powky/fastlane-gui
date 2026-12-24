@@ -116,7 +116,7 @@ function nextSteps(app, platform, stop) {
 function shareBar(share) {
   const filled = h('i');
   filled.style.width = `${share * 100}%`;
-  return h('span', { class: 'share', 'aria-hidden': 'true' }, filled);
+  return h('span', { class: 'path-share', 'aria-hidden': 'true' }, filled);
 }
 
 /**
@@ -128,15 +128,15 @@ function stopRow(app, platform, place, stop, { walked, end }) {
   const steps = nextSteps(app, platform, stop);
   const has = stop.version || stop.build != null;
   const name = [t(place.name), place.own ? `: ${place.own}` : '', place.device ? ` (${t(place.device)})` : ''].join('');
-  return h('li', { class: `stop ${stop.tone}${walked ? ' walked' : ''}${end ? ' end' : ''}` },
+  return h('li', { class: `path-stop ${stop.tone}${walked ? ' walked' : ''}${end ? ' end' : ''}` },
     h('i', { 'aria-hidden': 'true' }, MARKS[stop.tone] && icon(MARKS[stop.tone])),
-    h('div', { class: 'what' },
-      h('p', { class: 'where' }, h('span', { class: 'place' }, raw(name)), has && h('span', { class: 'strong num' }, raw(t(versionName(stop))))),
-      h('p', { class: 'says' }, h('span', { class: ['bad', 'wait'].includes(stop.tone) ? stop.tone : null }, stop.says), since && [raw(' '), h('span', { class: 'since' }, since)]),
+    h('div', { class: 'path-what' },
+      h('p', { class: 'path-where' }, h('span', { class: 'path-place' }, raw(name)), has && h('span', { class: 'strong num' }, raw(t(versionName(stop))))),
+      h('p', { class: 'path-says' }, h('span', { class: ['bad', 'wait'].includes(stop.tone) ? stop.tone : null }, stop.says), since && [raw(' '), h('span', { class: 'path-since' }, since)]),
       stop.why && h('p', { class: 'sub' }, raw(stop.why)),
       stop.note && h('p', { class: 'sub' }, stop.note),
       stop.share > 0 && stop.share < 1 && shareBar(stop.share),
-      steps.length > 0 && h('div', { class: 'steps-next' }, steps)));
+      steps.length > 0 && h('div', { class: 'path-next' }, steps)));
 }
 
 /** The path itself: every place in order, and what is in each one. */
@@ -149,18 +149,18 @@ function pathList(app, platform, said) {
     const next = stops.slice(i + 1).filter((one) => one.place.device === place.device);
     return { walked: Boolean(from) && next.some((one) => isAt(one.stop) && NEWER[platform](one.stop, from) >= 0), end: !next.length };
   });
-  return h('ol', { class: 'stops', role: 'list' }, stops.map(({ place, stop }, i) => stopRow(app, platform, place, stop, ways[i])));
+  return h('ol', { class: 'path-stops', role: 'list' }, stops.map(({ place, stop }, i) => stopRow(app, platform, place, stop, ways[i])));
 }
 
 /** One line instead of a path: why there is none, or what comes first. */
-const lineOf = (tone, text, ...more) => h('div', { class: `no-path ${tone}` }, h('i', { 'aria-hidden': 'true' }, MARKS[tone] && icon(MARKS[tone])), h('div', { class: 'what' }, h('p', {}, text), ...more));
+const lineOf = (tone, text, ...more) => h('div', { class: `path-none ${tone}` }, h('i', { 'aria-hidden': 'true' }, MARKS[tone] && icon(MARKS[tone])), h('div', { class: 'path-what' }, h('p', {}, text), ...more));
 
 /** What a store that said no says, and what to do about it. */
 function refusal(app, platform, said) {
   const { text, label, link } = whatToDo(platform, said);
   const email = platform === 'android' && said.reason === 'permission' && accountOf(app, platform)?.email;
   const invite = email && h('div', { class: 'invite' }, h('code', { class: 'mono' }, raw(email)), button('Copy', { icon: 'copy', small: true, onclick: () => copyText(email, 'Email copied') }));
-  return lineOf(said.reason === 'missing' ? 'quiet' : 'bad', said.error, h('p', { class: 'sub' }, text), invite, link && h('div', { class: 'steps-next' }, h('a', { class: 'btn ghost small', href: link, target: '_blank', rel: 'noreferrer', data: { key: `no-${platform}` } }, label, icon('link'))));
+  return lineOf(said.reason === 'missing' ? 'quiet' : 'bad', said.error, h('p', { class: 'sub' }, text), invite, link && h('div', { class: 'path-next' }, h('a', { class: 'btn ghost small', href: link, target: '_blank', rel: 'noreferrer', data: { key: `no-${platform}` } }, label, icon('link'))));
 }
 
 /**
@@ -169,9 +169,9 @@ function refusal(app, platform, said) {
  * already said something, also when it was no.
  */
 export function storePath(id) {
-  const cards = h('div', { class: 'stores' });
-  const foot = h('p', { class: 'sub asked' });
-  const el = h('div', { class: 'path', hidden: true }, cards, foot);
+  const cards = h('div', { class: 'path-stores' });
+  const foot = h('p', { class: 'sub path-asked' });
+  const el = h('div', { class: 'store-path', hidden: true }, cards, foot);
   let shown = [];
   let actions = null;
   /** Until the panel says whether it is asking, it is taken for granted that it will. */
@@ -211,13 +211,13 @@ export function storePath(id) {
   function body(app, platform) {
     const said = app.stores[platform];
     if (!said) {
-      if (coming(app)) return h('div', { class: 'stops' }, [1, 2].map(() => h('div', { class: 'stop skeleton end' }, h('i'), h('span'))));
+      if (coming(app)) return h('div', { class: 'path-stops' }, [1, 2].map(() => h('div', { class: 'path-stop skeleton end' }, h('i'), h('span'))));
       return lineOf('quiet', 'Nobody has asked it yet');
     }
     const empty = isEmpty(platform, said);
     // What it said before is still worth something, as long as it says from when it is.
     const before = said.whole === false ? 'What it shows to anybody' : ['What it said', ' ', h('span', { class: 'ago', data: { ts: said.at } }, when(said.at))];
-    if (said.error) return [refusal(app, platform, said), !empty && [h('p', { class: 'before sub' }, before), pathList(app, platform, said)]];
+    if (said.error) return [refusal(app, platform, said), !empty && [h('p', { class: 'path-before sub' }, before), pathList(app, platform, said)]];
     return empty ? lineOf('quiet', platform === 'android' ? 'Nothing on Google Play yet' : 'Nothing on the App Store yet', h('p', { class: 'sub' }, 'The first version goes to your testers.')) : pathList(app, platform, said);
   }
 
@@ -250,7 +250,7 @@ export function storePath(id) {
     el.hidden = !shown.length;
     swap(cards, shown.map((platform) => {
       const rows = rowsOf(app, platform);
-      return h('section', { class: 'card store', data: { store: platform } }, rows.length > 0 && h('div', { class: 'store-rows' }, rows.map((action) => releaseRow(app, action))), h('div', {}, h('h3', { class: 'on' }, TITLE[platform]), body(app, platform)));
+      return h('section', { class: 'card path-store', data: { store: platform } }, rows.length > 0 && h('div', { class: 'path-rows' }, rows.map((action) => releaseRow(app, action))), h('div', {}, h('h3', { class: 'path-title' }, TITLE[platform]), body(app, platform)));
     }));
     if (shown.length) drawFoot(app);
   }
