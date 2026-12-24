@@ -60,12 +60,22 @@ end
 
 module AndroidPublisher
   Track = Struct.new(:track, :releases, keyword_init: true)
-  Release = Struct.new(:name, :status, :version_codes, :user_fraction, :release_notes, keyword_init: true)
+  TrackRelease = Struct.new(:name, :status, :version_codes, :user_fraction, :release_notes, keyword_init: true)
   LocalizedText = Struct.new(:language, :text, keyword_init: true)
 end
 
 # What is in each track, what it says no to, and what was committed.
 PLAY = { tracks: {}, no: {}, commits: [], drafts: 0 }
+
+# How Google says no: its words are in the body, and the message only has what kind of no it is.
+class GoogleError < StandardError
+  attr_reader :body
+
+  def initialize(words, reason = nil)
+    super("Invalid request")
+    @body = JSON.generate("error" => { "code" => 400, "message" => words, "details" => reason && [{ "@type" => "type.googleapis.com/google.rpc.ErrorInfo", "reason" => reason }] }.compact)
+  end
+end
 
 module Supply
   class << self
@@ -81,22 +91,70 @@ module Supply
     end
   end
 
+  # The client of Google, as it comes in its gem.
+  class Service
+    def initialize(owner)
+      @owner = owner
+    end
+
+    def get_edit_detail(_, edit)
+      raise "forbidden" if PLAY[:private_details] || edit != @owner.current_edit.id
+      Struct.new(:default_language).new("es-419")
+    end
+
+    # Without being told otherwise, what it is reviewing comes out of its review, and everything starts again from the end of
+    # the line: https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit
+    def commit_edit(package, edit, changes_in_review_behavior: nil, changes_not_sent_for_review: nil)
+      raise "another draft" unless edit == "draft-of-#{package}"
+      raise GoogleError.new("You already have changes in review. Cancel this review or wait for it to complete before you try again.", "CHANGES_ALREADY_IN_REVIEW") if PLAY[:reviewing] && changes_in_review_behavior == "ERROR_IF_IN_REVIEW"
+      raise GoogleError, PLAY[:no][:commit] if PLAY[:no][:commit]
+      raise GoogleError, PLAY[:no][:draft] if PLAY[:no][:draft] && @owner.draft["production"].any? { |one| one.status == "draft" }
+      raise GoogleError, "Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true. Once committed, the changes in this edit can be sent for review from the Google Play Console UI." if PLAY[:rejected] && !changes_not_sent_for_review
+      PLAY[:tracks] = @owner.draft
+      PLAY[:commits] << (changes_not_sent_for_review ? :by_hand : :sent)
+      PLAY[:starts_again] = true if PLAY[:reviewing]
+      PLAY[:drafts] -= 1
+      # When the first answer gets lost on the way it is sent again, and the second one is this.
+      raise GoogleError, "This edit has already been successfully committed, please create a new Edit." if PLAY[:late]
+    end
+
+    # How it has each release of a track: { 57 => "IN_REVIEW" }.
+    def list_application_track_releases(parent)
+      track = parent[%r{\Aapplications/com\.example\.trail/tracks/(.+)\z}, 1] || raise("that isn't how it is asked for: #{parent}")
+      raise GoogleError, "Internal error encountered." if PLAY[:silent]
+      summaries = (PLAY.dig(:reviews, track) || {}).map { |code, state| Summary.new("#{code} (2.3.0)", "RELEASE_LIFECYCLE_STATE_#{state}", [Artifact.new(code)]) }
+      Struct.new(:releases).new(summaries.any? ? summaries : nil)
+    end
+    Summary = Struct.new(:release_name, :release_lifecycle_state, :active_artifacts)
+    Artifact = Struct.new(:version_code)
+  end
+
+  # One from before 2026: it can't be asked for any of that.
+  class OldService < Service
+    undef_method :list_application_track_releases
+
+    def commit_edit(package, edit, changes_not_sent_for_review: nil)
+      super(package, edit, changes_not_sent_for_review: changes_not_sent_for_review)
+    end
+  end
+
   class Client
-    attr_reader :current_edit
+    attr_accessor :current_edit, :current_package_name
+    attr_reader :draft
 
     def self.make_from_config
       new
     end
 
     def client
-      self
+      @client ||= (PLAY[:old] ? OldService : Service).new(self)
     end
 
     def begin_edit(package_name:)
       raise "You currently have an active edit" if @current_edit
       no(:enter)
       PLAY[:drafts] += 1
-      @current_edit = Struct.new(:id).new("draft-of-#{package_name}")
+      @current_edit, @current_package_name = Struct.new(:id).new("draft-of-#{package_name}"), package_name
       @draft = Marshal.load(Marshal.dump(PLAY[:tracks]))
     end
 
@@ -115,9 +173,8 @@ module Supply
       @draft.values.flatten.flat_map(&:version_codes).map(&:to_i)
     end
 
-    def get_edit_detail(_, edit)
-      raise "forbidden" if PLAY[:private_details] || edit != @current_edit.id
-      Struct.new(:default_language).new("es-419")
+    def apks_version_codes
+      raise Stopped, "Google Api Error: Invalid request - The caller does not have permission"
     end
 
     def listings
@@ -138,27 +195,14 @@ module Supply
       @draft[name] = [*track.releases, *under]
     end
 
+    # What Supply does by itself: it says nothing of a review that it takes something out of, nor of what Google only keeps.
     def commit_current_edit!
-      by_hand = Supply.config[:changes_not_sent_for_review] == true
-      no(:commit) unless by_hand
-      # What Supply does when nobody tells it not to.
-      raise "it would have been sent without a word" if PLAY[:rejected] && Supply.config[:rescue_changes_not_sent_for_review] != false
-      raise "Google Api Error: badRequest - Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true." if PLAY[:rejected] && !by_hand
-      PLAY[:tracks] = @draft
-      PLAY[:commits] << (by_hand ? :by_hand : :sent)
-      # What it was reviewing comes out of its review, and everything starts again from the end of the line.
-      PLAY[:starts_again] = true if PLAY[:reviewing]
-      # The client of Google sends it again when the first answer gets lost on the way, and the second one is this.
-      raise "Google Api Error: Invalid request - This edit has already been successfully committed, please create a new Edit." if PLAY[:late]
-      abort_current_edit
-    end
-
-    # The same without Supply, which has no way to ask for a no instead of taking out what Google is reviewing:
-    # https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit
-    def commit_edit(_, _, changes_in_review_behavior: nil, changes_not_sent_for_review: nil)
-      raise "Google Api Error: FAILED_PRECONDITION - You already have changes in review. Cancel this review or wait for it to complete before you try again." if PLAY[:reviewing] && changes_in_review_behavior == "ERROR_IF_IN_REVIEW"
-      Supply.config = Supply.config.merge(rescue_changes_not_sent_for_review: false, changes_not_sent_for_review: changes_not_sent_for_review)
-      commit_current_edit!
+      client.commit_edit(current_package_name, current_edit.id)
+    rescue GoogleError => e
+      raise unless e.body.include?("changesNotSentForReview to true")
+      client.commit_edit(current_package_name, current_edit.id, changes_not_sent_for_review: true)
+    ensure
+      @current_edit = nil
     end
 
     private
@@ -172,7 +216,7 @@ end
 FORBIDDEN = "Google Api Error: forbidden: The caller does not have permission - The caller does not have permission"
 
 def out(code, version, status = "completed", part = nil, notes: nil)
-  AndroidPublisher::Release.new(name: version && "#{version} (#{code})", status: status, version_codes: [code.to_s], user_fraction: part, release_notes: notes&.map { |language, text| AndroidPublisher::LocalizedText.new(language: language, text: text) })
+  AndroidPublisher::TrackRelease.new(name: version && "#{version} (#{code})", status: status, version_codes: [code.to_s], user_fraction: part, release_notes: notes&.map { |language, text| AndroidPublisher::LocalizedText.new(language: language, text: text) })
 end
 
 # ── App Store Connect ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -584,7 +628,7 @@ play({ "internal" => [out(57, "2.3.0")], "production" => [out(58, "2.4.0", "draf
 produce
 says("the first one in production can't go little by little", /would be the first version in production, and Google only lets an update go out little by little/, /sería la primera versión en producción/)
 produce(rollout: "100")
-check("and it goes to everyone", now("production") == [[57, "completed", nil]])
+check("and it goes to everyone", now("production") == [[57, "completed", nil], [58, "draft", nil]])
 
 play({ "internal" => [out(57, nil)], "production" => [out(55, "2.2.0")] })
 PLAY[:tracks]["internal"].first.name = "57 (2.3.0)"
@@ -595,14 +639,14 @@ play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, n
 produce
 says("without the permission for production it says which one it is, and where", /In Play Console → Users and permissions → its email → App permissions, turn on 'Release to production, exclude devices, and use Play App Signing'/, /Usuarios y permisos → su correo → Permisos de la app, activa «Lanzar a producción, excluir dispositivos y usar la firma de apps de Play»/)
 check("and nothing is left half way", PLAY[:drafts].zero? && now("production") == [[55, "completed", nil]])
-play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: FORBIDDEN })
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: "The caller does not have permission" })
 produce
 check("also when Google only says it at the end", @last.include?("Release to production, exclude devices"))
 play({}, no: { enter: FORBIDDEN })
 produce
 says("without any access it is the invitation that is missing", /doesn't let that account into com\.example\.trail\. Invite its email/, /no deja entrar a com\.example\.trail/)
 check("and the permission is called like in Play Console: support.google.com/googleplay/android-developer/answer/9844686?hl=es-419", @spanish.include?("«Lanzar apps para segmentos de prueba»"))
-play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: "Google Api Error: Invalid request - Only releases with status draft may be created on draft app." })
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: "Only releases with status draft may be created on draft app." })
 produce
 says("an app that is a draft is finished in Play Console", /is still a draft in Google Play/, /todavía es un borrador en Google Play/)
 
@@ -614,7 +658,35 @@ check("and it is saved", PLAY[:commits] == [:by_hand] && now("production").first
 # Without being told otherwise, a commit «will cancel the changes in review and then send all the changes for publishing».
 play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, reviewing: true)
 produce
-check("what Google is reviewing isn't taken out of its review without a word", !PLAY[:starts_again] || @lines.any? { |line| line.match?(/in review|reviewing/i) })
+says("what Google is reviewing isn't taken out of its review", /\Astopped: Google Play is reviewing something of this app, and this would take it out .* Nothing was changed: .* Play Console → Publishing overview\.\z/, /\Astopped: Google Play está revisando algo de esta app, .* No se cambió nada: .* Descripción general de la publicación\.\z/)
+check("so nothing changes, and no draft is left open", !PLAY[:starts_again] && PLAY[:commits].empty? && PLAY[:drafts].zero? && now("production") == [[55, "completed", nil]])
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, reviewing: true, old: true)
+produce
+check("a client of Google from before that question goes as always", now("production").first == [57, "inProgress", 0.1])
+
+{
+  "NOT_APPROVED" => [/2\.3\.0 \(57\) was turned down by Google\. Look at why in Play Console → Publishing overview\. It can go to production once its testers have it\.\z/, /La 2\.3\.0 \(57\) la rechazó Google\. Mira por qué/],
+  "IN_REVIEW" => [/2\.3\.0 \(57\) is being reviewed by Google\./, /La 2\.3\.0 \(57\) la está revisando Google\./],
+  "NOT_SENT_FOR_REVIEW" => [/is saved, and waits for somebody to send it to review/, /está guardada, y espera a que alguien la mande a revisión/],
+  "APPROVED_NOT_PUBLISHED" => [/is approved, and waits for somebody to publish it/, /está aprobada, y espera a que alguien la publique/]
+}.each do |state, (english, spanish)|
+  play({ "alpha" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, reviews: { "alpha" => { 57 => state } })
+  produce(from: "alpha")
+  says("what its testers don't have yet doesn't go to everyone: #{state}", english, spanish)
+  check("and nothing changes with #{state}", PLAY[:commits].empty?)
+end
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(57, "2.3.0"), out(55, "2.2.0")] }, reviews: { "production" => { 57 => "NOT_APPROVED", 55 => "PUBLISHED" } })
+produce
+says("one that Google turned down in production isn't told as one that everyone has", /is already in production, and it was turned down by Google\. Look at why/, /ya está en producción, y la rechazó Google\. Mira por qué/)
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, silent: true)
+produce
+check("when Google doesn't say how it has them, nothing is guessed", now("production").first == [57, "inProgress", 0.1])
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(58, "2.4.0", "draft"), out(55, "2.2.0")] })
+produce
+check("a draft of another version that was ready in production is still there", now("production") == [[57, "inProgress", 0.1], [58, "draft", nil], [55, "completed", nil]])
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(57, "2.3.0", "draft"), out(55, "2.2.0")] })
+produce
+check("and a draft of the same one is no longer needed", now("production") == [[57, "inProgress", 0.1], [55, "completed", nil]])
 
 # What Google really answers about what an app declares, from the issues of fastlane: 29551, 29512 and 19642.
 [
@@ -622,7 +694,7 @@ check("what Google is reviewing isn't taken out of its review without a word", !
   "All developers requesting access to the photo and video permissions are required to tell Google Play about the core functionality of their app",
   "Release artifacts require permissions that are missing from permission declaration."
 ].each do |words|
-  play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: "Google Api Error: Invalid request - #{words}" })
+  play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: words })
   produce
   check("a permission of the app isn't one of the account: «#{words[0, 60]}…»", !@last.include?("doesn't let that account") && @last.include?(words[0, 40]))
 end
@@ -637,10 +709,13 @@ produce
 check("internal testing can also be called «qa»", now("production").first == [57, "inProgress", 0.1])
 
 play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] })
-[{ from: "production" }, { rollout: "30" }, { notes: "x" * 501 }].each do |wrong|
+[{ from: "production" }, { rollout: "101" }, { rollout: "0" }, { rollout: "12.5" }, { notes: "x" * 501 }].each do |wrong|
   produce(**wrong)
   check("#{wrong.keys.first} is looked at before asking anybody", @last.start_with?("stopped: ") && PLAY[:commits].empty?)
 end
+
+produce(rollout: "20")
+check("which parts there are to choose from isn't decided here", now("production").first == [57, "inProgress", 0.2])
 
 # ── Google Play: the staged release ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -675,13 +750,40 @@ stage("100", out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0"))
 check("except to everyone, which Google lets out right away", @lines.none? { |line| line.include?("managed publishing") })
 play({ "production" => [out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] }, reviewing: true)
 @last = run("android google_play_rollout", { to: "50" })
-check("while Google is reviewing, raising it doesn't start that again without a word", !PLAY[:starts_again] || @lines.any? { |line| line.match?(/in review|reviewing/i) })
+check("while Google is reviewing, raising it doesn't start that again", @last.start_with?("stopped: Google Play is reviewing something of this app") && !PLAY[:starts_again] && now("production").first == [57, "inProgress", 0.1])
+@last = run("android google_play_rollout", { to: "halt" })
+says("stopping it doesn't wait for that, and says what it did to the review", "2.3.0 (57) is stopped at 10%: nobody else gets it, and whoever has it keeps it. Google was reviewing something else of this app, and that starts again from the beginning", "La 2.3.0 (57) quedó detenida en el 10%: no le llega a nadie más, y quien la tiene la conserva. Google estaba revisando algo más de esta app, y eso empieza otra vez desde el principio")
+check("and it is stopped", now("production").first == [57, "halted", 0.1] && PLAY[:starts_again])
+play({ "production" => [out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] }, reviewing: true, old: true)
+@last = run("android google_play_rollout", { to: "halt" })
+check("with a client that can't tell, it says that it may have been", @last.end_with?("If Google was reviewing something else of this app, that starts again"))
+play({ "production" => [out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] }, rejected: true)
+@last = run("android google_play_rollout", { to: "halt" })
+says("nor is it told as stopped when Google waits for somebody to send that", "2.3.0 (57) isn't stopped yet, and it still reaches 10%: Google Play saved it, and waits for you to send it to review. Play Console → Publishing overview", "La 2.3.0 (57) todavía no está detenida, y le sigue llegando al 10%: Google Play lo guardó, y espera a que lo mandes a revisión. Play Console → Descripción general de la publicación")
+play({ "production" => [out(58, "2.4.0", "draft"), out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] })
+@last = run("android google_play_rollout", { to: "halt" })
+check("the draft of another one stays when it is stopped", now("production") == [[57, "halted", 0.1], [58, "draft", nil], [55, "completed", nil]])
+play({ "production" => [out(58, "2.4.0", "draft"), out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] }, no: { draft: "Release notes for language es-419 are too long." })
+@last = run("android google_play_rollout", { to: "halt" })
+check("and if Google doesn't take it with that draft, stopping it goes first, and it is said", now("production") == [[57, "halted", 0.1], [55, "completed", nil]] && @lines.any? { |line| line.include?("that draft isn't there any more: 2.4.0 (58)") })
+play({ "production" => [out(58, "2.4.0", "draft"), out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] }, no: { draft: "Release notes for language es-419 are too long." })
+@last = run("android google_play_rollout", { to: "50" })
+check("to more people it doesn't go like that: nobody loses a draft for it", @last.include?("Release notes for language es-419 are too long") && now("production").first == [58, "draft", nil])
+stage("halt", out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0"))
+check("nothing is said of a review when there was none, and it can also wait in managed publishing", @last.end_with?("whoever has it keeps it") && @lines.any? { |line| line.include?("With managed publishing on, it also waits for you") })
+%w[IN_REVIEW NOT_APPROVED NOT_SENT_FOR_REVIEW APPROVED_NOT_PUBLISHED].each do |state|
+  play({ "production" => [out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] }, reviews: { "production" => { 57 => state } })
+  @last = run("android google_play_rollout", { to: "50" })
+  check("one that isn't out yet doesn't go to more people: #{state}", @last.start_with?("stopped: 2.3.0 (57) ") && @last.end_with?("It can't go to more people until it is out.") && PLAY[:commits].empty?)
+  @last = run("android google_play_rollout", { to: "halt" })
+  check("but it can be stopped: #{state}", now("production").first == [57, "halted", 0.1])
+end
 # «You can resume a halted release to any percentage of users»: https://support.google.com/googleplay/android-developer/answer/16285429
 stage("10", out(57, "2.3.0", "halted"), out(55, "2.2.0"))
 check("one that everyone had when it was stopped can come back little by little", now("production").first == [57, "inProgress", 0.1])
 # «updateTrack — which replaces the track's releases wholesale»: TrackManager.kt of gradle-play-publisher, that sends them all.
 stage("50", out(58, "2.4.0", "draft"), out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0"))
-check("the draft that somebody left ready in production is still there after raising another one", now("production").map(&:first).include?(58))
+check("the draft that somebody left ready in production is still there after raising another one", now("production") == [[57, "inProgress", 0.5], [58, "draft", nil], [55, "completed", nil]])
 stage("50", out(58, "2.3.1"), out(57, "2.3.0", "halted", 0.25))
 says("one that was stopped before a newer one that everyone has is over", /it has 2\.3\.1 \(58\), for everyone/, /tiene la 2\.3\.1 \(58\), para todos/)
 stage("50", out(55, "2.2.0"))
@@ -987,10 +1089,13 @@ def build_android(_, code:)
 end
 
 UPLOADED = []
+# Its steps are the ones of supply/lib/supply/uploader.rb.
 def upload_to_play_store(options)
-  # After a rejection Supply answers to Google by itself and says nothing, unless it is told not to: supply/lib/supply/client.rb.
-  raise "Google Api Error: badRequest - Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true." if PLAY[:rejected] && options[:rescue_changes_not_sent_for_review] == false && !options[:changes_not_sent_for_review]
-  PLAY[:starts_again] = true if PLAY[:reviewing] # Supply doesn't know how to ask for anything else.
+  Supply.config = options
+  client = Supply::Client.make_from_config
+  client.begin_edit(package_name: options.fetch(:package_name))
+  client.update_track(options.fetch(:track), AndroidPublisher::Track.new(track: options[:track], releases: [out(options[:version_name][/\((\d+)\)/, 1], options[:version_name][/\A\S+/], options[:release_status])]))
+  options[:validate_only] ? client.abort_current_edit : client.commit_current_edit!
   UPLOADED << options.merge(notes: Dir[File.join(options[:metadata_path], "**/*.txt")].to_h { |file| [file.delete_prefix("#{options[:metadata_path]}/"), File.read(file)] })
 end
 
@@ -1005,10 +1110,15 @@ play({ "friends" => [out(60, "2.3.0")] })
 check("the next number goes after the ones of a closed test with a name of its own", @result["android"] == 61)
 play({}, rejected: true)
 @last = run("android google_play", { track: "alpha" }, android: { "root" => "android", "module" => "app" }, folder: BOX)
-check("when Google keeps it until somebody sends it to review, it doesn't say that the testers have it", !@last.include?("is now in closed testing"))
+says("when Google keeps it until somebody sends it to review, it doesn't say that the testers have it", /\A2\.3\.0 \(58\) is saved in Google Play, and it goes out when you send it to review/, /\ALa 2\.3\.0 \(58\) quedó guardada en Google Play/)
+check("and its number still counts for the next one", @result["android"] == 58 && PLAY[:commits] == [:by_hand])
 play({}, reviewing: true)
 @last = run("android google_play", { track: "internal" }, android: { "root" => "android", "module" => "app" }, folder: BOX)
-check("one for the testers doesn't start again the review of the one for everyone without a word", !PLAY[:starts_again] || @lines.any? { |line| line.match?(/in review|reviewing/i) })
+says("one for the testers doesn't wait for a review, and says that it starts again", "2.3.0 (58) is now in internal testing on Google Play. Google was reviewing something else of this app, and that starts again from the beginning", "La 2.3.0 (58) ya está en la prueba interna de Google Play. Google estaba revisando algo más de esta app, y eso empieza otra vez desde el principio")
+check("and it is there", PLAY[:starts_again] && now("internal").first == [58, "completed", nil])
+play({ "internal" => [out(57, "2.3.0")] })
+@last = run("android google_play", { track: "internal", validate: true }, android: { "root" => "android", "module" => "app" }, folder: BOX)
+check("only to validate it, nothing goes out", PLAY[:commits].empty? && @result == { "android" => 58 })
 
 def native_folder(*); end
 

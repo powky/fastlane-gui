@@ -311,9 +311,38 @@ rescue StandardError => e
   explain_google(e)
 end
 
+# Every number that Google has of the app. One is never good again, whatever track it went to: a closed test with a name of
+# its own, or none any more. The account may not get to see all that was ever uploaded, and the tracks are enough for most.
+def every_play_code
+  play_draft do |client|
+    uploaded = %i[aab_version_codes apks_version_codes].flat_map do |list|
+      client.send(list).to_a
+    rescue StandardError
+      []
+    end
+    [*uploaded, *client.tracks.flat_map { |track| track.releases.to_a.flat_map { |release| release.version_codes.to_a } }].map(&:to_i)
+  end
+end
+
+# What Google answered, whole. When it doesn't go through the client of fastlane, its words are only in the body.
+def words_of_google(error)
+  body = error.body.to_s if error.respond_to?(:body)
+  begin
+    said = JSON.parse(body.to_s).fetch("error")
+    words = [said["message"], *said["details"].to_a.map { |one| one["reason"] }]
+  rescue StandardError
+    words = [body]
+  end
+  [error.message, *words].compact.map { |one| one_line(one) }.reject(&:empty?).uniq.join(" - ")
+end
+
+UNDER_REVIEW = /changes_already_in_review|already have changes in review/i.freeze
+# Only when it talks about the account. The word «permission» alone is also in what it says of the ones that an app asks for.
+NOT_ALLOWED = /does not have permission|insufficient permission|permission_?denied|\bforbidden\b|\bunauthorized\b/i.freeze
+
 # A «no» of Google, in words that say what to do. Publishing to everyone takes a permission of its own.
 def explain_google(error, to_everyone: false)
-  case error.message
+  case words_of_google(error)
   when /package not found/i
     stop!(
       "Google Play doesn't know #{android_package} yet. The first version is uploaded by hand in Play Console; from the second on, it goes out from here.",
@@ -324,7 +353,12 @@ def explain_google(error, to_everyone: false)
       "#{android_package} is still a draft in Google Play. Finish what the Dashboard of Play Console asks for, and release it there by hand the first time; from then on, it goes out from here.",
       "#{android_package} todavía es un borrador en Google Play. Completa lo que pide el Panel de Play Console y lánzala ahí a mano la primera vez; las demás ya salen de aquí."
     )
-  when /permission|forbidden|unauthorized/i
+  when UNDER_REVIEW
+    stop!(
+      "Google Play is reviewing something of this app, and this would take it out of its review and start it again. Nothing was changed: launch this again when it ends. How it goes is in Play Console → Publishing overview.",
+      "Google Play está revisando algo de esta app, y esto lo sacaría de la revisión y la empezaría otra vez. No se cambió nada: lanza esto otra vez cuando termine. Cómo va está en Play Console → Descripción general de la publicación."
+    )
+  when NOT_ALLOWED
     if to_everyone
       stop!(
         "Google Play doesn't let that account release to production. In Play Console → Users and permissions → its email → App permissions, turn on 'Release to production, exclude devices, and use Play App Signing'.",
@@ -336,7 +370,9 @@ def explain_google(error, to_everyone: false)
       "Google Play no deja entrar a #{android_package} con esa cuenta. Invita su correo en Play Console → Usuarios y permisos, con «Lanzar apps para segmentos de prueba»."
     )
   else
-    raise error
+    raise error unless error.respond_to?(:body)
+    # As supply says it, which is what the panel knows how to explain: shared/troubles.mjs.
+    stop!("Google Api Error: #{words_of_google(error)}", "Google Api Error: #{words_of_google(error)}")
   end
 end
 
@@ -477,7 +513,7 @@ platform :android do
     stop!("#{track} is not a testing track", "#{track} no es un segmento de prueba") unless %w[internal alpha].include?(track)
     stop!("What's new is longer than #{NOTES_LIMIT} characters", "Las novedades pasan de #{NOTES_LIMIT} caracteres") if notes.length > NOTES_LIMIT
     # Asked before building: a key without access, or an app Google doesn't know, shows up in seconds.
-    last = [settings["lastAndroid"].to_i, *TRACKS.keys.flat_map { |name| play_codes(name) }].max
+    last = [settings["lastAndroid"].to_i, *every_play_code].max
     built = build_android(%w[aab], code: last + 1).first
     code = built["versionCode"].to_i
     stop!("The bundle is of #{built['package']}, not of #{android_package}", "El bundle es de #{built['package']}, no de #{android_package}") if built["package"] && built["package"] != android_package
@@ -488,7 +524,7 @@ platform :android do
       )
     end
     version = built["versionName"]
-    Dir.mktmpdir do |folder|
+    sent = Dir.mktmpdir do |folder|
       unless notes.empty?
         # Google shows the notes in the language of the listing, and turns down the ones it doesn't have.
         language = play_language
@@ -496,7 +532,7 @@ platform :android do
         File.write(File.join(folder, language, "changelogs", "#{code}.txt"), notes)
       end
       mapping = kind == "flutter" ? nil : Dir[File.join(android_folder, android["module"], "build", "outputs", "mapping", variant, "mapping.txt")].first
-      upload_to_play_store(
+      upload_to_testers(
         {
           package_name: android_package, json_key: play_key, aab: built[:file], mapping: mapping, track: track, release_status: "completed",
           version_name: "#{version} (#{code})", metadata_path: folder, skip_upload_apk: true, skip_upload_metadata: true, skip_upload_images: true, skip_upload_screenshots: true,
@@ -505,7 +541,11 @@ platform :android do
       )
     end
     next leave_result("android" => code) if options[:validate]
-    finish("#{version} (#{code}) is now in #{TRACKS[track][0].downcase} on Google Play", "La #{version} (#{code}) ya está en la #{TRACKS[track][1].downcase} de Google Play", "android" => code)
+    next finish_by_hand("#{version} (#{code})", "android" => code) if sent && sent[:by_hand]
+    finish(
+      "#{version} (#{code}) is now in #{TRACKS[track][0].downcase} on Google Play#{started_again(sent)[0]}",
+      "La #{version} (#{code}) ya está en la #{TRACKS[track][1].downcase} de Google Play#{started_again(sent)[1]}", "android" => code
+    )
   end
 
   desc "What is in each track. It changes nothing"
@@ -757,8 +797,13 @@ end
 # ── To everyone, on Google Play ────────────────────────────────────────────────────────────────────────────────────────
 
 # What a track has, without the empty ones that Google also answers with.
-def releases_in(tracks, name)
-  (tracks.find { |track| track.track == name }&.releases || []).select { |release| release.version_codes.to_a.any? }
+def releases_in(tracks, *names)
+  tracks.select { |track| names.include?(track.track) }.flat_map { |track| track.releases.to_a }.select { |release| release.version_codes.to_a.any? }
+end
+
+# Google calls internal testing in two ways: https://developers.google.com/android-publisher/tracks
+def names_of(track)
+  track == "internal" ? %w[internal qa] : [track]
 end
 
 # Google gives the codes as texts, and a release can have several: one for each kind of phone.
@@ -784,43 +829,123 @@ def reaching(release, percent)
   release.user_fraction = percent == 100 ? nil : percent / 100.0
 end
 
+# How Google has the releases of a track, by their number: what it is reviewing, what it turned down and what waits for
+# somebody. A draft shows them as they will be, so it is asked apart. Nothing, when Google doesn't say or this fastlane is
+# older than that question (its newest ones have it since 2026): what isn't known isn't guessed.
+def reviews_in(client, *names)
+  google = client.client
+  return {} unless google.respond_to?(:list_application_track_releases)
+  names.each_with_object({}) do |name, all|
+    google.list_application_track_releases("applications/#{android_package}/tracks/#{name}").releases.to_a.each do |one|
+      state = one.release_lifecycle_state.to_s.sub("RELEASE_LIFECYCLE_STATE_", "")
+      # A change of one that is already out is reviewed too, and that is what matters of it now.
+      one.active_artifacts.to_a.each { |artifact| all[artifact.version_code.to_i] = state unless state == "PUBLISHED" && all.key?(artifact.version_code.to_i) }
+    end
+  end
+rescue StandardError
+  {}
+end
+
+# What there is to say of a release that isn't out yet, to go after its name. The rest have nothing to say.
+PLAY_REVIEWS = {
+  "IN_REVIEW" => ["is being reviewed by Google", "la está revisando Google"],
+  "NOT_APPROVED" => ["was turned down by Google. Look at why in Play Console → Publishing overview", "la rechazó Google. Mira por qué en Play Console → Descripción general de la publicación"],
+  "NOT_SENT_FOR_REVIEW" => ["is saved, and waits for somebody to send it to review: Play Console → Publishing overview", "está guardada, y espera a que alguien la mande a revisión: Play Console → Descripción general de la publicación"],
+  "APPROVED_NOT_PUBLISHED" => ["is approved, and waits for somebody to publish it: Play Console → Publishing overview", "está aprobada, y espera a que alguien la publique: Play Console → Descripción general de la publicación"]
+}.freeze
+
 # Puts a release in production, in the place of whatever was going out little by little. Google keeps the ones that everyone
-# already has without being told. True when it goes on by itself from here.
-def put_in_production(release)
+# already has without being told, but not a draft that somebody left ready there: `drafts` go along. With `stops` it is to
+# stop one, and nothing gets in the way of that: neither a review nor one of those drafts. Returns what `commit_play` says.
+def put_in_production(release, drafts: [], stops: false)
+  others = drafts.reject { |one| code_of(one) == code_of(release) }
   play_draft(to_everyone: true) do |client|
-    client.update_track("production", AndroidPublisher::Track.new(track: "production", releases: [release]))
-    commit_play(client)
+    put = lambda do |releases|
+      client.update_track("production", AndroidPublisher::Track.new(track: "production", releases: releases))
+      commit_play(client, over_a_review: stops)
+    end
+    begin
+      put.call([release, *others])
+    rescue StandardError
+      raise unless stops && others.any?
+      sent = put.call([release])
+      names = others.map { |one| release_title(one) }.join(", ")
+      UI.important(say("Google Play didn't take it with the draft that was in production, so that draft isn't there any more: #{names}. Its bundle still is", "Google Play no lo aceptó con el borrador que había en producción, así que ese borrador ya no está: #{names}. Su bundle sí"))
+      sent
+    end
   end
 end
 
-# After a rejection Google only takes changes that wait for somebody to send them to review by hand. Supply answers to that
-# by itself and says nothing, and nobody would know that the version isn't going anywhere.
-def commit_play(client)
-  known = Supply::Options.available_options.map(&:key)
-  Supply.config[:rescue_changes_not_sent_for_review] = false if known.include?(:rescue_changes_not_sent_for_review)
-  client.commit_current_edit!
-  true
-rescue StandardError => e
-  raise unless e.message.match?(/set the query parameter changesNotSentForReview to true/i) && known.include?(:changes_not_sent_for_review)
-  Supply.config[:changes_not_sent_for_review] = true
-  client.commit_current_edit!
-  false
+# Sends what is in a draft. Everything that these lanes change in Google Play goes out through here.
+#
+# Unless it is told otherwise, sending anything takes out of its review whatever Google was looking at, and starts all of it
+# again: https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit. So it asks for a no instead, and only
+# goes over it with `over_a_review`. And after a rejection Google only takes changes that wait for somebody to send them to
+# review: Supply answers to that by itself and says nothing, and nobody would know that they aren't going anywhere.
+#
+# Returns { by_hand:, again: }: whether somebody has to send it, and whether it started a review again, which is nil when a
+# client of Google from before that question can't tell.
+def commit_play(client, app: android_package, over_a_review: false)
+  google, edit = client.client, client.current_edit.id
+  can_tell = google.method(:commit_edit).parameters.any? { |_, name| name == :changes_in_review_behavior }
+  ask = can_tell ? { changes_in_review_behavior: "ERROR_IF_IN_REVIEW" } : {}
+  sent = { by_hand: false, again: can_tell ? false : nil }
+  begin
+    google.commit_edit(app, edit, **ask)
+  rescue StandardError => e
+    case words_of_google(e)
+    when /already been successfully committed/i
+      nil # The answer got lost on the way, and its client sent it again.
+    when /set the query parameter changesNotSentForReview to true/i
+      raise if ask[:changes_not_sent_for_review]
+      sent[:by_hand] = ask[:changes_not_sent_for_review] = true
+      retry
+    when UNDER_REVIEW
+      raise unless over_a_review && ask.delete(:changes_in_review_behavior)
+      sent[:again] = true
+      retry
+    else
+      raise
+    end
+  end
+  client.current_edit = client.current_package_name = nil
+  sent
 end
 
-def finish_by_hand(title)
+# What the upload to the testers is done with. It is the action of fastlane, which knows how to send a bundle with its
+# mapping and its notes, but its draft goes out like the ones of the rest of these lanes.
+def upload_to_testers(options)
+  require "supply"
+  send_it, sent = method(:commit_play), nil
+  Supply::Client.prepend(Module.new { define_method(:commit_current_edit!) { sent = send_it.call(self, over_a_review: true) } })
+  upload_to_play_store(options)
+  sent
+end
+
+# What to add to a sentence when what was sent took something out of the review of Google. It is said, and nobody has to find
+# out days later that it is at the end of the line.
+def started_again(sent)
+  return ["", ""] unless sent && sent[:again] != false
+  return [". If Google was reviewing something else of this app, that starts again", ". Si Google estaba revisando algo más de esta app, eso empieza otra vez"] if sent[:again].nil?
+  [". Google was reviewing something else of this app, and that starts again from the beginning", ". Google estaba revisando algo más de esta app, y eso empieza otra vez desde el principio"]
+end
+
+def finish_by_hand(title, numbers = {})
   finish(
     "#{title} is saved in Google Play, and it goes out when you send it to review: Play Console → Publishing overview",
-    "La #{title} quedó guardada en Google Play, y sale cuando la mandes a revisión: Play Console → Descripción general de la publicación"
+    "La #{title} quedó guardada en Google Play, y sale cuando la mandes a revisión: Play Console → Descripción general de la publicación", numbers
   )
 end
 
-# Google doesn't tell whether an app has it on, and with it what we say that goes out waits for one more click.
+# Google doesn't tell whether an app has it on, and with it what we say that goes out waits for one more click. Of a release
+# that is stopped, its help doesn't say whether that waits too, so it is said as well.
 def note_about_managed_publishing
   UI.message(say("With managed publishing on, it also waits for you to publish it: Play Console → Publishing overview", "Si tienes activada la publicación administrada, además espera a que la publiques: Play Console → Descripción general de la publicación"))
 end
 
-# Why a release has nothing to do in production: it is already there, or people have a newer one.
-def already_in_production!(release, newest)
+# Why a release has nothing to do in production: it is already there, or people have a newer one. `review` is how Google has
+# the one of production.
+def already_in_production!(release, newest, review)
   title, there, now = release_title(release), release_title(newest), percent_of(newest)
   if code_of(newest) > code_of(release)
     stop!(
@@ -828,6 +953,8 @@ def already_in_production!(release, newest)
       "Producción ya tiene la #{there}, que es más nueva que la #{title}. Publica primero una versión nueva para tus testers."
     )
   end
+  english, spanish = PLAY_REVIEWS[review]
+  stop!("#{title} is already in production, and it #{english}.", "La #{title} ya está en producción, y #{spanish}.") if english
   case newest.status
   when "inProgress"
     stop!("#{title} is already going out in production, to #{now}%. To change that, use 'Staged release on Google Play'.", "La #{title} ya está saliendo en producción, al #{now}%. Para cambiarlo, usa «Lanzamiento en etapas en Google Play».")
@@ -843,15 +970,16 @@ platform :android do
   lane :google_play_production do |options|
     settings(options)
     from = options.fetch(:from, "internal").to_s
-    percent = options.fetch(:rollout, "10").to_i
+    # Which parts there are to choose from is said in shared/recipes.mjs.
+    percent = Integer(options.fetch(:rollout, "10"), exception: false)
     notes = options[:notes].to_s.strip
     stop!("#{from} is not a testing track", "#{from} no es un segmento de prueba") unless %w[internal alpha beta].include?(from)
-    stop!("It can go out to 5, 10, 25, 50 or 100%", "Puede salir al 5, 10, 25, 50 o 100%") unless [5, 10, 25, 50, 100].include?(percent)
+    stop!("It can go out to a whole percentage, from 1 to 100", "Puede salir a un porcentaje entero, del 1 al 100") unless (1..100).cover?(percent || 0)
     stop!("What's new is longer than #{NOTES_LIMIT} characters", "Las novedades pasan de #{NOTES_LIMIT} caracteres") if notes.length > NOTES_LIMIT
 
     heading("Checking Google Play", "Revisando Google Play")
-    tracks, language = play_draft { |client| [client.tracks, default_language(client)] }
-    release = releases_in(tracks, from).select { |one| one.status == "completed" }.max_by { |one| code_of(one) }
+    tracks, language, tested, sold = play_draft { |client| [client.tracks, default_language(client), reviews_in(client, *names_of(from)), reviews_in(client, "production")] }
+    release = releases_in(tracks, *names_of(from)).select { |one| one.status == "completed" }.max_by { |one| code_of(one) }
     unless release
       stop!(
         "#{TRACKS[from][0]} doesn't have a version that all of its testers can get. Publish one there first, try it, and then take it to production.",
@@ -859,9 +987,11 @@ platform :android do
       )
     end
     title = release_title(release)
-    live = releases_in(tracks, "production").reject { |one| one.status == "draft" }
+    english, spanish = PLAY_REVIEWS[tested[code_of(release)]]
+    stop!("#{title} #{english}. It can go to production once its testers have it.", "La #{title} #{spanish}. Puede ir a producción cuando la tengan sus testers.") if english
+    drafts, live = releases_in(tracks, "production").partition { |one| one.status == "draft" }
     newest = live.max_by { |one| code_of(one) }
-    already_in_production!(release, newest) if newest && code_of(newest) >= code_of(release)
+    already_in_production!(release, newest, sold[code_of(newest)]) if newest && code_of(newest) >= code_of(release)
     if live.empty? && percent < 100
       stop!(
         "#{title} would be the first version in production, and Google only lets an update go out little by little. Choose 'Everyone'.",
@@ -881,7 +1011,7 @@ platform :android do
     reaching(release, percent)
     # The rest of what the version says goes along, in every other language. Its mapping is of the code, so it is already there.
     release.release_notes = [AndroidPublisher::LocalizedText.new(language: language, text: notes), *release.release_notes.to_a.reject { |one| one.language == language }] unless notes.empty?
-    next finish_by_hand(title) unless put_in_production(release)
+    next finish_by_hand(title) if put_in_production(release, drafts: drafts)[:by_hand]
     note_about_managed_publishing
     if percent == 100
       finish("#{title} goes out to everyone on Google Play, as soon as Google reviews it", "La #{title} les llega a todos en Google Play en cuanto Google la revise")
@@ -894,10 +1024,12 @@ platform :android do
   lane :google_play_rollout do |options|
     settings(options)
     to = options.fetch(:to, "50").to_s
-    stop!("It can go to 10, 25, 50 or 100%, or be stopped with 'halt'", "Puede pasar al 10, 25, 50 o 100%, o detenerse con «halt»") unless %w[10 25 50 100 halt].include?(to)
+    percent = to == "halt" ? 0 : Integer(to, exception: false)
+    stop!("It can go to a whole percentage, from 1 to 100, or be stopped with 'halt'", "Puede pasar a un porcentaje entero, del 1 al 100, o detenerse con «halt»") unless to == "halt" || (1..100).cover?(percent || 0)
 
     heading("Checking Google Play", "Revisando Google Play")
-    live = releases_in(play_draft(&:tracks), "production").reject { |one| one.status == "draft" }
+    tracks, reviews = play_draft { |client| [client.tracks, reviews_in(client, "production")] }
+    drafts, live = releases_in(tracks, "production").partition { |one| one.status == "draft" }
     there = live.select { |one| one.status == "completed" }.max_by { |one| code_of(one) }
     # One that was stopped long ago, and that everyone already has a newer one than, is over.
     release = live.select { |one| %w[inProgress halted].include?(one.status) && (there.nil? || code_of(one) > code_of(there)) }.max_by { |one| code_of(one) }
@@ -908,12 +1040,15 @@ platform :android do
       )
     end
     title, now, halted = release_title(release), percent_of(release), release.status == "halted"
-    percent = to.to_i
+    english, spanish = PLAY_REVIEWS[reviews[code_of(release)]]
     if to == "halt"
       next finish("#{title} was already stopped at #{now}%: nobody else gets it", "La #{title} ya estaba detenida en el #{now}%: no le llega a nadie más") if halted
       # Google wants to know at which part it stops, and that is the one that it already has.
       release.status = "halted"
-    elsif percent < now
+    elsif english
+      stop!("#{title} #{english}. It can't go to more people until it is out.", "La #{title} #{spanish}. No puede llegarle a más gente hasta que salga.")
+    # One that everybody had when it was stopped can come back little by little: it is said by its help, answer/16285429.
+    elsif percent < now && !(halted && release.user_fraction.nil?)
       stop!(
         "#{title} already got to #{now}%, and it can only grow: whoever has it keeps it.#{" To stop it, choose 'Nobody else'." unless halted}",
         "La #{title} ya llegó al #{now}%, y solo puede crecer: quien la tiene la conserva.#{' Para detenerla, elige «Nadie más».' unless halted}"
@@ -925,11 +1060,19 @@ platform :android do
     end
 
     heading("Changing who gets it", "Cambiando a quién le llega")
-    next finish_by_hand(title) unless put_in_production(release)
+    sent = put_in_production(release, drafts: drafts, stops: to == "halt")
+    if sent[:by_hand] && to == "halt"
+      next finish(
+        "#{title} isn't stopped yet, and it still reaches #{now}%: Google Play saved it, and waits for you to send it to review. Play Console → Publishing overview",
+        "La #{title} todavía no está detenida, y le sigue llegando al #{now}%: Google Play lo guardó, y espera a que lo mandes a revisión. Play Console → Descripción general de la publicación"
+      )
+    end
+    next finish_by_hand(title) if sent[:by_hand]
     # To everyone it goes right away, also with that.
-    note_about_managed_publishing unless [0, 100].include?(percent)
+    note_about_managed_publishing unless percent == 100
     if to == "halt"
-      finish("#{title} is stopped at #{now}%: nobody else gets it, and whoever has it keeps it", "La #{title} quedó detenida en el #{now}%: no le llega a nadie más, y quien la tiene la conserva")
+      english, spanish = started_again(sent)
+      finish("#{title} is stopped at #{now}%: nobody else gets it, and whoever has it keeps it#{english}", "La #{title} quedó detenida en el #{now}%: no le llega a nadie más, y quien la tiene la conserva#{spanish}")
     elsif percent == 100
       finish("#{title} now reaches everyone who has the app", "La #{title} ya les llega a todos los que tienen la app")
     else
