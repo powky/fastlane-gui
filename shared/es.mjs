@@ -1312,6 +1312,7 @@ export const ES = {
   'Your phone has no way in: the panel only answers to this computer. To open it to your network: fastlane-gui phone': 'Tu teléfono no tiene cómo entrar: el panel solo le responde a esta computadora. Para abrirlo a tu red: fastlane-gui phone',
   '{0}, {1}. The link lasts {2}, and opens it for whoever has it.': '{0}, {1}. El enlace dura {2} y se lo abre a quien lo tenga.',
   'It is no longer as it was when it was asked. What goes out is how it is now.': 'Ya no está como cuando se pidió. Lo que sale es como está ahora.',
+  "What it changes couldn't be brought, so nobody can say yes to it yet: {0}": 'No pude traer lo que cambia, así que todavía nadie puede decir que sí: {0}',
   'Your Mac is offline: this is what it said last.': 'Tu Mac no está conectada: esto es lo último que dijo.',
   'This reaches everyone. Publish it?': 'Esto les llega a todos. ¿Lo publico?',
   'What\'s new is being written now. Wait and read it with: fastlane-gui notes {0}. To publish without it, add --{1} ""': 'Las novedades se están redactando ahora. Espera y léelas con: fastlane-gui notes {0}. Para publicar sin ellas, agrega --{1} ""',
@@ -1461,6 +1462,7 @@ export const ES = {
   'Looking at what changed': 'Mirando qué cambió',
   'One more change waits for the next version of the App Store': 'Otro cambio espera a la próxima versión de la App Store',
   '{0} more changes wait for the next version of the App Store': 'Otros {0} cambios esperan a la próxima versión de la App Store',
+  'Try again': 'Probar otra vez',
   'Store listing': 'Ficha de la tienda',
   'Languages: {0}': 'Idiomas: {0}',
   'Its name, its texts and its screenshots, as people see them.': 'Su nombre, sus textos y sus capturas, como los ve la gente.',
@@ -1546,7 +1548,6 @@ export const ES = {
   // web/js/phone-code.js
   'Code to download {0}': 'Código para descargar {0}',
   'It works until {0}': 'Sirve hasta las {0}',
-  'Try again': 'Probar otra vez',
   'That link is over': 'Ese enlace venció',
   'Make another one': 'Hacer otro',
   'To take it to your phone with a code': 'Para pasarlo a tu teléfono con un código',

@@ -211,7 +211,7 @@ async function permit(run) {
     say(`${bold(nameOf(run.app))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(`${run.id}, ${t(when(run.requestedAt))}`)}`);
     if (run.note) say(yellow(`! ${t(run.note)}`));
     showFacts(facts);
-    await showListing(run);
+    await showListing(run).catch((error) => fail(`What it changes couldn't be brought, so nobody can say yes to it yet: ${t(error.message)}`));
     await showMoved(run, moved);
     if (!online) say(yellow(`! ${t('Your Mac is offline: this is what it said last.')}`));
     else if (ahead) say(dim(written(ahead)));
@@ -288,7 +288,8 @@ async function launch(app, action, given, { detach, log, limit }) {
     say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
     say(written(sentenceOf(app, action, run.inputs, { code: run.asked?.git, versions: run.asked?.versions })));
     showNotes(run);
-    await showListing(run);
+    // It waits all the same, and whoever says yes to it sees it then.
+    await showListing(run).catch(() => {});
   }
   return followRun(run, { log, limit });
 }

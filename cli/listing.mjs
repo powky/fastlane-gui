@@ -155,7 +155,7 @@ export function showChanges(platform, changes) {
 /** What a job takes to its store, or null when it doesn't take any of this. */
 export async function listingOf(run) {
   const action = apps.get(run.app)?.actions.find((one) => one.id === run.action);
-  return RECIPES[action?.recipe]?.listing ? client.get(`/api/runs/${run.id}/listing`).catch(() => null) : null;
+  return RECIPES[action?.recipe]?.listing ? client.get(`/api/runs/${run.id}/listing`) : null;
 }
 
 const short = (text, most) => {

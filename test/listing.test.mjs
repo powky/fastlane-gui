@@ -3,7 +3,7 @@
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -122,6 +122,8 @@ function fill() {
 // ── the panel and the Mac ────────────────────────────────────────────────────────────────────────────────────────────
 
 let panel, server, socket, port, agent, web, folder;
+/** What the command asks for and doesn't get. */
+let cut = null;
 async function call(method, route, { token = web, json, body } = {}) {
   const answer = await real(`http://127.0.0.1:${port}${route}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : body, duplex: 'half' });
   const type = answer.headers.get('content-type') ?? '';
@@ -177,7 +179,7 @@ if (fs.existsSync(${JSON.stringify(path.join(box, 'fails'))})) { console.error('
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   ({ port } = server.address());
   // The command goes through a file, as in a real installation.
-  socket = http.createServer(panel.handle).on('connection', (connection) => (connection.fromSocket = true));
+  socket = http.createServer((req, res) => (cut?.test(req.url) ? res.writeHead(500, { 'Content-Type': 'application/json' }).end('{"error":"Something failed in the panel"}') : panel.handle(req, res))).on('connection', (connection) => (connection.fromSocket = true));
   await new Promise((resolve) => socket.listen(path.join(base, 'panel.sock'), resolve));
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, log: () => {} });
   await agent.start();
@@ -566,6 +568,20 @@ const cli = (args, text = '') =>
     child.stdin.end(text);
   });
 
+const HAS_TERMINAL = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0;
+/** The same with a person at the keyboard, who says yes to what it asks. */
+const atTerminal = (...args) => new Promise((resolve) => {
+  const child = spawn('script', ['-qec', [process.execPath, path.join(ROOT, 'bin/fastlane-gui'), ...args].map((part) => `'${part}'`).join(' '), '/dev/null'], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1', TERM: 'dumb' } });
+  let [out, said] = ['', false];
+  child.stdout.on('data', (data) => {
+    out += data;
+    if (said || !out.includes('[y/N]')) return;
+    said = true;
+    child.stdin.write('y\n');
+  });
+  child.on('close', (code) => resolve({ code, out }));
+});
+
 test('the command says what each store has, and changes it one field at a time', async () => {
   await read('android');
   await read('ios');
@@ -634,6 +650,21 @@ test('asked from the command, it waits for a person and says what changes', asyn
   const [run] = (await call('GET', '/api/state')).body.active;
   assert.equal((await cli(['approve', run.id])).code, 3, 'and a program does not give it');
   await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('android');
+});
+
+test('nobody is asked for a yes to changes that could not be brought', { skip: !HAS_TERMINAL && 'there is no terminal here' }, async () => {
+  good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: maps' }));
+  const { run } = good(await ask('google-play-listing', {}, TOKEN));
+  cut = /\/listing$/;
+  const failed = await atTerminal('approve', run.id);
+  cut = null;
+  assert.match(failed.out, /What it changes couldn't be brought, so nobody can say yes to it yet: Something failed in the panel/);
+  assert.doesNotMatch(failed.out, /Publish it\?/);
+  assert.equal((await call('GET', `/api/runs/${run.id}`)).body.run.status, 'waiting');
+  const { out } = await atTerminal('approve', run.id);
+  assert.match(out, /- Trail\s+\+ Trail: maps[\s\S]*Publish it\?/, 'and with them in front it goes on');
+  await ended(run.id);
   await discard('android');
 });
 
