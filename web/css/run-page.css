@@ -38,7 +38,7 @@
 .run-page .now { gap: 20px; }
 /* The answer goes after everything that it is about, with room between the no and the yes. When all of it doesn't fit in the
    window, it stays at hand and the rest goes by behind. */
-.run-page .answer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 14px 0 calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--page); }
+.run-page .answer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 0 calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--page); }
 .run-page .once-more { margin-top: 4px; }
 .run-page[data-layout='good'] .run-body { grid-template-columns: minmax(0, 1fr) 320px; gap: 26px 32px; }
 .run-page[data-layout='good'] .run-parts { grid-column: 1 / -1; }

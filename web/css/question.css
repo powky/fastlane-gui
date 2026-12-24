@@ -57,7 +57,7 @@ dialog:has(.question) { width: min(600px, calc(100vw - 32px)); }
 /* How many people get it: every part in one line, and what the chosen one means under it. */
 .in-a-row { display: flex; flex-direction: column; gap: 8px; }
 .in-a-row .segmented { align-self: stretch; }
-.in-a-row .segmented button { flex: 1 1 auto; padding: 0 clamp(4px, 2vw, 13px); }
+.in-a-row .segmented button { flex: 1 1 auto; min-width: 44px; padding: 0 clamp(4px, 2vw, 13px); }
 .meanings { display: grid; }
 .meanings small { grid-area: 1 / 1; visibility: hidden; color: var(--ink-2); }
 .meanings .on { visibility: visible; }
