@@ -111,7 +111,7 @@ export function demoStores(agent, { published, sold = false }) {
     async read(id, platform) {
       const there = stores[`${id} ${platform}`];
       await new Promise((resolve) => setTimeout(resolve, 900));
-      if (!there) throw new DefinitionError(`Google Play doesn't know ${id} yet. The first version is uploaded by hand in Play Console`);
+      if (!there) throw new DefinitionError(`Google Play doesn't know ${agent.apps.get(id).packages[platform]} yet. The first version is uploaded by hand in Play Console`);
       if (going?.at === `${id} ${platform}` && fs.existsSync(published)) {
         for (const { language, texts, pictures } of going.languages) {
           const one = (there.languages[language] ??= { texts: {}, pictures: {} });
@@ -143,6 +143,7 @@ export function demoStores(agent, { published, sold = false }) {
 
 /** What somebody changed and didn't publish. `call(method, route, body)` asks the panel. */
 export async function demoChanges(call, store) {
+  if (!store.app('trail')) return;
   // This one was written before somebody changed it in Play Console.
   store.setDraft('roast', 'android', 'es-419', 'title', 'Roast: pide tu café', 'Roast');
   for (const [app, platform] of [['trail', 'android'], ['trail', 'ios'], ['roast', 'android']]) await call('POST', `/api/apps/${app}/listing/read`, JSON.stringify({ platform }));
