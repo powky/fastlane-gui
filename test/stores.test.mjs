@@ -149,7 +149,7 @@ test('when Google Play says no, it says why, and nothing of the key comes out', 
 });
 
 /** What App Store Connect would answer with these builds and versions, each one in the words of Apple. */
-const connect = ({ builds = [], versions = [], sent = [], shop = [], more = [] }) => {
+const connect = ({ builds = [], uploads = [], versions = [], sent = [], shop = [], more = [] }) => {
   const link = (type, id) => ({ data: { type, id } });
   return [
     ...more,
@@ -159,6 +159,7 @@ const connect = ({ builds = [], versions = [], sent = [], shop = [], more = [] }
       data: builds.map(([, build, attributes], i) => ({ type: 'builds', id: `b${i}`, attributes: { version: build, uploadedDate: '2026-12-20T10:00:00-07:00', expired: false, processingState: 'VALID', ...attributes }, relationships: { preReleaseVersion: link('preReleaseVersions', `p${i}`), buildBetaDetail: link('buildBetaDetails', `d${i}`) } })),
       included: builds.flatMap(([version, , , internal, external], i) => [{ type: 'preReleaseVersions', id: `p${i}`, attributes: { version } }, { type: 'buildBetaDetails', id: `d${i}`, attributes: { internalBuildState: internal, externalBuildState: external } }]),
     }],
+    [/\/v1\/apps\/77\/buildUploads\?/, { data: uploads.map(([version, build, state, uploadedDate, ...errors]) => ({ type: 'buildUploads', attributes: { cfBundleShortVersionString: version, cfBundleVersion: build, uploadedDate, state: { state, errors: errors.map((description) => ({ code: '90683', description })), warnings: [], infos: [] } } })) }],
     [/\/v1\/apps\/77\/appStoreVersions\?/, {
       data: versions.map(([version, state, attributes, , phased], i) => ({ type: 'appStoreVersions', id: `v${i}`, attributes: { versionString: version, appVersionState: state, releaseType: 'AFTER_APPROVAL', ...attributes }, relationships: { build: link('builds', `vb${i}`), appStoreVersionPhasedRelease: phased ? link('appStoreVersionPhasedReleases', `f${i}`) : { data: null } } })),
       included: versions.flatMap(([, , , build, phased], i) => [{ type: 'builds', id: `vb${i}`, attributes: { version: build } }, ...(phased ? [{ type: 'appStoreVersionPhasedReleases', id: `f${i}`, attributes: phased }] : [])]),
@@ -183,6 +184,22 @@ test('each state of a build of TestFlight, in few words', async () => {
   for (const [attributes, internal, external, state, outside] of states) {
     const { said } = await inStore({ builds: [['2.3.0', '61', attributes, internal, external]] });
     assert.deepEqual([said.testflight[0].state, said.testflight[0].outside], [state, outside], JSON.stringify([attributes, internal, external]));
+  }
+});
+
+test('what was just uploaded is there before it is a build, and when Apple refuses it, with its reason', async () => {
+  const builds = [['2.3.0', '61', {}, 'IN_BETA_TESTING']];
+  const uploaded = async (...uploads) => (await inStore({ builds, uploads })).said.testflight.map((one) => [one.version, one.build, one.state, one.why]);
+  const [before, later] = ['2026-12-19T10:00:00-07:00', '2026-12-21T10:00:00-07:00'];
+  const ready = ['2.3.0', 61, 'ready', null];
+  assert.deepEqual(await uploaded(['2.3.0', '62', 'PROCESSING', later]), [['2.3.0', 62, 'processing', null], ready]);
+  assert.deepEqual(await uploaded(['2.3.0', '62', 'FAILED', later, 'Missing Purpose String.', 'Invalid Icon.']), [['2.3.0', 62, 'failed', 'Missing Purpose String. Invalid Icon.'], ready]);
+  assert.deepEqual(await uploaded(['2.4.0', '1', 'FAILED', before, 'Invalid Icon.']), [ready], 'another one arrived since: it is over');
+  assert.deepEqual(await uploaded(['2.3.0', '61', 'PROCESSING', later]), [ready], 'it already is a build');
+  // An account that can't see them, or an answer that isn't the one of always, takes nothing away.
+  for (const odd of [{ status: 403, body: { errors: [{ detail: 'no' }] } }, { data: 'x' }, { data: [{}] }, {}]) {
+    const { said } = await inStore({ builds, more: [[/buildUploads/, odd]] });
+    assert.deepEqual([said.error, said.testflight.length], [null, 1], JSON.stringify(odd));
   }
 });
 

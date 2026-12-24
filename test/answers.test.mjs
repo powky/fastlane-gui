@@ -112,7 +112,7 @@ after(async () => {
 });
 
 test('the stores are asked when somebody opens an app, and what they said stays', async () => {
-  assert.deepEqual(await now(), { askedAt: null, asking: false, trouble: null, android: null, ios: null }, 'looking at the list of apps asks nothing');
+  assert.deepEqual(await now(), { askedAt: null, lasts: 10 * MINUTE, asking: false, trouble: null, android: null, ios: null }, 'looking at the list of apps asks nothing');
   assert.equal(count(), 0);
   const first = (await call('GET', '/api/apps/shop/stores')).body;
   assert.deepEqual([first.asking, first.askedAt], [true, null], 'it answers right away, without making anybody wait');
@@ -259,11 +259,39 @@ test('a moment after something is published, the stores are asked again on their
   await until(() => count() === before + 4, 'the stores to be asked');
   const production = async () => (await settled()).android.tracks.find((one) => one.track === 'production').releases.map((one) => [one.build, one.at]);
   assert.deepEqual(await production(), [[57, everyone.endedAt], [55, null]]);
-  // It is raised, and it is still there since the same day.
-  said.android = google({ production: [release('2.3.0', 57)] });
+  // With more people it is there since the same day. And with all of them, since that: it isn't when it started.
+  said.android = google({ production: [release('2.3.0', 57, 'inProgress', { fraction: 0.5 }), release('2.2.0', 55)] });
   await ended((await run('everyone')).id);
   await until(() => count() === before + 6, 'the stores to be asked');
-  assert.deepEqual(await production(), [[57, everyone.endedAt]]);
+  assert.deepEqual(await production(), [[57, everyone.endedAt], [55, null]]);
+  said.android = google({ production: [release('2.3.0', 57)] });
+  const all = await ended((await run('everyone')).id);
+  await until(() => count() === before + 8, 'the stores to be asked');
+  assert.deepEqual(await production(), [[57, all.endedAt]]);
+  assert.equal((await now()).android.tracks[0].releases[0].staged, true);
+});
+
+test('what a store takes a while to notice is asked for again, and what is raised by hand has no date', async () => {
+  // The first answer after a job can be from before it, so a minute later it is no longer good.
+  assert.equal((await now()).lasts, MINUTE);
+  later += 2 * MINUTE;
+  const before = count();
+  assert.equal((await call('GET', '/api/apps/shop/stores')).body.asking, true);
+  assert.equal((await settled()).lasts, 10 * MINUTE);
+  assert.equal(count(), before + 2);
+
+  // While Apple processes a build there is news in minutes. Google has none, so the Mac doesn't open another draft for it.
+  said.ios = () => apple({ testflight: [{ version: '2.4.0', build: 62, state: 'processing', outside: null, at: Date.now() }] });
+  assert.equal((await call('POST', '/api/apps/shop/stores')).body.lasts, MINUTE);
+  const known = [...agent.stores.values()];
+  assert.deepEqual(known.map((one) => one.lasts).sort((a, b) => a - b), [MINUTE, 10 * MINUTE]);
+  said.ios = apple();
+
+  said.android = google({ production: [release('2.4.0', 58, 'inProgress', { fraction: 0.2 }), release('2.3.0', 57)] });
+  await call('POST', '/api/apps/shop/stores');
+  said.android = google({ production: [release('2.4.0', 58)] });
+  const { android } = (await call('POST', '/api/apps/shop/stores')).body;
+  assert.deepEqual([android.tracks[0].releases[0].at, android.tracks[0].releases[0].staged], [null, true], 'somebody did it in Play Console, and nobody knows when');
 });
 
 test('a store that says no keeps what it said before, and never takes the other one down', async () => {

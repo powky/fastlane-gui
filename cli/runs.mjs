@@ -9,7 +9,7 @@ import { plain } from '../shared/phases.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
-import { showFacts } from './stores.mjs';
+import { storeFactsOf } from './stores.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
@@ -116,7 +116,7 @@ function showNotes(run) {
 async function permit(run) {
   const about = [inputsOf(run), versionOf(run)].filter(Boolean).join(', ');
   say(`${bold(nameOf(run.app))}: ${t(run.label)}${about ? ` (${about})` : ''}`);
-  await showFacts(run);
+  for (const [label, text] of await storeFactsOf(run)) say(`${dim(`${t(label)}:`)} ${t(text)}`);
   showNotes(run);
   if (!(await yes('This reaches everyone. Publish it?', false))) return false;
   ({ run } = await client.post(`/api/runs/${run.id}/approve`, { person: true }));

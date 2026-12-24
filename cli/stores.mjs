@@ -3,7 +3,7 @@
 import { t } from '../shared/i18n.mjs';
 import { when } from '../shared/format.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { FRESH, isEmpty, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatToDo } from '../shared/stores.mjs';
+import { isEmpty, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatToDo } from '../shared/stores.mjs';
 import { apps, client, loadState, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, json, MARK, only, parse, say, yellow } from './text.mjs';
 
@@ -29,23 +29,23 @@ function show(app, platform, said, path) {
     if (isEmpty(platform, said)) return;
     say(dim(`  ${said.whole === false ? t('What it shows to anybody') : `${t('What it said')} ${t(when(said.at))}`}:`));
   } else if (isEmpty(platform, said)) return say(`  ${MARK.queued} ${t(said.whole === false ? "It isn't for sale there. To see TestFlight and its review, it needs an Apple account: fastlane-gui accounts add apple" : 'Nothing there yet: the first version goes to your testers.')}`);
-  const rows = path.flatMap((place) => place.stops.map((stop, i) => ({ place: i ? '' : nameOf(place), version: stop.version || stop.build != null ? t(versionName(stop)) : '', stop })));
+  const rows = path.flatMap((place) => place.stops.map((stop) => ({ place: nameOf(place), version: stop.version || stop.build != null ? t(versionName(stop)) : '', stop })));
   const wide = (key) => Math.max(...rows.map((row) => row[key].length));
   for (const { place, version, stop } of rows) {
     const line = `${place.padEnd(wide('place'))}  ${version.padEnd(wide('version'))}`;
-    const says = `${t(stop.says)}${sinceWhen(stop) ? `, ${t(sinceWhen(stop))}` : ''}${stop.note ? `. ${t(stop.note)}` : ''}`;
+    const says = `${t(stop.says)}${sinceWhen(stop) ? `, ${t(sinceWhen(stop))}` : ''}${stop.why ? `: ${stop.why}` : ''}${stop.note ? `. ${t(stop.note)}` : ''}`;
     say(`  ${MARKS[stop.tone]} ${stop.tone === 'quiet' ? dim(`${line}  ${says}`) : `${line}  ${says}`}`);
   }
 }
 
-/** Which version a step is of and what people have, for whoever has to say yes to it. What is old is asked again first. */
-export async function showFacts(run) {
+/** What the stores say of a step, for whoever has to say yes to it: [[label, text]…]. What is old is asked again first. */
+export async function storeFactsOf(run) {
   const app = apps.get(run.app);
   const recipe = app?.actions.find((one) => one.id === run.action)?.recipe;
-  if (!Object.values(STEPS).flat().includes(recipe)) return;
-  const old = Date.now() - (app.stores.askedAt ?? 0) > FRESH;
+  if (!Object.values(STEPS).flat().includes(recipe)) return [];
+  const old = Date.now() - (app.stores.askedAt ?? 0) > app.stores.lasts;
   const stores = old ? await client.post(`/api/apps/${app.id}/stores`, {}, ASKING).catch(() => app.stores) : app.stores;
-  for (const [label, text] of stepFacts(stores, recipe, run.inputs)) say(`${dim(`${t(label)}:`)} ${t(text)}`);
+  return stepFacts(stores, recipe, run.inputs);
 }
 
 export const STORES = {

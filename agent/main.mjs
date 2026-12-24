@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
-import { cleanStores, FRESH, peopleHave } from '../shared/stores.mjs';
+import { cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { changesOf, listOf } from './changes.mjs';
@@ -481,7 +481,7 @@ export class Agent {
     try {
       const { error } = (await said) ?? {};
       if (error) this.log(`couldn't ask the store of ${platform} about ${app.id}: ${error}`);
-      else entry.lasts = FRESH;
+      else if (!isMoving(await said)) entry.lasts = FRESH;
     } finally {
       Object.assign(entry, { asking: false, at: Date.now() });
       if (this.drafts.get(app.id) === said) this.drafts.delete(app.id);

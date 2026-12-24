@@ -116,7 +116,7 @@ function buildsIn(page) {
     const beta = of(one, 'buildBetaDetail');
     return {
       version: of(one, 'preReleaseVersion')?.version ?? null, build: buildOf(one.attributes.version), state: buildState(one.attributes, beta?.internalBuildState),
-      outside: OUTSIDE[beta?.externalBuildState] ?? null, at: moment(one.attributes.uploadedDate),
+      outside: OUTSIDE[beta?.externalBuildState] ?? null, why: null, at: moment(one.attributes.uploadedDate),
     };
   });
   return once(all, alike).sort((a, b) => compareIos(b, a));
@@ -140,16 +140,33 @@ async function sentTo(store, app) {
   return Object.fromEntries(list(page?.data).map((one) => [one.relationships?.appStoreVersionForReview?.data?.id, moment(one.attributes?.submittedDate)]));
 }
 
+/** The last thing that arrived and isn't a build yet, or never will be: then Apple says why. Without it nothing fails either. */
+async function lastUpload(store, app) {
+  const page = await store.get(`/v1/apps/${app}/buildUploads`, { 'filter[platform]': 'IOS', 'filter[state]': 'PROCESSING,FAILED', sort: '-uploadedDate', 'fields[buildUploads]': 'cfBundleShortVersionString,cfBundleVersion,uploadedDate,state', limit: 1 }).catch(() => null);
+  const [found] = list(page?.data);
+  if (!found?.attributes) return null;
+  const { cfBundleShortVersionString, cfBundleVersion, uploadedDate, state } = found.attributes;
+  const why = list(state?.errors).map((one) => one.description).filter((one) => typeof one === 'string').join(' ');
+  return { version: cfBundleShortVersionString ?? null, build: buildOf(cfBundleVersion), state: state?.state === 'FAILED' ? 'failed' : 'processing', outside: null, why: why || null, at: moment(uploadedDate) };
+}
+
+/** What is in TestFlight, with what is on its way there. Once another build arrives, what happened to the one before is over. */
+function withUpload(builds, upload) {
+  if (!upload || builds.some((one) => (one.version === upload.version && one.build === upload.build) || one.at >= upload.at)) return builds;
+  return [upload, ...builds].sort((a, b) => compareIos(b, a));
+}
+
 async function inAppStoreConnect(id, account) {
   const store = appStore(account);
   const app = await store.app(id);
   if (!app) return null;
-  const [builds, versions] = await Promise.all([
+  const [builds, upload, versions] = await Promise.all([
     store.get('/v1/builds', { 'filter[app]': app.id, 'filter[preReleaseVersion.platform]': 'IOS', sort: '-uploadedDate', include: 'preReleaseVersion,buildBetaDetail', 'fields[builds]': 'version,uploadedDate,expired,processingState,preReleaseVersion,buildBetaDetail', 'fields[preReleaseVersions]': 'version', 'fields[buildBetaDetails]': 'internalBuildState,externalBuildState', limit: MOST }).then(buildsIn),
+    lastUpload(store, app.id),
     store.get(`/v1/apps/${app.id}/appStoreVersions`, { 'filter[platform]': 'IOS', 'filter[appVersionState]': ASKED_STATES, include: 'build,appStoreVersionPhasedRelease', 'fields[appStoreVersions]': 'versionString,appVersionState,releaseType,earliestReleaseDate,build,appStoreVersionPhasedRelease', 'fields[builds]': 'version', 'fields[appStoreVersionPhasedReleases]': 'phasedReleaseState,currentDayNumber', limit: MOST }).then(versionsIn),
   ]);
   const sent = versions.some((one) => IN_REVIEW.includes(one.state)) ? await sentTo(store, app.id) : {};
-  return { app: app.id, testflight: builds, versions: versions.map(({ key, ...one }) => ({ ...one, at: IN_REVIEW.includes(one.state) ? sent[key] ?? null : null })) };
+  return { app: app.id, testflight: withUpload(builds, upload), versions: versions.map(({ key, ...one }) => ({ ...one, at: IN_REVIEW.includes(one.state) ? sent[key] ?? null : null })) };
 }
 
 /**
@@ -161,7 +178,7 @@ export async function inAppStore(id, account, countries) {
   const [said, { found, error: closed }] = await Promise.all([account ? inAppStoreConnect(id, account).catch((error) => ({ error })) : {}, shop]);
   const forSale = found ? [{ ...found, state: 'live', release: null, phased: null, on: null }] : [];
   const base = { id, at: Date.now(), app: said?.app ?? null, whole: false, testflight: [], versions: forSale, error: null, reason: null };
-  // The shop doesn't have it either, and nobody asked for an account: whatever happened is worth saying.
+  // Without an account there is nothing else to say than what the shop answered.
   if (!account) return closed ? { ...base, ...whyNot('App Store', closed, () => null) } : base;
   if (!said) return { ...base, error: `App Store Connect has no app with ${id}`, reason: 'missing' };
   if (said.error) {

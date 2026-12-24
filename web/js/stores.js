@@ -35,8 +35,8 @@ function accountOf(app, platform) {
   return (chosen ? all.find((one) => one.id === chosen) : all.length === 1 && all[0]) || null;
 }
 
-/** Whether what the stores said of an app is old enough to ask again. The panel has the last word. */
-const isOld = (app) => Date.now() + (S.skew ?? 0) - (app?.stores?.askedAt ?? 0) > FRESH;
+/** Whether what the stores said of an app is old enough to ask again: the panel says for how long it is good. */
+const isOld = (app) => Date.now() + (S.skew ?? 0) - (app?.stores?.askedAt ?? 0) > (app?.stores?.lasts ?? FRESH);
 
 /** The panel asks by itself what is old. It only has to know that somebody is looking at that app. */
 const lookAt = (id) => api.get(`/api/apps/${id}/stores`).catch(() => {});
@@ -77,15 +77,14 @@ const arrives = (find) => new Promise((resolve, reject) => {
 });
 
 /** Opens the question of a step. An app that doesn't have that action yet gets it first: nobody has to go and add it. */
-async function take(id, platform, { recipe, given }, { version, notes }, control) {
+async function take(id, platform, { recipe, given }, version, control) {
   const find = () => appOf(id)?.actions.find((one) => one.recipe === recipe);
   try {
     if (!find()) {
       const account = accountOf(appOf(id), platform);
       await busy(control, 'Getting ready', () => api.patch(`/api/apps/${id}`, { recipes: [recipe], setup: { [ACCOUNT[platform]]: account.id } }).then(() => arrives(find)));
     }
-    // What its testers read is a good start for everyone else.
-    askToRun(appOf(id), find(), notes ? { ...given, notes } : given, { ask: true, version });
+    askToRun(appOf(id), find(), given, { ask: true, version });
   } catch (error) {
     toast(error.message);
   }
@@ -108,7 +107,7 @@ function nextSteps(app, platform, stop) {
     }
     return button(step.label, {
       kind: step.brake ? 'ghost' : 'quiet', small: true, disabled: Boolean(app.problem), 'aria-label': `${t(step.label)}: ${name}`, data: { key: `step-${platform}-${stop.build}-${step.label}` },
-      onclick: (event) => take(app.id, platform, step, stop, event.currentTarget),
+      onclick: (event) => take(app.id, platform, step, stop.version, event.currentTarget),
     });
   }).filter(Boolean);
 }
@@ -134,6 +133,7 @@ function stopRow(app, platform, place, stop, { walked, end }) {
     h('div', { class: 'what' },
       h('p', { class: 'where' }, h('span', { class: 'place' }, raw(name)), has && h('span', { class: 'strong num' }, raw(t(versionName(stop))))),
       h('p', { class: 'says' }, h('span', { class: ['bad', 'wait'].includes(stop.tone) ? stop.tone : null }, stop.says), since && [raw(' '), h('span', { class: 'since' }, since)]),
+      stop.why && h('p', { class: 'sub' }, raw(stop.why)),
       stop.note && h('p', { class: 'sub' }, stop.note),
       stop.share > 0 && stop.share < 1 && shareBar(stop.share),
       steps.length > 0 && h('div', { class: 'steps-next' }, steps)));
@@ -166,7 +166,7 @@ function refusal(app, platform, said) {
 /**
  * The stores of an app, for its first tab. `draw(app, actions)` draws them with the actions that publish; without actions,
  * they go away. `takes(action)` says whether an action has its place in there, and `answered(platform)` whether that store
- * was already asked.
+ * already said something, also when it was no.
  */
 export function storePath(id) {
   const cards = h('div', { class: 'stores' });
@@ -206,10 +206,12 @@ export function storePath(id) {
     return Boolean(said) || (app.stores.askedAt === null && accountOf(app, platform) !== null);
   });
 
+  const coming = (app) => app.stores.asking || !looked;
+
   function body(app, platform) {
     const said = app.stores[platform];
     if (!said) {
-      if (app.stores.asking || !looked) return h('div', { class: 'stops' }, [1, 2].map(() => h('div', { class: 'stop skeleton end' }, h('i'), h('span'))));
+      if (coming(app)) return h('div', { class: 'stops' }, [1, 2].map(() => h('div', { class: 'stop skeleton end' }, h('i'), h('span'))));
       return lineOf('quiet', 'Nobody has asked it yet');
     }
     const empty = isEmpty(platform, said);
@@ -219,8 +221,12 @@ export function storePath(id) {
     return empty ? lineOf('quiet', platform === 'android' ? 'Nothing on Google Play yet' : 'Nothing on the App Store yet', h('p', { class: 'sub' }, 'The first version goes to your testers.')) : pathList(app, platform, said);
   }
 
-  /** What publishes in a store goes on top of its path: it is where a version comes from. */
-  const rowsOf = (app, platform) => actions.filter((action) => action.platform === platform && !(isStep(action) && app.stores[platform] && !isEmpty(platform, app.stores[platform])));
+  /** What publishes in a store goes on top of its path: it is where a version comes from. The steps, only when there is no path. */
+  function rowsOf(app, platform) {
+    const said = app.stores[platform];
+    const drawn = said ? !isEmpty(platform, said) : coming(app);
+    return actions.filter((action) => action.platform === platform && !(drawn && isStep(action)));
+  }
 
   function drawFoot(app) {
     const { askedAt, asking, trouble } = app.stores;
@@ -254,7 +260,10 @@ export function storePath(id) {
   return {
     el, draw,
     takes: (action) => shown.includes(action.platform),
-    answered: (platform) => shown.includes(platform) && Boolean(appOf(id)?.stores[platform]),
+    answered(platform) {
+      const said = shown.includes(platform) && appOf(id)?.stores[platform];
+      return Boolean(said) && !['connection', 'trouble'].includes(said.reason);
+    },
     /** The Mac came or went, or another job of the app started. */
     update: (change) => change.type === 'agent' && redraw(),
     dispose: () => clearInterval(timer),

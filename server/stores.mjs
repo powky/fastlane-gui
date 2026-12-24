@@ -3,10 +3,10 @@
 //
 // Google takes one draft of each app at a time, and asking opens one: while something of an app is running, nobody asks.
 
-import { cleanStores, FRESH } from '../shared/stores.mjs';
+import { buildOf, cleanStores, FRESH, isMoving } from '../shared/stores.mjs';
 import { HttpError } from './http.mjs';
 
-/** When there was no connection, a store had a problem, or something was published since, it is worth asking before that. */
+/** When there is news on the way, or something went wrong that may be over, it is worth asking before that. */
 const RETRY = 60e3;
 /** What a store takes to know what was just published in it. */
 const MOMENT = 5000;
@@ -22,7 +22,7 @@ export class StoreAnswers {
     /** When it was tried, and what went wrong with the Mac and not with a store. */
     this.tried = new Map();
     this.troubles = new Map();
-    /** The apps where something was published and nobody has asked since: { app: the run }. */
+    /** The apps whose stores still have to tell what was published: { app: { run, at } }. `at` is of the clock of the panel. */
     this.owed = new Map();
     this.timers = new Map();
   }
@@ -40,7 +40,13 @@ export class StoreAnswers {
   view({ id, definition }) {
     const kept = this.kept(id);
     const mine = (platform) => (definition.packages[platform] && kept?.[platform]?.id === definition.packages[platform] ? kept[platform] : null);
-    return { askedAt: kept?.askedAt ?? null, asking: this.going.has(id), trouble: this.troubles.get(id) ?? null, android: mine('android'), ios: mine('ios') };
+    return { askedAt: kept?.askedAt ?? null, lasts: this.lasts(id, kept), asking: this.going.has(id), trouble: this.troubles.get(id) ?? null, android: mine('android'), ios: mine('ios') };
+  }
+
+  /** For how long the answer of an app is good. */
+  lasts(id, kept = this.kept(id)) {
+    const soon = this.owed.has(id) || this.troubles.has(id) || isMoving(kept?.ios, this.now()) || PLATFORMS.some((platform) => ['connection', 'trouble'].includes(kept?.[platform]?.reason));
+    return soon ? RETRY : FRESH;
   }
 
   busy(id) {
@@ -49,9 +55,8 @@ export class StoreAnswers {
 
   isOld(app) {
     const [kept, tried, key] = [this.kept(app.id), this.tried.get(app.id), this.key(app)];
-    const soon = this.owed.has(app.id) || this.troubles.has(app.id) || PLATFORMS.some((platform) => ['connection', 'trouble'].includes(kept?.[platform]?.reason));
     const last = Math.max(kept?.key === key ? kept.askedAt : 0, tried?.key === key ? tried.at : 0);
-    return this.now() - last > (soon ? RETRY : FRESH);
+    return this.now() - last > this.lasts(app.id, kept);
   }
 
   /** Somebody opened an app. They get what there is right away, and what is old is asked again meanwhile. */
@@ -69,13 +74,13 @@ export class StoreAnswers {
     const work = Promise.resolve().then(async () => {
       this.tried.set(app.id, { at: this.now(), key: this.key(app) });
       try {
-        const run = this.owed.get(app.id) ?? null;
-        const said = cleanStores(await this.agent.ask('stores', { app: app.id, again: again || run !== null }, PATIENCE), this.now());
+        const owed = this.owed.get(app.id);
+        const said = cleanStores(await this.agent.ask('stores', { app: app.id, again: again || Boolean(owed) }, PATIENCE), this.now());
         const before = this.view(app);
-        for (const platform of PLATFORMS) if (said[platform]) said[platform] = this.withPast(app.id, platform, said[platform], before[platform], run);
+        for (const platform of PLATFORMS) if (said[platform]) said[platform] = this.withPast(app.id, platform, said[platform], before[platform], owed?.run);
         this.store.setSetting(`stores:${app.id}`, JSON.stringify({ key: this.key(app), askedAt: this.now(), ...said }));
         this.troubles.delete(app.id);
-        if (this.owed.get(app.id) === run) this.owed.delete(app.id);
+        if (owed && this.owed.get(app.id) === owed && this.arrived(owed, said)) this.owed.delete(app.id);
       } catch (error) {
         this.troubles.set(app.id, String(error.message).slice(0, 300));
         throw error;
@@ -102,19 +107,33 @@ export class StoreAnswers {
     for (const { track, releases } of said.tracks) {
       const everyone = track === 'production';
       for (const release of releases) {
-        const here = before?.tracks.find((one) => one.track === track)?.releases.find((one) => one.build === release.build);
+        const there = before?.tracks.find((one) => one.track === track)?.releases.find((one) => one.build === release.build);
         const mine = sent.find((one) => one.build === release.build && (one.audience === 'everyone') === everyone && (!one.track || one.track === track));
         release.version ??= sent.find((one) => one.build === release.build)?.version ?? null;
-        // What wasn't in production before a job that reaches everyone, and is there after it, got there with it.
-        release.at ??= here?.at ?? (everyone && before && !here && run?.audience === 'everyone' ? run.endedAt : mine?.at) ?? null;
+        // One that reached some people and now reaches all of them does since now, and not since it started.
+        const raised = Boolean(there) && there.status !== 'completed' && release.status === 'completed';
+        release.staged = raised || there?.staged === true;
+        // What changed in production with a job that reaches everyone, changed with it. In Play Console, nobody knows when.
+        const byJob = everyone && before && (raised || !there) && run?.audience === 'everyone' ? run.endedAt : null;
+        release.at ??= byJob ?? (raised ? null : there?.at ?? mine?.at) ?? null;
       }
     }
     return said;
   }
 
+  /**
+   * Whether the stores already tell what a job published. The first answer can be from before: they take a while to notice,
+   * and Apple a few minutes to show a build. What isn't there by then isn't waited for.
+   */
+  arrived({ run, at }, { ios }) {
+    const since = this.now() - at;
+    const shown = !ios?.whole || !run.bumps.includes('ios') || ios.testflight.some((one) => one.build === buildOf(run.after?.ios));
+    return since > FRESH || (since > RETRY && shown);
+  }
+
   /** A job of an app ended. If it published something there, the stores have news in a moment, unless another one is going. */
   ended(run) {
-    if (run.status === 'ok' && run.group === 'release') this.owed.set(run.app, run);
+    if (run.status === 'ok' && run.group === 'release') this.owed.set(run.app, { run, at: this.now() });
     if (!this.owed.has(run.app)) return;
     clearTimeout(this.timers.get(run.app));
     this.timers.set(run.app, setTimeout(() => {
