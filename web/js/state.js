@@ -10,6 +10,9 @@ export const S = { ready: false, online: true, agent: { online: false }, apps: [
 /** This Mac travels as one more app, with the programs it has and the actions that install them. It isn't in the list. */
 const sort = (apps) => Object.assign(S, { apps: apps.filter((app) => !app.system), mac: apps.find((app) => app.system) ?? null });
 
+/** From where each job was opened: { app, href }. The ones that install a program have no app of their own to go back to. */
+export const launchedFrom = new Map();
+
 const listeners = new Set();
 export function listen(work) {
   listeners.add(work);
