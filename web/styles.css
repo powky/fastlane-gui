@@ -317,6 +317,7 @@ a.row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
 .job.waiting { position: relative; padding-block: 13px; border-color: color-mix(in srgb, var(--wait) 45%, var(--line)); }
 .job.waiting .title a::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
 .job.waiting .btn { position: relative; z-index: 1; flex: none; }
+@media (max-width: 360px) { .job.waiting header { gap: 10px; } .job.waiting .app-icon { --size: 34px !important; } }
 .job header { display: flex; align-items: center; gap: 12px; }
 .job .title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .job header > .chevron, .job .now { display: none; }
@@ -745,8 +746,7 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .about .wide .sub { flex: 1 1 0; }
   .about .wide .wait { flex: 0 0 100%; }
   /* Of what is going on, a glance needs the step, how far it is and for how long. The rest is a tap away, on any part of it. */
-  .job { padding: 14px; gap: 12px; }
-  .job { position: relative; }
+  .job { position: relative; padding: 14px; gap: 12px; }
   .job .title a::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
   .job .phases, .job .tail, .job .actions { display: none; }
   .job header > .chevron { display: inline-flex; }
@@ -807,6 +807,11 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .btn.small::after, .segmented button::after { content: ''; position: absolute; inset: -4px 0; }
   .btn.link::after, .details a::after, .page-head .sub a::after { content: ''; position: absolute; inset: -14px -10px; }
   input[type='text'], input[type='password'], input[type='search'], .secret input, textarea, select { min-height: 44px; font-size: 1rem; }
+}
+/* On a tablet, what is going has its button to cancel it, so only its name takes to its page. */
+@media (min-width: 781px) and (pointer: coarse) {
+  .job:not(.waiting) .title a { position: relative; }
+  .job:not(.waiting) .title a::after { content: ''; position: absolute; inset: -14px -10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

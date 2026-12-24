@@ -1530,7 +1530,7 @@ export const ES = {
   "Starts when your Mac connects, if it's back within 12h": 'Empieza cuando tu Mac se conecte, si vuelve en menos de 12h',
   'Waiting for “{0}” in {1} to finish': 'Espera a que termine «{0}» de {1}',
   'Starting…': 'Empezando…',
-  'Requested from your terminal': 'Lo pidieron desde tu terminal',
+  'Requested from your terminal': 'Pedido desde tu terminal',
   'Review it': 'Revisar',
   "Your Mac went offline. The job goes on there, and this catches up when it's back.": 'Tu Mac se desconectó. El trabajo sigue allá y esto se pone al día cuando vuelva.',
   'Releases and builds': 'Publicaciones y builds',

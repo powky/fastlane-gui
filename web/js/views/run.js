@@ -348,7 +348,8 @@ export function runView([id]) {
     if (scan && !codes.has(file.name)) codes.set(file.name, phoneCode(run, file));
     const installs = file.kind === 'apk' && /Android/.test(navigator.userAgent);
     const finder = file.state !== 'pruned' && S.agent.platform !== 'linux' && button('Open in Finder', { icon: 'finder', class: 'only-desktop', disabled: !S.agent.online, title: S.agent.online ? `Shows it on ${S.agent.host ?? 'your Mac'}` : 'Your Mac is offline', onclick: (event) => reveal(run, file, event.currentTarget), data: { key: `finder-${file.name}` } });
-    const get = ready && button(installs ? 'Install on this phone' : 'Download', { icon: 'download', kind: COMPUTER.matches ? 'quiet' : 'primary', onclick: () => download(run, file), data: { key: `file-${file.name}` } });
+    // On a phone the file is what somebody came for, unless it already went to its store.
+    const get = ready && button(installs ? 'Install on this phone' : 'Download', { icon: 'download', kind: COMPUTER.matches || run.group === 'release' ? 'quiet' : 'primary', onclick: () => download(run, file), data: { key: `file-${file.name}` } });
     const about = file.state === 'pruned' ? null : aboutFile(file, run, action, { scan: scan && Boolean(phoneAddress()) });
     return h('article', { class: `card file ${ready ? '' : 'off'}`.trim() },
       h('div', { class: 'file-about' },
