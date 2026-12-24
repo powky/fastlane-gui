@@ -180,6 +180,8 @@ export function aheadOf({ id = null, place, takes }, active, nameOf) {
 export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   const action = app?.actions.find((one) => one.id === run.action) ?? null;
   const { asked } = run;
+  // What a listing does depends on how its version was when it was asked: that one is what its job changes.
+  const then = asked?.open ? { ...app, listing: { ...app?.listing, [run.platform]: { open: asked.open } } } : app;
   const ofBranch = Boolean(run.inputs?.branch);
   const takes = takesCode(app, action);
   const code = !takes ? null : (app && codeOf(app, run.inputs)) ?? asked?.git ?? null;
@@ -187,7 +189,7 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   return {
     facts: [
       // What only talks to a store doesn't go by the folder: its sentence says what it does, with its answers.
-      takes ? versionFact(versions, run) : action && fact('what', 'What it does', sentenceOf(app, action, run.inputs)),
+      takes ? versionFact(versions, run) : action && fact('what', 'What it does', sentenceOf(then, action, run.inputs)),
       code && fact('code', 'Code', asIs([code.branch, code.commit?.slice(0, 7)].filter(Boolean).join(' · '), 'mono'), asIs(code.subject, 'sub')),
       code && looseFact(code),
       ...textFacts(action, run.inputs),

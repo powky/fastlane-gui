@@ -15,7 +15,7 @@ import { Listings, readAppStore, readGooglePlay, staying } from '../agent/listin
 import { createPanel } from '../server/panel.mjs';
 import { withoutAlpha } from '../server/picture.mjs';
 import { sha256 } from '../server/store.mjs';
-import { sentenceOf } from '../shared/going.mjs';
+import { approvalOf, sentenceOf } from '../shared/going.mjs';
 import { written } from '../shared/i18n.mjs';
 import { changesOf, kindFor, languagesOf, languagesSaid, linesOf, LISTING, openOf, pictureIn, pictureProblems, picturesSaid, problemsIn, textProblems, tidy, troubleWith } from '../shared/listing.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
@@ -495,6 +495,25 @@ test('an ok to a list is only for that list, and a change that is published goes
   assert.deepEqual((await call('GET', LISTINGS)).body.stores.ios.draft, {});
   assert.match((await ask('app-store-listing')).body.error, /nothing to publish/);
   fill();
+});
+
+test('what is said of a job is of the version that it changes, whatever came to the store after it', async () => {
+  const [live, next] = apple.versions;
+  apple.versions = [live];
+  await read('ios');
+  good(await put('ios', { language: 'en-US', field: 'promotional_text', value: 'Half price today' }));
+  const { run } = good(await ask('app-store-listing', {}, TOKEN));
+  const says = async () => written(approvalOf(run, (await call('GET', '/api/state')).body.apps.find((one) => one.id === 'trail')).facts[0].lines[0]);
+  assert.match(await says(), /^The new promotional text goes out on the App Store for everyone/);
+  // Somebody begins the next version, and the panel reads the store again.
+  apple.versions = [live, next];
+  await read('ios');
+  assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).version, { name: '2.3.0', open: 'always' });
+  assert.match(await says(), /^The new promotional text goes out on the App Store for everyone/);
+  await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('ios');
+  fill();
+  await read('ios');
 });
 
 test('when it fails, what was changed is still there', async () => {

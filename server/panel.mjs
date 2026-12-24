@@ -292,7 +292,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
-      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action), ...(action.audience === 'everyone' && !waits ? { agreed: agreedOn(app, action, values) } : {}) },
+      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action), ...(plan?.version ? { open: plan.version.open } : {}), ...(action.audience === 'everyone' && !waits ? { agreed: agreedOn(app, action, values) } : {}) },
     });
     if (plan) store.setPlan(run.id, plan);
     announceRun(run);
