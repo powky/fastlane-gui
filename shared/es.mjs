@@ -685,7 +685,6 @@ export const ES = {
   'Publish without it': 'Publicar sin ellas',
   'What is missing': 'Lo que falta',
   'Usually takes': 'Suele tardar',
-  'The code of that branch': 'El código de esa rama',
   'Your folder as it is now': 'Tu carpeta como está ahora',
   '{0}, and this may need it.': '{0}, y puede que esto lo necesite.',
   "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.": 'Tu Mac no está conectada: esto queda en la cola y empieza cuando vuelva, si es en menos de 12h.',

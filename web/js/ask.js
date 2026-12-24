@@ -119,12 +119,14 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   /** What it goes with, in a line. What the sentence says isn't said again, unless there is nothing else. */
   function drawChoices() {
     if (!choices) return;
-    const said = behind.filter((input) => input.type === 'choice' && !(action.recipe && SAID.has(input.id))).map((input) => {
+    const asIs = ({ type }, option) => type === 'branch' || option.label === option.value;
+    const line = (input) => {
       const option = input.options.find((one) => one.value === values[input.id]);
-      return h('span', {}, `${t(input.label)}: `, h('b', {}, option?.label === option?.value ? raw(option?.label) : option?.label));
-    });
-    const source = values.branch ? 'The code of that branch' : 'Your folder as it is now';
-    swap(summary, said.length ? said.flatMap((one, i) => (i ? [raw(' · '), one] : [one])) : source);
+      return option && h('span', {}, `${t(input.label)}: `, h('b', {}, asIs(input, option) ? raw(option.label) : option.label));
+    };
+    const said = behind.filter((input) => input.type === 'choice' && !(action.recipe && SAID.has(input.id)));
+    const lines = (said.length ? said : behind.filter((input) => input.type === 'branch')).map(line).filter(Boolean);
+    swap(summary, lines.length ? lines.flatMap((one, i) => (i ? [raw(' · '), one] : [one])) : 'Your folder as it is now');
   }
 
   /** What can go wrong, or make it wait. It doesn't stop anybody. */
