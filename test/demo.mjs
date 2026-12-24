@@ -313,7 +313,7 @@ class DemoAgent extends Agent {
   async askStore(platform, id) {
     await new Promise((resolve) => setTimeout(resolve, PAUSE / 2));
     const said = SHELVES[id]?.[platform];
-    if (!said) return { id, at: Date.now(), ...(platform === 'android' ? { tracks: [], error: `Google Play doesn't know ${id} yet` } : { account: true, testflight: [], versions: [], error: `App Store Connect has no app with ${id}` }), reason: 'missing' };
+    if (!said) return { id, at: Date.now(), ...(platform === 'android' ? { tracks: [], error: `Google Play doesn't know ${id} yet` } : { whole: false, testflight: [], versions: [], error: `App Store Connect has no app with ${id}` }), reason: 'missing' };
     return structuredClone({ id, at: Date.now(), ...said, ...(said.versions && { testflight: said.testflight.map(processed), versions: said.versions.map(reviewed) }) });
   }
 
@@ -336,7 +336,7 @@ const daysAgo = (days) => Date.now() - days * 86_400e3;
 const release = (version, build, status = 'completed', more = {}) => ({ version, build, status, fraction: null, notes: null, language: null, at: null, ...more });
 const track = (name, ...releases) => ({ track: name, releases });
 const fine = { error: null, reason: null };
-const connect = { ...fine, app: '6446998023', account: true };
+const connect = { ...fine, app: '6446998023', whole: true };
 const build = (version, number, days, more = {}) => ({ version, build: number, state: 'ready', outside: null, at: daysAgo(days), ...more });
 const version = (number, one, state, more = {}) => ({ version: number, build: one, state, release: 'auto', phased: null, on: null, notes: null, at: null, ...more });
 /** Trail has a version ahead in testing in both stores. Harbor, one that reaches some people and another in review. Roast, a store that says no. */

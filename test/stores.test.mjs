@@ -91,6 +91,7 @@ test('the tracks of Google Play come out of one draft, in few words, the newest 
     { track: 'production', releases: [{ name: '55 (2.2.0)', versionCodes: ['55'], status: 'completed', releaseNotes: [{ language: 'es-419', text: 'Antes' }] }, { name: '57 (2.3.0)', versionCodes: ['56', '57'], status: 'inProgress', userFraction: 0.1 }] },
     { track: 'beta' },
     { track: 'alpha', releases: [] },
+    // Somebody gave it a name, and another track says which version it is.
     { track: 'friends', releases: [{ name: 'Summer update', versionCodes: ['57'], status: 'halted', userFraction: 0.5 }] },
     { track: 'internal', releases: [{ name: '2.4.0', status: 'draft' }] },
     // Said twice, and a state that isn't in its documentation.
@@ -100,7 +101,7 @@ test('the tracks of Google Play come out of one draft, in few words, the newest 
   assert.equal(said.error, null);
   const brief = Object.fromEntries(said.tracks.map(({ track, releases }) => [track, releases.map((one) => [one.version, one.build, one.status, one.fraction])]));
   assert.deepEqual(brief, {
-    production: [['2.3.0', 57, 'inProgress', 0.1], ['2.2.0', 55, 'completed', null]], friends: [[null, 57, 'halted', 0.5]],
+    production: [['2.3.0', 57, 'inProgress', 0.1], ['2.2.0', 55, 'completed', null]], friends: [['2.3.0', 57, 'halted', 0.5]],
     internal: [['2.4.0', null, 'draft', null], ['2.3.0', 58, 'completed', null], [null, 3, 'unknown', null]], 'wear:production': [['1.0.0', 9, 'completed', null]],
   });
   assert.deepEqual([said.tracks[0].releases[1].notes, said.tracks[0].releases[1].language], ['Antes', 'es-419']);
@@ -209,7 +210,7 @@ test('what Apple says comes together: builds, versions, when each one was sent, 
     ],
     sent: [['v1', '2026-12-23T17:20:00Z'], ['of-another', '2020-01-01T00:00:00Z']], shop: [{ version: '2.2.0', releaseNotes: 'Trails', currentVersionReleaseDate: '2026-11-29T08:00:00Z' }],
   });
-  assert.deepEqual([said.app, said.account, said.error], ['77', true, null]);
+  assert.deepEqual([said.app, said.whole, said.error], ['77', true, null]);
   assert.deepEqual(said.testflight.map((one) => [one.version, one.build]), [['2.10.0', '1.2.3'], ['2.4.0', 9], ['2.3.0', 62]], 'the newest version first, and each one once');
   assert.equal(said.testflight[0].at, Date.parse('2026-12-20T17:00:00Z'));
   assert.deepEqual(said.versions, [
@@ -230,7 +231,7 @@ test('without knowing when it was sent, or with the shop closed, everything else
 test('without an account, only what the App Store shows to anybody', async () => {
   const shop = [{ version: '2.2.0', releaseNotes: 'Trails', currentVersionReleaseDate: '2026-11-29T08:00:00Z' }];
   const { said, asked } = await inStore({ shop }, null);
-  assert.deepEqual([said.account, said.testflight, said.versions.map((one) => [one.version, one.build, one.state, one.notes])], [false, [], [['2.2.0', null, 'live', 'Trails']]]);
+  assert.deepEqual([said.whole, said.testflight, said.versions.map((one) => [one.version, one.build, one.state, one.notes])], [false, [], [['2.2.0', null, 'live', 'Trails']]]);
   assert.ok(asked.every(({ url, headers }) => url.startsWith('https://itunes.apple.com/') && !headers.Authorization));
   assert.deepEqual([(await inStore({}, null)).said.versions, (await inStore({}, null)).said.error], [[], null], 'it isn\'t for sale, and that is not a mistake');
   assert.equal((await inStore({ more: [[/itunes/, offline]] }, null)).said.reason, 'connection');
@@ -253,7 +254,7 @@ test('when App Store Connect says no, it says why, and what anybody can see is s
   ];
   for (const [more, reason, says] of cases) {
     const { said } = await inStore({ shop, more });
-    assert.deepEqual([said.reason, said.testflight, said.versions.map((one) => one.version)], [reason, [], ['2.2.0']], said.error);
+    assert.deepEqual([said.reason, said.whole, said.testflight, said.versions.map((one) => one.version)], [reason, false, [], ['2.2.0']], said.error);
     assert.match(said.error, says);
   }
   for (const key of [write('odd.p8', 'very-secret-words'), path.join(box, 'nothing.p8')]) {

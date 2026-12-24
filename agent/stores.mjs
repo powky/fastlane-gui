@@ -49,6 +49,9 @@ export async function inGooglePlay(id, keyFile) {
     if (!Array.isArray(answer?.tracks)) throw new TypeError('tracks');
     const tracks = Map.groupBy(list(answer.tracks).filter((one) => typeof one.track === 'string'), (one) => one.track);
     const found = [...tracks].map(([track, all]) => ({ track, releases: once(all.flatMap((one) => list(one.releases).map(releaseOf)), alike).sort((a, b) => compareAndroid(b, a)) }));
+    // Each track can call the same build in its own way: with one that says its version, it is known in all of them.
+    const known = new Map(found.flatMap((one) => one.releases).filter((one) => one.version).map((one) => [one.build, one.version]));
+    for (const { releases } of found) for (const one of releases) if (one.build !== null) one.version ??= known.get(one.build) ?? null;
     return { id, at: Date.now(), tracks: found.filter((one) => one.releases.length), error: null, reason: null };
   } catch (error) {
     const why = whyNot('Google Play', error, ({ status, message }) => {
@@ -157,7 +160,7 @@ export async function inAppStore(id, account, countries) {
   const shop = onAppStore(id, countries).then((found) => ({ found }), (error) => ({ error }));
   const [said, { found, error: closed }] = await Promise.all([account ? inAppStoreConnect(id, account).catch((error) => ({ error })) : {}, shop]);
   const forSale = found ? [{ ...found, state: 'live', release: null, phased: null, on: null }] : [];
-  const base = { id, at: Date.now(), app: said?.app ?? null, account: Boolean(account), testflight: [], versions: forSale, error: null, reason: null };
+  const base = { id, at: Date.now(), app: said?.app ?? null, whole: false, testflight: [], versions: forSale, error: null, reason: null };
   // The shop doesn't have it either, and nobody asked for an account: whatever happened is worth saying.
   if (!account) return closed ? { ...base, ...whyNot('App Store', closed, () => null) } : base;
   if (!said) return { ...base, error: `App Store Connect has no app with ${id}`, reason: 'missing' };
@@ -170,5 +173,5 @@ export async function inAppStore(id, account, countries) {
     }) };
   }
   // Apple says which one it is, and the shop since when, and with which notes.
-  return { ...base, ...said, versions: said.versions.map((one) => (one.state === 'live' && one.version === found?.version ? { ...one, notes: found.notes, at: found.at } : one)) };
+  return { ...base, ...said, whole: true, versions: said.versions.map((one) => (one.state === 'live' && one.version === found?.version ? { ...one, notes: found.notes, at: found.at } : one)) };
 }

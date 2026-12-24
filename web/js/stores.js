@@ -77,14 +77,15 @@ const arrives = (find) => new Promise((resolve, reject) => {
 });
 
 /** Opens the question of a step. An app that doesn't have that action yet gets it first: nobody has to go and add it. */
-async function take(id, platform, { recipe, given }, version, control) {
+async function take(id, platform, { recipe, given }, { version, notes }, control) {
   const find = () => appOf(id)?.actions.find((one) => one.recipe === recipe);
   try {
     if (!find()) {
       const account = accountOf(appOf(id), platform);
       await busy(control, 'Getting ready', () => api.patch(`/api/apps/${id}`, { recipes: [recipe], setup: { [ACCOUNT[platform]]: account.id } }).then(() => arrives(find)));
     }
-    askToRun(appOf(id), find(), given, { ask: true, version });
+    // What its testers read is a good start for everyone else.
+    askToRun(appOf(id), find(), notes ? { ...given, notes } : given, { ask: true, version });
   } catch (error) {
     toast(error.message);
   }
@@ -107,7 +108,7 @@ function nextSteps(app, platform, stop) {
     }
     return button(step.label, {
       kind: step.brake ? 'ghost' : 'quiet', small: true, disabled: Boolean(app.problem), 'aria-label': `${t(step.label)}: ${name}`, data: { key: `step-${platform}-${stop.build}-${step.label}` },
-      onclick: (event) => take(app.id, platform, step, stop.version, event.currentTarget),
+      onclick: (event) => take(app.id, platform, step, stop, event.currentTarget),
     });
   }).filter(Boolean);
 }
@@ -119,17 +120,21 @@ function shareBar(share) {
   return h('span', { class: 'share', 'aria-hidden': 'true' }, filled);
 }
 
-/** A version in a place. `walked` says whether what is there already got to the next place: the way there is a whole line. */
-function stopRow(app, platform, place, stop, walked) {
+/**
+ * A version in a place. The way to the next one is a whole line when what is here is already there (`walked`), and there is
+ * none from the last place of a path (`end`): a watch has a path of its own.
+ */
+function stopRow(app, platform, place, stop, { walked, end }) {
   const since = sinceWhen(stop);
   const steps = nextSteps(app, platform, stop);
   const has = stop.version || stop.build != null;
   const name = [t(place.name), place.own ? `: ${place.own}` : '', place.device ? ` (${t(place.device)})` : ''].join('');
-  return h('li', { class: `stop ${stop.tone}${walked ? ' walked' : ''}${has ? '' : ' none'}` },
+  return h('li', { class: `stop ${stop.tone}${walked ? ' walked' : ''}${end ? ' end' : ''}` },
     h('i', { 'aria-hidden': 'true' }, MARKS[stop.tone] && icon(MARKS[stop.tone])),
     h('div', { class: 'what' },
       h('p', { class: 'where' }, h('span', { class: 'place' }, raw(name)), has && h('span', { class: 'strong num' }, raw(t(versionName(stop))))),
-      h('p', { class: 'says' }, h('span', { class: ['bad', 'wait'].includes(stop.tone) ? stop.tone : null }, stop.says), since && [' · ', since]),
+      h('p', { class: 'says' }, h('span', { class: ['bad', 'wait'].includes(stop.tone) ? stop.tone : null }, stop.says), since && [raw(' '), h('span', { class: 'since' }, since)]),
+      stop.note && h('p', { class: 'sub' }, stop.note),
       stop.share > 0 && stop.share < 1 && shareBar(stop.share),
       steps.length > 0 && h('div', { class: 'steps-next' }, steps)));
 }
@@ -137,14 +142,14 @@ function stopRow(app, platform, place, stop, walked) {
 /** The path itself: every place in order, and what is in each one. */
 function pathList(app, platform, said) {
   const stops = pathOf(platform, said).flatMap((place) => place.stops.map((stop) => ({ place, stop })));
-  // A place without anything is walked by the ones that went through it.
-  const isAt = ({ version, build }) => version || build != null;
-  const reached = stops.map(({ place, stop }, i) => {
+  // A place without anything is walked by the ones that went through it. What is only being prepared isn't there yet.
+  const isAt = ({ version, build, pending }) => (version || build != null) && !pending;
+  const ways = stops.map(({ place, stop }, i) => {
     const from = isAt(stop) ? stop : stops.slice(0, i).findLast((one) => isAt(one.stop))?.stop;
-    const next = stops.slice(i + 1).filter((one) => one.place.device === place.device && isAt(one.stop));
-    return Boolean(from) && next.some((one) => NEWER[platform](one.stop, from) >= 0);
+    const next = stops.slice(i + 1).filter((one) => one.place.device === place.device);
+    return { walked: Boolean(from) && next.some((one) => isAt(one.stop) && NEWER[platform](one.stop, from) >= 0), end: !next.length };
   });
-  return h('ol', { class: 'stops' }, stops.map(({ place, stop }, i) => stopRow(app, platform, place, stop, reached[i])));
+  return h('ol', { class: 'stops', role: 'list' }, stops.map(({ place, stop }, i) => stopRow(app, platform, place, stop, ways[i])));
 }
 
 /** One line instead of a path: why there is none, or what comes first. */
@@ -196,19 +201,21 @@ export function storePath(id) {
   const storesIn = (app) => PLATFORMS.filter((platform) => {
     if (!app.packages[platform]) return false;
     const said = app.stores[platform];
-    if (said) return Boolean(said.tracks) || said.account || said.versions.length > 0;
-    // It was never asked, and it can be: its place is there from the start, so nothing moves when the answer comes.
-    return app.stores.askedAt === null && accountOf(app, platform) !== null;
+    if (platform === 'ios' && said && !said.whole && !said.versions.length) return Boolean(said.error) && accountOf(app, platform) !== null;
+    // One that was never asked, and can be, has its place from the start: nothing moves when the answer comes.
+    return Boolean(said) || (app.stores.askedAt === null && accountOf(app, platform) !== null);
   });
 
   function body(app, platform) {
     const said = app.stores[platform];
     if (!said) {
-      if (app.stores.asking || !looked) return h('div', { class: 'stops' }, [1, 2].map(() => h('div', { class: 'stop skeleton' }, h('i'), h('span'))));
+      if (app.stores.asking || !looked) return h('div', { class: 'stops' }, [1, 2].map(() => h('div', { class: 'stop skeleton end' }, h('i'), h('span'))));
       return lineOf('quiet', 'Nobody has asked it yet');
     }
     const empty = isEmpty(platform, said);
-    if (said.error) return [refusal(app, platform, said), !empty && [h('p', { class: 'before sub' }, 'What it said', ' ', h('span', { class: 'ago', data: { ts: said.at } }, when(said.at))), pathList(app, platform, said)]];
+    // What it said before is still worth something, as long as it says from when it is.
+    const before = said.whole === false ? 'What it shows to anybody' : ['What it said', ' ', h('span', { class: 'ago', data: { ts: said.at } }, when(said.at))];
+    if (said.error) return [refusal(app, platform, said), !empty && [h('p', { class: 'before sub' }, before), pathList(app, platform, said)]];
     return empty ? lineOf('quiet', platform === 'android' ? 'Nothing on Google Play yet' : 'Nothing on the App Store yet', h('p', { class: 'sub' }, 'The first version goes to your testers.')) : pathList(app, platform, said);
   }
 
@@ -223,8 +230,8 @@ export function storePath(id) {
       foot,
       asking ? again([icon('spinner', 'spin'), 'Asking the stores'], { 'aria-disabled': 'true' })
         : [
-            !S.agent.online ? 'Your Mac is offline, and it is the one that asks the stores' : trouble,
-            ago && h('span', {}, 'What the stores said', ' ', ago),
+            !S.agent.online ? h('span', {}, ago ? 'Your Mac is offline.' : 'Your Mac is offline, and it is the one that asks the stores') : trouble && h('span', {}, trouble, raw('.')),
+            ago && h('span', {}, S.agent.online && !trouble ? 'What the stores said' : 'This is what the stores said', ' ', ago),
             S.agent.online && (working() ? 'They are asked again when what is running ends' : again('Ask again', { onclick: askAgain })),
           ],
     );

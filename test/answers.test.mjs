@@ -3,7 +3,7 @@
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -55,7 +55,7 @@ const ended = (id) => until(async () => {
 
 const release = (version, build, status = 'completed', more = {}) => ({ version, build, status, fraction: null, notes: null, language: null, at: null, ...more });
 const google = (tracks, more = {}) => ({ id: 'com.example.shop', at: Date.now(), tracks: Object.entries(tracks).map(([track, releases]) => ({ track, releases })), error: null, reason: null, ...more });
-const apple = (more = {}) => ({ id: 'com.example.shop', at: Date.now(), app: '77', account: true, testflight: [{ version: '2.3.0', build: 61, state: 'ready', outside: null, at: Date.now() }], versions: [{ version: '2.2.0', build: 58, state: 'live', release: 'auto', phased: null, on: null, notes: 'Trails', at: new Date(2026, 10, 30, 12).getTime() }], error: null, reason: null, ...more });
+const apple = (more = {}) => ({ id: 'com.example.shop', at: Date.now(), app: '77', whole: true, testflight: [{ version: '2.3.0', build: 61, state: 'ready', outside: null, at: Date.now() }], versions: [{ version: '2.2.0', build: 58, state: 'live', release: 'auto', phased: null, on: null, notes: 'Trails', at: new Date(2026, 10, 30, 12).getTime() }], error: null, reason: null, ...more });
 /** What the stores say now, and every time that somebody asked them. */
 let said;
 const asked = [];
@@ -345,7 +345,7 @@ test('the command says where each version is in a few lines, and what can be don
   assert.equal(code, 0, out);
   assert.equal(count(), before + 2, 'it asks again');
   assert.match(out, /^Shop {2}What the stores said just now\n\nGoogle Play\n {2}● Internal testing {2}2\.3\.0 \(57\) {2}Your testers have it.*\n {2}✓ Production {8}2\.2\.0 \(55\) {2}Reaches everyone.*\n\nApp Store\n/);
-  assert.match(out, /● TestFlight {2}2\.3\.0 \(61\) {2}Ready for your testers, since today at/);
+  assert.match(out, /● TestFlight {2}2\.3\.0 \(61\) {2}Ready for your testers, uploaded today at/);
   assert.match(out, /○ Review {18}Nothing in review\n {2}✓ App Store {3}2\.2\.0 \(58\) {2}Reaches everyone, since Nov 30(, 2026)?\n/);
   assert.match(out, /What can be done now\n {2}fastlane-gui edit shop --add google-play-production\n {2}fastlane-gui edit shop --add app-store-review\n {2}fastlane-gui run shop google-play-production --from internal {2}Release to production\n {2}fastlane-gui run shop app-store-review {2}Send to review\n/);
   const kept = await cli('stores', 'shop', '--kept', '--platform', 'ios');
@@ -371,6 +371,28 @@ test('a store that said no is seen in the command too, with what to do', async (
   assert.equal(code, 1);
   assert.match(out, /○ Google Play doesn't know com\.example\.new yet\. The first version is uploaded by hand in Play Console\./);
   said = good;
+});
+
+/** A person at the keyboard, who writes `text` when they are asked. */
+const HAS_TERMINAL = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0;
+const atTerminal = (args, text) => new Promise((resolve) => {
+  const child = spawn('script', ['-qec', [process.execPath, path.join(ROOT, 'bin/fastlane-gui'), ...args].map((part) => `'${part}'`).join(' '), '/dev/null'], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1', TERM: 'dumb' } });
+  let out = '';
+  child.stdout.on('data', (data) => {
+    out += data;
+    if (/\[y\/N\] $/.test(out)) child.stdin.write(`${text}\n`);
+  });
+  child.on('close', (code) => resolve({ code, out: out.replaceAll('\r', '') }));
+});
+
+test('whoever says yes in a terminal reads which version it is, and what people have', { skip: HAS_TERMINAL ? false : 'there is no terminal here' }, async () => {
+  const definition = agent.apps.get('shop');
+  agent.apps.save({ ...definition, packages: { android: 'com.example.shop', ios: 'com.example.shop' }, setup: { kind: 'expo', google: 'main' }, actions: [...definition.actions, { id: 'production', recipe: 'google-play-production' }] });
+  await agent.sync();
+  await call('POST', '/api/apps/shop/stores');
+  const { out } = await atTerminal(['run', 'shop', 'production', '--from', 'internal', '--rollout', '10'], 'n');
+  assert.match(out, /Version: 2\.3\.0 \(57\), which is in internal testing\nNow people have: 2\.2\.0 \(55\)\nThe rest: They keep 2\.2\.0 \(55\) until you raise it\n[\s\S]*Publish it\?/);
+  assert.match(out, /It wasn't published/);
 });
 
 test('without the Mac it says from when it is, and asks nothing', async () => {
