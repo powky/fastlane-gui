@@ -80,11 +80,14 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 
 ## What it does
 
-- **Publishes with a button** to the testing tracks of Google Play and to TestFlight. Before starting it shows which
-  version goes out, who gets it and from which commit.
+- **Publishes with a button** to internal or closed testing on Google Play, and to TestFlight. Before starting it says in
+  a sentence which version goes out, from which code and to whom. It starts from what you chose the last time, on any
+  device.
+- **Doesn't start what would fail.** When your Mac lacks a program that a build needs, the button installs it instead.
 - **Takes it the rest of the way.** The version that your testers tried goes [to
   everyone](#from-your-testers-to-everyone) on Google Play, or to the review of the App Store, without building it again.
-  It always waits for the yes of a person.
+  It always waits for the yes of a person, who first reads its version, its commit, what is in no commit, and what changed
+  since it was asked.
 - **Writes what's new** in each version [from your commits](#whats-new-written-from-your-commits), with the AI that you
   already use, and you have the last word.
 - **Fills itself in.** Pick the folder of an app: its icon, its identifiers, its version, its branch and its signing come
@@ -406,7 +409,8 @@ curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | ba
 There is no port and no service: the command starts what it needs, and after half an hour with nothing to do it closes. It
 also works where there is no systemd, like a container or a CI runner. `./install.sh --page` brings the page back.
 
-What reaches everyone still needs the yes of a person, in the page or at the keyboard: `fastlane-gui approve`.
+What reaches everyone still needs the yes of a person, in the page or at the keyboard: `fastlane-gui approve`, which shows
+the same as the page before asking.
 
 To update everything, `fastlane-gui update`. To remove it, `./install.sh --uninstall`: it leaves your data in
 `~/.fastlane-gui`.

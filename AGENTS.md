@@ -24,6 +24,8 @@ when you install it, and every command is the same with the page and without it.
    nothing. `google-play` and `testflight` reach testers. `google-play-production`, `google-play-rollout`,
    `app-store-review` and `app-store-release` reach everyone, also when they stop or pause something.
 3. **What reaches everyone needs the yes of a person** (exit code 3). Tell them, and don't give it for them in any way.
+   `fastlane-gui approve <id> --json` gives `facts` and `moved`, to tell the person what goes out. It ends with 3 and
+   approves nothing.
 4. **Don't answer for the person** what the machine asks on its screen or with `fastlane-gui allow`, and don't accept
    the licenses of the Android SDK for them.
 5. **Don't change their project to make a build pass** without telling them what and why.
@@ -37,6 +39,9 @@ when you install it, and every command is the same with the page and without it.
 - **A build takes minutes.** If your terminal cuts long commands, add `--for 90`: it comes back after 90 seconds with
   exit code 4, and the job goes on. Repeat `fastlane-gui follow <id> --for 90` until the code is another one.
 - **It never stops to ask you.** What needs an answer says so and ends.
+- **What you don't say is as the last time**, wherever it was asked from: it is `inputs[].default` in `actions --json`. The
+  branch never is. A `default` of `null` has to be said, like the profile of `eas.json` the first time. `--profile none`
+  builds without any.
 - **Run it outside of your sandbox**, if you have one. What it starts gets the same limits, and a build needs the network
   and folders like `~/.gradle`.
 
@@ -44,7 +49,7 @@ when you install it, and every command is the same with the page and without it.
 | --- | --- |
 | `0` | It went well |
 | `1` | It failed. The reason is in `error` |
-| `2` | Something is written wrong. The message says what there is to choose from |
+| `2` | Something is written wrong. The message says what there is to choose from. With `--json`, `input` says which one is wrong, and `options` its answers |
 | `3` | It waits for a person's yes |
 | `4` | It is still going, and the time of `--for` is over |
 | `75` | There is no connection with the panel |
@@ -126,8 +131,8 @@ Android key: `--actions android-build --signing new`.
 | `android-build` | A signed APK, AAB or both. It uploads nothing | An Android key |
 | `ios-simulator` | A `.app` for the iOS Simulator | Nothing |
 | `ios-build` | A signed IPA: `--method ad-hoc`, `development` or `app-store` | An Apple account |
-| `google-play` | Builds the AAB and publishes it to a testing track | A Google account and the Android key |
-| `google-play-status` | What each track of Google Play has. It changes nothing | A Google account |
+| `google-play` | Builds the AAB and publishes it to internal or closed testing | A Google account and the Android key |
+| `google-play-status` | What there is in production and in each kind of testing. It changes nothing | A Google account |
 | `testflight` | Archives and uploads to TestFlight | An Apple account |
 | `google-play-production` | Takes what is in a testing track to production, without building it again | A Google account that can release to production |
 | `google-play-rollout` | More people, everyone, or `halt`, for a version that goes out little by little | The same |
@@ -179,7 +184,8 @@ fastlane-gui files <id> ~/Desktop --json
 The `id` comes in the answer of `run`. `last` also works, but somebody else could launch something in the meantime.
 
 `actions` lists the inputs of each action with their values: flavors, build types, schemes, configurations, profiles of
-`eas.json` and `--branch`. The first build of an app is much slower than the rest.
+`eas.json` and `--branch`. `missing` says what an action lacks: `keys` and `tools` stop it, and `maybe` doesn't. The first
+build of an app is much slower than the rest.
 
 ### 7. Make it faster
 
@@ -255,6 +261,8 @@ folder.
 | What it says | What to do |
 | --- | --- |
 | `… is not installed on this Mac` | `fastlane-gui doctor --fix --yes` |
+| `Your Mac is missing …` | The command that the message gives |
+| `What's new is being written now` | Read it with `fastlane-gui notes my-app`, or publish without it with `--notes ""` |
 | `The panel doesn't answer` | `fastlane-gui agent logs`, and then `fastlane-gui agent restart` |
 | `The page needs systemd with user services` | This Linux doesn't have them, as in a container: `./install.sh --headless` |
 | `its licenses are not accepted` | The person runs `fastlane-gui doctor --fix` in a terminal |
@@ -286,13 +294,15 @@ test/      the tests, and a demo with made-up apps
 - `npm test` runs everything, and `npm run demo` opens the panel with made-up apps at http://localhost:4971. With
   `DEMO_BIG=1` there is one more, with sixty actions: look at every page with it too, also at the width of a phone.
   `DEMO_FIRST=1` is the first day, with one app and no accounts. `DEMO_LAN=0` is a panel closed to the network, and
-  `DEMO_LAN=container` one in Docker.
+  `DEMO_LAN=container` one in Docker. `DEMO_MOVED=1` changes the folder after something was asked.
 - **Every text people read is written in English in the code and has its Spanish in `shared/es.mjs`.** A test fails when
   one is missing; `node test/texts.mjs` lists them. The lanes say both with `say(english, spanish)`.
 - Commands, options, files and folders are named in English.
 - **What the page can do, the command can do**, and it answers with `--json`. `test/command.test.mjs` goes through it.
 - The panel can never send a command to the agent, only the name of an action. Whatever comes from the panel is checked
   again in the agent. `test/security.test.mjs` has the attacks that were tried.
+- `shared/lacks.mjs` says what stops an action, and `shared/going.mjs` the sentence and the facts of what goes out. The
+  page, the server and the command use the same ones.
 - Nothing of a project runs until the person launches something of that app. Before that, git is only asked for its
   history, always with `READING` and `readingEnv` of `agent/git.mjs`: a configuration can start programs from there.
 - An AI is asked without its tools (`agent/writer.mjs`), and what others wrote goes to it as data. When one of them
