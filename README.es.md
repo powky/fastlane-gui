@@ -337,7 +337,8 @@ valores](#seguridad) en la salida.
 
 ## Desde el teléfono
 
-Al principio el panel solo le responde a tu Mac. Para entrar desde otro aparato:
+Desde él ves cómo va un build y por qué falló, publicas, das permiso a lo que llega a todos y escribes las novedades. Al
+principio el panel solo le responde a tu Mac. Para entrar desde otro aparato:
 
 1. Ábrelo a tu red con `./install.sh --lan`. Queda en `http://<dirección>:4970`, con la dirección del server o la de tu
    Mac, según dónde viva. Con `--local` se vuelve a cerrar.
@@ -437,8 +438,8 @@ Cada app es un archivo JSON en tu Mac que también puedes editar a mano, y el ag
 tuya: **[el archivo de una app y la configuración](docs/reference.es.md)**.
 
 `npm test` levanta un panel y un agente de verdad, y repite los ataques que se encontraron al [revisar su
-seguridad](test/security.test.mjs). Las contribuciones son bienvenidas: [AGENTS.md](AGENTS.md#working-on-the-code) tiene
-las reglas del código, también para personas.
+seguridad](test/security.test.mjs). Las contribuciones son bienvenidas: [PRODUCT.md](PRODUCT.md) dice para quién es y qué
+no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las reglas del código, también para personas.
 
 ## Qué está probado
 
@@ -461,6 +462,8 @@ las reglas del código, también para personas.
   nueva, se compiló y se firmó otra rama, y salieron el APK y el AAB.
 - **Desde dónde se cuentan los cambios**, con el historial de dos apps de verdad, una con 34 builds y sus versiones
   etiquetadas: encontró el commit de cada versión que tenía la gente.
+- **La página** en Chrome, desde 320px de ancho hasta una computadora, con el dedo y con el teclado, y sus pantallas
+  principales en Safari en un iPhone simulado.
 - Las pruebas pasan en Linux y en macOS, con Node 24 y 26.
 
 **Sin probar todavía con algo real:**

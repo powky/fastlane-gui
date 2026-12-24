@@ -338,7 +338,8 @@ The `.env` files of your projects stay where they are. The agent reads them on y
 
 ## From your phone
 
-At first the panel only answers to your Mac. To get in from another device:
+From it you see how a build goes and why it failed, publish, give permission to what reaches everyone and write what's
+new. At first the panel only answers to your Mac. To get in from another device:
 
 1. Open it to your network with `./install.sh --lan`. It is at `http://<address>:4970`, with the address of the server or
    of your Mac, depending on where it lives. `--local` closes it again.
@@ -439,8 +440,8 @@ Each app is a JSON file on your Mac that you can also edit by hand, and the agen
 own: **[the app file and the configuration](docs/reference.md)**.
 
 `npm test` starts a real panel and a real agent, and repeats the attacks that were found when
-[its security was reviewed](test/security.test.mjs). Contributions are welcome: [AGENTS.md](AGENTS.md#working-on-the-code)
-has the rules of the code, for people too.
+[its security was reviewed](test/security.test.mjs). Contributions are welcome: [PRODUCT.md](PRODUCT.md) says who it is
+for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has the rules of the code, for people too.
 
 ## What has been tested
 
@@ -463,6 +464,8 @@ has the rules of the code, for people too.
   new key, another branch was built and signed, and the APK and the AAB came out.
 - **Where the changes count from**, with the history of two real apps, one of them with 34 builds and its versions tagged:
   it found the commit of each version that people had.
+- **The page** in Chrome, from 320px wide to a desktop, with a finger and with the keyboard, and its main screens in Safari
+  on a simulated iPhone.
 - The tests pass on Linux and macOS, with Node 24 and 26.
 
 **Not tried yet with a real one:**

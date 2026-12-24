@@ -255,7 +255,8 @@ folder.
 
 ## Working on the code
 
-Node 24 or newer, ES modules, **no dependencies and no build step**. Keep it that way.
+Node 24 or newer, ES modules, **no dependencies and no build step**. Keep it that way. Who it is for first, and what it
+can't break, is in [PRODUCT.md](PRODUCT.md): read it before you change what people see.
 
 ```
 agent/     runs on the machine that builds: finds projects and programs, takes jobs from the queue, runs them
@@ -267,7 +268,8 @@ web/       the page, plain JavaScript
 test/      the tests, and a demo with made-up apps
 ```
 
-- `npm test` runs everything, and `npm run demo` opens the panel with made-up apps at http://localhost:4971.
+- `npm test` runs everything, and `npm run demo` opens the panel with made-up apps at http://localhost:4971. With
+  `DEMO_BIG=1` there is one more, with sixty actions: look at every page with it too, also at the width of a phone.
 - **Every text people read is written in English in the code and has its Spanish in `shared/es.mjs`.** A test fails when
   one is missing; `node test/texts.mjs` lists them. The lanes say both with `say(english, spanish)`.
 - Commands, options, files and folders are named in English.
