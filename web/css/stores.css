@@ -1,0 +1,78 @@
+/* The path of a version. Each store is a card: what goes out next from here, and under it where each version is, from the
+   testers to everyone. What is drawn between two places is the way: a whole line when it was walked, and dashed when not yet. */
+
+.path { display: flex; flex-direction: column; gap: 10px; }
+.stores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.store { grid-row: span 2; min-width: 0; overflow: hidden; }
+/* Side by side, the two paths start at the same height, whatever is above each one. */
+.store:has(> .store-rows) { display: grid; grid-template-rows: subgrid; row-gap: 0; }
+.store-rows { border-bottom: 1px solid var(--line); }
+/* Under the name of its store nobody needs to be told which system it is for. */
+.store-rows .tag { display: none; }
+.store .on { padding: 14px 18px 0; color: var(--ink-2); font-size: 0.8125rem; }
+
+.stops { display: flex; flex-direction: column; margin: 0; padding: 12px 18px 18px; list-style: none; }
+.stop, .no-path { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 12px; }
+.stop { padding-bottom: 18px; }
+.stop:last-child { padding-bottom: 0; }
+.no-path { padding: 12px 18px 18px; }
+
+/* Where a version is, in its shape and in its color. */
+.stop > i, .no-path > i { position: relative; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1.5px; border: 1.5px solid var(--ink-3); border-radius: 50%; background: var(--card); font: 700 0.6875rem/1 inherit; }
+.stop > i svg, .no-path > i svg { width: 10px; height: 10px; }
+.stop.here > i::after, .stop.live > i::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.stop.here > i { border-color: var(--ink); }
+.stop.live > i { border-color: var(--live); }
+.stop.live > i::after { background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
+.stop.good > i { border-color: var(--good); background: var(--good); color: var(--card); }
+.stop.bad > i, .no-path.bad > i { border-color: var(--bad); background: var(--bad); color: var(--card); }
+.stop.wait > i { border-color: var(--wait); background: var(--wait); color: var(--card); }
+.stop.wait > i::after { content: '!'; font: 800 0.75rem/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+.stop.quiet > i, .no-path.quiet > i { border-color: var(--line-2); }
+.stop:not(:last-child)::before { content: ''; position: absolute; top: 23px; bottom: 2px; left: 8px; border-left: 2px dashed var(--line-2); }
+.stop.walked:not(:last-child)::before { border-left-style: solid; }
+
+.what { min-width: 0; }
+/* The numbers go one under the other: which one is newer is seen without reading. */
+.where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.where .place { min-width: 7em; }
+.where .strong { font-size: 0.9375rem; font-weight: 650; }
+.says { color: var(--ink-2); font-size: 0.8125rem; text-wrap: pretty; }
+.stop.quiet .where, .stop.quiet .says { color: var(--ink-3); }
+.stop.quiet .strong { font-weight: 500; }
+/* What has nothing left to do, or nothing in it, is one line. */
+.stop.quiet .what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.stop.quiet .steps-next { flex-basis: 100%; }
+.share { display: block; width: min(220px, 100%); height: 5px; margin-top: 7px; border-radius: 99px; background: var(--fill-2); overflow: hidden; }
+.share i { display: block; height: 100%; border-radius: inherit; background: var(--live); }
+.stop.wait .share i { background: var(--wait); }
+.steps-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+.no-path .what { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.no-path p:first-child { font-weight: 600; text-wrap: pretty; }
+.no-path .sub { max-width: 62ch; text-wrap: pretty; }
+.no-path .invite { align-self: stretch; margin-top: 6px; }
+.before { padding: 0 18px; }
+.before + .stops { padding-top: 10px; }
+
+.stop.skeleton { align-items: center; }
+.stop.skeleton > i { border: 0; margin: 0; }
+.stop.skeleton > span { width: 70%; }
+
+.asked { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.asked .ic svg { width: 13px; height: 13px; }
+.asked .btn .ic { align-self: center; }
+
+/* In the list of apps, the one thing that matters most of each. */
+.row .meta .news-now { color: var(--ink); font-weight: 600; }
+.row .meta .news-now::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--live); }
+.row .meta .news-now.wait { color: var(--wait); }
+.row .meta .news-now.bad { color: var(--bad); }
+.row .meta .news-now.wait::before { background: var(--wait); }
+.row .meta .news-now.bad::before { background: var(--bad); }
+
+@media (max-width: 780px) {
+  .store .on { padding: 14px 14px 0; }
+  .stops, .no-path { padding: 12px 14px 16px; }
+  .before { padding: 0 14px; }
+}

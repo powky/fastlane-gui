@@ -1053,6 +1053,21 @@ export const ES = {
   'No connection to the panel': 'Sin conexión con el panel',
   'Mac connected': 'Mac conectada',
 
+  // web/js/stores.js
+  'On Google Play': 'En Google Play',
+  'On the App Store': 'En la App Store',
+  'seen {0}': 'visto {0}',
+  'Email copied': 'Correo copiado',
+  'The stores have answered': 'Las tiendas ya contestaron',
+  'Nobody has asked it yet': 'Nadie le ha preguntado todavía',
+  'Nothing on Google Play yet': 'Todavía no hay nada en Google Play',
+  'Nothing on the App Store yet': 'Todavía no hay nada en la App Store',
+  'The first version goes to your testers.': 'La primera versión les llega a tus testers.',
+  'Asking the stores': 'Preguntándoles a las tiendas',
+  'Your Mac is offline, and it is the one that asks the stores': 'Tu Mac no está conectada, y es la que les pregunta a las tiendas',
+  'They are asked again when what is running ends': 'Se les pregunta otra vez cuando termine lo que está corriendo',
+  'Ask again': 'Preguntar otra vez',
+
   // web/js/views/add.js
   'What do you want first?': '¿Qué quieres primero?',
   'Choose a folder…': 'Elegir carpeta…',
@@ -1266,7 +1281,6 @@ export const ES = {
   'App Store Connect has to have the app before its first version goes up. This asks it whether it does, and changes nothing.': 'App Store Connect tiene que tener la app antes de que suba su primera versión. Esto le pregunta si la tiene, y no cambia nada.',
   'This looks at whether it has everything. It never says what is inside.': 'Esto mira si lo tiene todo. Nunca dice lo que hay dentro.',
   'Check it': 'Comprobarlo',
-  'Email copied': 'Correo copiado',
   'Check it again': 'Comprobarlo otra vez',
   'See the steps': 'Ver los pasos',
   'Before the first time': 'Antes de la primera vez',
