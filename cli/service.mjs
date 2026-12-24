@@ -22,7 +22,10 @@ const domain = () => `gui/${process.getuid()}`;
 const plist = path.join(HOME, 'Library/LaunchAgents', `${AGENT}.plist`);
 const unit = path.join(HOME, '.config/systemd/user', `${AGENT}.service`);
 
-export const isInstalled = () => headless || fs.existsSync(MAC ? plist : unit);
+/** The service goes with the usual folder. With another one, like the ones of the tests, it is somebody else's. */
+const ours = BASE === path.join(HOME, '.fastlane-gui');
+
+export const isInstalled = () => headless || (ours && fs.existsSync(MAC ? plist : unit));
 
 /** The process of background.mjs, or null. After a restart its number can be of somebody else: its command says it. */
 export function background() {
@@ -43,6 +46,7 @@ function readCommand(pid) {
 /** The process of the agent, or null when it isn't running. */
 export function running() {
   if (headless) return background();
+  if (!ours) return null;
   if (MAC) {
     const out = call('launchctl', 'print', `${domain()}/${AGENT}`).stdout ?? '';
     return /state = running/.test(out) ? /\bpid = (\d+)/.exec(out)?.[1] ?? null : null;
@@ -53,12 +57,14 @@ export function running() {
 
 export function start() {
   if (headless) return spawnSync(process.execPath, [BACKGROUND, 'start'], { stdio: 'ignore' }).status === 0;
+  if (!ours) return false;
   if (!MAC) return call('systemctl', '--user', 'start', AGENT).status === 0;
   if (call('launchctl', 'bootstrap', domain(), plist).status === 0) return true;
   return call('launchctl', 'kickstart', `${domain()}/${AGENT}`).status === 0;
 }
 
 export function stop() {
+  if (!headless && !ours) return;
   if (!headless) return MAC ? call('launchctl', 'bootout', `${domain()}/${AGENT}`) : call('systemctl', '--user', 'stop', AGENT);
   const pid = background();
   if (!pid) return;
@@ -72,6 +78,7 @@ export function restart() {
     stop();
     return start();
   }
+  if (!ours) return false;
   if (!MAC) return call('systemctl', '--user', 'restart', AGENT).status === 0;
   return call('launchctl', 'kickstart', '-k', `${domain()}/${AGENT}`).status === 0 || start();
 }

@@ -335,6 +335,19 @@ test('every command answers in JSON, mistakes too', async () => {
   }
 });
 
+test('the service of this machine goes with its usual folder: with another one, like here, nobody touches it', async () => {
+  const [home, said, bin] = ['home', 'services.txt', 'services'].map((name) => path.join(box, name));
+  // Stand-ins for what starts and stops services, which write down what they are asked.
+  for (const name of ['launchctl', 'systemctl']) write(path.join(bin, name), `#!/bin/sh\necho "$*" >> '${said}'\n`, 0o755);
+  for (const file of ['Library/LaunchAgents/fastlane-gui.agent.plist', '.config/systemd/user/fastlane-gui-agent.service']) write(path.join(home, file), 'x');
+  write(path.join(home, '.fastlane-gui/config.json'), { token: TOKEN, tunnel: false, language: 'en', projects: [], source: ROOT });
+  const restart = (folder) => new Promise((resolve) => execFile(PROGRAM[0], [PROGRAM[1], 'agent', 'restart'], { env: { ...ENV, HOME: home, FASTLANE_GUI_HOME: folder, PATH: `${bin}:${process.env.PATH}` } }, resolve));
+  await restart(base);
+  assert.equal(fs.existsSync(said), false);
+  await restart('');
+  assert.match(fs.readFileSync(said, 'utf8'), /restart|kickstart/);
+});
+
 test('and taken out, without touching its folder', async () => {
   assert.deepEqual((await cli('remove', 'shop', '--json')).answer, { removed: 'shop' });
   assert.equal(agent.apps.get('shop'), null);
