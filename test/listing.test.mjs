@@ -659,6 +659,40 @@ test('a listing goes to the folders of fastlane and comes back, and only what ch
   assert.deepEqual(Object.keys((await call('GET', LISTINGS)).body.stores.android.draft), ['en-US']);
 });
 
+test('a listing is read and left only inside of its folder, wherever that folder comes from', async () => {
+  await discard('android');
+  // git keeps links as they are, so they come with a clone.
+  const given = path.join(box, 'given');
+  const secret = write(path.join(box, 'secret.txt'), 'something that is not of the listing\n');
+  const link = (to, name) => {
+    fs.mkdirSync(path.dirname(path.join(given, name)), { recursive: true });
+    fs.symlinkSync(to, path.join(given, name));
+  };
+  write(path.join(given, 'fastlane/metadata/android/en-US/title.txt'), 'Trail: maps\n');
+  write(path.join(given, 'texts/short.txt'), 'Maps, saved\n');
+  link('../../../../texts/short.txt', 'fastlane/metadata/android/en-US/short_description.txt');
+  link(secret, 'fastlane/metadata/android/en-US/full_description.txt');
+  write(path.join(given, 'fastlane/metadata/android/en-US/images/phoneScreenshots/1.png'), shot(6, [1080, 1920]));
+  link(write(path.join(box, 'private.png'), shot(7, [1080, 1920])), 'fastlane/metadata/android/en-US/images/phoneScreenshots/2.png');
+  const { out } = await cli(['listing', 'trail', '--platform', 'android', '--import', given]);
+  const { draft } = (await call('GET', LISTINGS)).body.stores.android;
+  assert.deepEqual(Object.entries(draft['en-US']).map(([field, { value }]) => [field, value]).sort(), [['short_description', 'Maps, saved'], ['title', 'Trail: maps']], 'one that stays in the project is of the project');
+  assert.match(out, /These are links to out of that folder, so nobody read them: .*full_description\.txt, .*phoneScreenshots\/2\.png/);
+  await discard('android');
+
+  const [mine, folder] = [write(path.join(box, 'mine.txt'), 'something of mine\n'), path.join(box, 'leaves')];
+  fs.mkdirSync(folder);
+  fs.symlinkSync(mine, path.join(folder, '.fastlane-gui-listing.json'));
+  assert.equal((await cli(['listing', 'trail', '--platform', 'android', '--export', folder])).code, 0);
+  assert.equal(fs.readFileSync(mine, 'utf8'), 'something of mine\n');
+  // How each language is called comes from the panel, and it is a folder here.
+  const known = panel.store.listing('trail', 'android').data;
+  panel.store.saveListing('trail', 'android', { ...known, languages: { ...known.languages, '../../../../out': known.languages['en-US'] } });
+  assert.equal((await cli(['listing', 'trail', '--platform', 'android', '--export', path.join(box, 'a/b')])).code, 0);
+  assert.equal(fs.existsSync(path.join(box, 'out')), false);
+  await read('android');
+});
+
 test('asked from the command, it waits for a person and says what changes', async () => {
   good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: maps' }));
   const { code, out } = await cli(['run', 'trail', 'google-play-listing']);

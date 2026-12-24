@@ -1173,6 +1173,8 @@ export const ES = {
   'How it is now': 'Cómo quedó',
 
   // cli/listing.mjs
+  'It weighs too much: here they can be up to {0}MB': 'Pesa demasiado: aquí pueden ser de hasta {0}MB',
+  '{0} is a link to another place': '{0} es un enlace a otro sitio',
   'new language': 'idioma nuevo',
   'It is left empty': 'Queda vacío',
   'Not published yet': 'Sin publicar',
@@ -1183,7 +1185,6 @@ export const ES = {
   'What waits goes with the next version of the App Store': 'Lo que espera sale con la próxima versión de la App Store',
   'What has a ✗ is turned down by the store: change it before you publish': 'Lo que tiene una ✗ lo rechaza la tienda: cámbialo antes de publicar',
   'To publish it: fastlane-gui run {0} {1}': 'Para publicarla: fastlane-gui run {0} {1}',
-  'It weighs too much: here they can be up to {0}MB': 'Pesa demasiado: aquí pueden ser de hasta {0}MB',
   'It has to be a PNG or a JPEG': 'Tiene que ser un PNG o un JPEG',
   'Only one at a time: --{0}': 'Solo una cosa a la vez: --{0}',
   '“--{0}” needs a value': 'A «--{0}» le falta su valor',
@@ -1201,6 +1202,7 @@ export const ES = {
   '{0} texts and {1} pictures in {2}. When you finish: fastlane-gui listing {3} --import {4}': '{0} textos y {1} imágenes en {2}. Cuando termines: fastlane-gui listing {3} --import {4}',
   'There is no metadata nor screenshots in {0}': 'En {0} no hay metadata ni screenshots',
   "These aren't of a listing, so they were left out: {0}": 'Estos no son de una ficha, así que quedaron fuera: {0}',
+  'These are links to out of that folder, so nobody read them: {0}': 'Esto son enlaces a fuera de esa carpeta, así que nadie los leyó: {0}',
   "It isn't in “{0}”. There are: {1}": 'No está en «{0}». Hay: {1}',
 
   // cli/main.mjs

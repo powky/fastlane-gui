@@ -20,6 +20,7 @@ const READING = { timeout: 130_000 };
 const OLD = 3600e3;
 /** Which picture of a store each exported file is, by its print: what nobody touched isn't uploaded again. */
 const LIST = '.fastlane-gui-listing.json';
+const TOO_HEAVY = `It weighs too much: here they can be up to ${BIGGEST / 1024 / 1024}MB`;
 const OPTIONS = ['platform', 'language', 'set', 'undo', 'keep', 'export', 'import', 'discard', 'reread'];
 
 const print = (kind, bytes) => createHash(kind).update(bytes).digest('hex');
@@ -42,6 +43,11 @@ const TEXTS = { android: 'metadata/android', ios: 'metadata' };
 const isImage = (name) => /\.(png|jpe?g)$/i.test(name) && !name.startsWith('.');
 const inOrder = (folder) => fs.readdirSync(folder).filter(isImage).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((name) => path.join(folder, name));
 const isFolder = (folder) => fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true;
+/** Whether something is inside of a folder also after its links. git keeps them, and the ones of somebody else can go anywhere. */
+function isInside(folder, file) {
+  const [top, real] = [folder, file].map((one) => fs.realpathSync(one));
+  return real === top || real.startsWith(`${top}${path.sep}`);
+}
 const foldersIn = (folder) => (isFolder(folder) ? fs.readdirSync(folder).filter((name) => isFolder(path.join(folder, name))) : []);
 
 /** The file of a picture, as `supply` and `deliver` call it. */
@@ -57,14 +63,19 @@ function pictureFile(platform, language, kind, i, type) {
 export async function exportTo(folder, stores, bring) {
   const known = {};
   const count = { texts: 0, pictures: 0 };
+  fs.mkdirSync(folder, { recursive: true });
   const put = (name, data) => {
     const file = path.join(folder, name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, data);
+    if (!isInside(folder, path.dirname(file))) fail(`${tilde(path.dirname(file))} is a link to another place`, 2);
+    // A link that was there goes away, and what it points to stays as it is.
+    fs.rmSync(file, { force: true });
+    fs.writeFileSync(file, data, { flag: 'wx' });
   };
   for (const [platform, { store, draft }] of Object.entries(stores)) {
     known[platform] = {};
-    for (const language of languagesOf(store, draft)) {
+    // Each one is a folder here, and the panel can be on another machine.
+    for (const language of languagesOf(store, draft).filter(isLanguage)) {
       const valueOf = (field) => draft[language]?.[field]?.value ?? inStore(platform, store, language, field);
       for (const field of Object.keys(LISTING[platform].texts)) {
         put(path.join(TEXTS[platform], language, `${field}.txt`), `${valueOf(field) ?? ''}\n`);
@@ -87,14 +98,24 @@ export async function exportTo(folder, stores, bring) {
 /**
  * What the files of a folder say: { android: [{ language, field, value }…], ios: […] }, where the pictures are files. It is
  * the folder that --export leaves, the `fastlane` one of a project, or the project itself. `left` are the ones that nobody
- * knows what to do with.
+ * knows what to do with, and `away` the ones that aren't read, because they are links to out of there.
  */
 export function readFolder(given, platforms = ['android', 'ios']) {
   const folder = [given, path.join(given, 'fastlane')].find((one) => ['metadata', 'screenshots'].some((name) => isFolder(path.join(one, name))));
   if (!folder) return null;
   const found = { android: [], ios: [] };
-  const left = [];
-  const known = fs.existsSync(path.join(folder, LIST)) ? JSON.parse(fs.readFileSync(path.join(folder, LIST), 'utf8')) : {};
+  const [left, away] = [[], []];
+  /** Whether all of them can be read. The folder can come from somebody else, and what it says goes to the panel. */
+  const canRead = (...files) => {
+    const out = files.filter((file) => !fs.statSync(file, { throwIfNoEntry: false })?.isFile() || !isInside(given, file));
+    away.push(...out.map((file) => path.relative(folder, file)));
+    if (out.length) return false;
+    const heavy = files.find((file) => fs.statSync(file).size > BIGGEST);
+    if (heavy) fail(`${tilde(heavy)}: ${t(TOO_HEAVY)}`, 2);
+    return true;
+  };
+  const list = path.join(folder, LIST);
+  const known = fs.existsSync(list) && canRead(list) ? JSON.parse(fs.readFileSync(list, 'utf8')) : {};
   for (const platform of platforms) {
     const root = path.join(folder, TEXTS[platform]);
     // For deliver these are the texts of the languages that don't have their own.
@@ -106,14 +127,16 @@ export function readFolder(given, platforms = ['android', 'ios']) {
         const field = path.basename(name, '.txt');
         if (isFolder(file)) {
           if (platform !== 'android' || name !== 'images') left.push(path.relative(folder, file));
-        } else if (name.endsWith('.txt') && Object.hasOwn(LISTING[platform].texts, field)) found[platform].push({ language, field, value: fs.readFileSync(file, 'utf8').replace(/\r?\n$/, '') });
-        else if (!name.startsWith('.')) left.push(path.relative(folder, file));
+        } else if (name.endsWith('.txt') && Object.hasOwn(LISTING[platform].texts, field)) {
+          if (canRead(file)) found[platform].push({ language, field, value: fs.readFileSync(file, 'utf8').replace(/\r?\n$/, '') });
+        } else if (!name.startsWith('.')) left.push(path.relative(folder, file));
       }
       const images = path.join(own, 'images');
       if (platform !== 'android' || !isFolder(images)) continue;
       for (const [kind, { fixed }] of Object.entries(LISTING.android.pictures)) {
         const files = fixed ? inOrder(images).filter((file) => path.parse(file).name === kind).slice(0, 1) : isFolder(path.join(images, kind)) ? inOrder(path.join(images, kind)) : [];
-        if (files.length) found.android.push({ language, field: kind, files });
+        // A list goes whole: without one of its pictures, it stays as it is.
+        if (files.length && canRead(...files)) found.android.push({ language, field: kind, files });
       }
     }
   }
@@ -121,7 +144,8 @@ export function readFolder(given, platforms = ['android', 'ios']) {
     for (const [root, more] of [[path.join(folder, 'screenshots'), ''], [path.join(folder, 'screenshots/iMessage'), 'IMESSAGE_']]) {
       for (const language of foldersIn(root).filter(isLanguage)) {
         const kinds = new Map();
-        for (const file of inOrder(path.join(root, language))) {
+        const files = inOrder(path.join(root, language));
+        for (const file of canRead(...files) ? files : []) {
           // The name of the ones that fastlane brings says which device they are of. The rest go by their size.
           const picture = pictureIn(fs.readFileSync(file));
           const said = /_((?:IMESSAGE_)?APP_[A-Z0-9_]+?)_\d+\.\w+$/.exec(file)?.[1];
@@ -133,11 +157,11 @@ export function readFolder(given, platforms = ['android', 'ios']) {
           const kind = device.startsWith('IMESSAGE') ? device : more + device;
           kinds.set(kind, [...(kinds.get(kind) ?? []), file]);
         }
-        for (const [field, files] of kinds) found.ios.push({ language, field, files });
+        for (const [field, list] of kinds) found.ios.push({ language, field, files: list });
       }
     }
   }
-  return { folder, found, known, left };
+  return { folder, found, known, left, away };
 }
 
 // ── what is said ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,7 +235,7 @@ const told = (platform, one) => {
 
 const pictureType = (file) => {
   const bytes = fs.readFileSync(file);
-  if (bytes.length > BIGGEST) fail(`${tilde(file)}: ${t(`It weighs too much: here they can be up to ${BIGGEST / 1024 / 1024}MB`)}`, 2);
+  if (bytes.length > BIGGEST) fail(`${tilde(file)}: ${t(TOO_HEAVY)}`, 2);
   if (!pictureIn(bytes)) fail(`${tilde(file)}: ${t('It has to be a PNG or a JPEG')}`, 2);
   return bytes;
 };
@@ -328,6 +352,7 @@ export const LISTINGS = {
         await change(platform, changes);
       }
       if (read.left.length) note(`These aren't of a listing, so they were left out: ${read.left.join(', ')}`);
+      if (read.away.length) note(`These are links to out of that folder, so nobody read them: ${read.away.join(', ')}`);
     }
 
     ({ stores } = await client.get(root));
