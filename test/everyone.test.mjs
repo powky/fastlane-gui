@@ -222,7 +222,7 @@ test('the iPhones that this Mac knows are there to choose one, and which one it 
   const known = { xcode: true, devices: [{ name: 'Ana’s iPhone', model: 'iPhone 17 Pro', udid: UDID, connected: true }] };
   assert.deepEqual((await call('GET', '/api/devices')).body, known);
   assert.deepEqual((await cli('iphones', '--json')).answer, known);
-  assert.match((await cli('iphones')).out, new RegExp(`Ana’s iPhone {2}iPhone 17 Pro {2}${UDID} {2}connected\\n\\nTo register one: fastlane-gui run <app> apple-device`));
+  assert.match((await cli('iphones')).out, new RegExp(`Ana’s iPhone {2}iPhone 17 Pro {2}${UDID} {2}connected now\\n\\nTo register one: fastlane-gui run <app> apple-device`));
   assert.equal((await fetch(`http://127.0.0.1:${port}/api/devices`)).status, 401, 'only for who is signed in');
 
   asked();

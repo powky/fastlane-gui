@@ -33,13 +33,15 @@ export function devicePicker() {
       const { devices, xcode } = await api.get('/api/devices');
       swap(list, devices.length > 0 && h('fieldset', {}, h('legend', {}, 'The ones that your Mac knows'), devices.map(row)));
       swap(state, !devices.length && (xcode ? 'Your Mac knows no iPhone yet. Connect one with its cable, unlock it, and tap “Trust” on it.' : "Only Xcode knows which iPhones there are, and your Mac doesn't have it."));
+      // Without Xcode the answer would be the same again.
+      again.hidden = !xcode;
       mark();
       el.closest('form')?.addEventListener('input', mark);
     } catch (error) {
       swap(state, error.message);
+      again.hidden = false;
     }
     asking = false;
-    again.hidden = false;
   }
   look();
   return el;

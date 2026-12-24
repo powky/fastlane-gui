@@ -46,7 +46,7 @@ export const SETUP = {
   async iphones() {
     const found = await client.get('/api/devices', { timeout: 40_000 });
     if (json) return answer(found);
-    for (const one of found.devices) say(`${one.connected ? MARK.ok : MARK.queued} ${bold(one.name)}  ${one.model}  ${one.udid}${one.connected ? `  ${dim(t('connected'))}` : ''}`);
+    for (const one of found.devices) say(`${one.connected ? MARK.ok : MARK.queued} ${bold(one.name)}  ${one.model}  ${one.udid}${one.connected ? `  ${dim(t('connected now'))}` : ''}`);
     const next = 'fastlane-gui run <app> apple-device --name "…" --udid …';
     if (found.devices.length) return say(dim(`\n${t('To register one')}: ${next}`));
     say(t(found.xcode ? 'Your Mac knows no iPhone yet. Connect one with its cable, unlock it, and tap “Trust” on it.' : "Only Xcode knows which iPhones there are, and your Mac doesn't have it."));
