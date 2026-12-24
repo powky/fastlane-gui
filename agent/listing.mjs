@@ -52,7 +52,7 @@ const stateOf = (one) => one.attributes.appVersionState ?? one.attributes.state;
 
 /**
  * What the App Store has, of the version that can be edited, or of the one for sale when there is none. The same as
- * readGooglePlay, and its `version` is { name, state, live }.
+ * readGooglePlay, and its `version` is { name, state, live, named }: `named` says whether the name of the app can change now.
  */
 export async function readAppStore(id, account) {
   const store = appStore(account);
@@ -67,6 +67,8 @@ export async function readAppStore(id, account) {
   const shown = open ?? live ?? all[0];
   const isLive = (one) => ['READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_INFO'].includes(stateOf(one));
   const info = infos.find((one) => isLive(one) === (shown === live)) ?? infos[0];
+  // The same ones as in recipes/fastlane/Listing.
+  const named = infos.some((one) => !isLive(one) && !['IN_REVIEW', 'PENDING_RELEASE'].includes(stateOf(one)));
 
   const [ofVersion, ofApp] = await Promise.all([
     shown ? store.all(`/v1/appStoreVersions/${shown.id}/appStoreVersionLocalizations`, { 'fields[appStoreVersionLocalizations]': 'locale,description,keywords,promotionalText,supportUrl,marketingUrl', limit: '200' }) : { data: [] },
@@ -94,7 +96,7 @@ export async function readAppStore(id, account) {
       if (list.length) languages[locale].pictures[set.attributes.screenshotDisplayType] = list;
     }
   });
-  return { language: app.language, version: shown ? { name: shown.attributes.versionString, state: stateOf(shown), live: live?.attributes.versionString ?? null } : null, languages };
+  return { language: app.language, version: shown ? { name: shown.attributes.versionString, state: stateOf(shown), live: live?.attributes.versionString ?? null, named } : null, languages };
 }
 
 /** Where a picture is at that size. The address is the one that the store gave, with the way that each one has to ask for less. */

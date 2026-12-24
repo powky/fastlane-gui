@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
-  BIGGEST, changesOf, fieldOf, inStore, isLanguage, isPicture, isPlatform, kindFor, languagesOf, LISTING, LONGEST, openOf, pictureIn, pictureProblems, problemsIn, same, tidy,
+  BIGGEST, changesOf, fieldOf, inStore, isLanguage, isNameLocked, isPicture, isPlatform, kindFor, languagesOf, LISTING, LONGEST, openOf, pictureIn, pictureProblems, problemsIn, same, tidy,
 } from '../shared/listing.mjs';
 import { STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
@@ -43,10 +43,10 @@ function readStore(platform, said) {
     }
     languages[language] = { texts: Object.fromEntries(Object.keys(LISTING[platform].texts).map((field) => [field, String(there?.texts?.[field] ?? '').slice(0, 20_000)])), pictures };
   }
-  const { name, state, live } = said?.version ?? {};
+  const { name, state, live, named } = said?.version ?? {};
   return {
     language: isLanguage(said?.language) ? said.language : Object.keys(languages)[0] ?? null,
-    version: platform === 'ios' && name ? { name: String(name).slice(0, 40), state: String(state).slice(0, 60), open: openOf(state), live: live ? String(live).slice(0, 40) : null } : null,
+    version: platform === 'ios' && name ? { name: String(name).slice(0, 40), state: String(state).slice(0, 60), open: openOf(state), live: live ? String(live).slice(0, 40) : null, named: named !== false } : null,
     languages,
   };
 }
@@ -276,13 +276,13 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
     const all = known ? changesOf(platform, known.data, draft) : [];
     if (!all.length) throw new HttpError(409, 'There is nothing to publish: change something in the store listing first');
     const changes = all.filter((change) => !change.waits);
-    if (!changes.length) throw new HttpError(409, 'What you changed waits for the next version of the App Store');
+    if (!changes.length) throw new HttpError(409, isNameLocked(known.data) ? 'What you changed waits until another system of this app comes out of its review' : 'What you changed waits for the next version of the App Store');
     const goes = new Set(changes.map(({ language, field }) => `${language} ${field}`));
     const wrong = problemsIn(platform, known.data, draft, files).find(({ stops, language, field }) => stops && (goes.has(`${language} ${field}`) || !draft[language]?.[field]));
     if (wrong) throw new HttpError(409, `“${fieldOf(platform, wrong.field).label}” in ${wrong.language}: ${wrong.text}`);
     const needed = new Set(changes.filter(({ field }) => isPicture(platform, field)).flatMap(({ before, after }) => after.filter((key) => !before.includes(key))));
     return {
-      platform, version: known.data.version && { name: known.data.version.name, open: known.data.version.open }, changes: changes.map(({ language, field, before, after, added }) => ({ language, field, before, after, added })),
+      platform, version: known.data.version && { name: known.data.version.name, open: known.data.version.open, named: known.data.version.named !== false }, changes: changes.map(({ language, field, before, after, added }) => ({ language, field, before, after, added })),
       files: Object.fromEntries(Object.entries(files).filter(([key]) => needed.has(key))),
     };
   }

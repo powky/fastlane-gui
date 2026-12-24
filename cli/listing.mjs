@@ -7,7 +7,7 @@ import path from 'node:path';
 
 import { when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
-import { BIGGEST, canGo, changesOf, fieldOf, inStore, isLanguage, isPicture, kindFor, languageName, languagesOf, linesOf, LISTING, pictureIn, picturesSaid, problemsIn } from '../shared/listing.mjs';
+import { BIGGEST, canGo, changesOf, fieldOf, inStore, isLanguage, isNameLocked, isPicture, kindFor, languageName, languagesOf, linesOf, LISTING, pictureIn, picturesSaid, problemsIn } from '../shared/listing.mjs';
 import { changeCount, STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { expand, tilde } from '../agent/config.mjs';
@@ -174,11 +174,11 @@ function showStore(app, platform, one, { language: chosen }) {
     say(`\n${bold(languageName(language))}  ${dim(language)}${store.languages[language] ? '' : `  ${yellow(t('Not published yet'))}`}`);
     const changed = (field) => changes.some((change) => change.language === language && change.field === field);
     const valueOf = (field) => draft[language]?.[field]?.value ?? inStore(platform, store, language, field);
-    for (const [field, { max, always }] of Object.entries(LISTING[platform].texts)) {
+    for (const [field, { max }] of Object.entries(LISTING[platform].texts)) {
       const text = valueOf(field) ?? '';
-      const later = version?.open === 'always' && !always;
+      const later = !canGo(platform, store, field, !store.languages[language]);
       // One language is seen whole. Several, with the beginning of each text.
-      say(`  ${changed(field) ? yellow('~') : ' '} ${field.padEnd(wide)}  ${max ? dim(`${text.length}/${max}`.padStart(9)) : ' '.repeat(9)}  ${chosen && text.includes('\n') ? `\n${text.split('\n').map((line) => `      ${line}`).join('\n')}` : short(text, chosen ? 400 : 60) || dim('—')}${later && changed(field) ? dim(`  ${t('with the next version')}`) : ''}`);
+      say(`  ${changed(field) ? yellow('~') : ' '} ${field.padEnd(wide)}  ${max ? dim(`${text.length}/${max}`.padStart(9)) : ' '.repeat(9)}  ${chosen && text.includes('\n') ? `\n${text.split('\n').map((line) => `      ${line}`).join('\n')}` : short(text, chosen ? 400 : 60) || dim('—')}${later && changed(field) ? dim(`  ${t(isNameLocked(store) ? 'after that review' : 'with the next version')}`) : ''}`);
     }
     for (const kind of Object.keys(LISTING[platform].pictures)) {
       const list = valueOf(kind) ?? [];
@@ -191,7 +191,7 @@ function showStore(app, platform, one, { language: chosen }) {
   showChanges(platform, shown);
   for (const problem of problems) say(`  ${problem.stops ? red('✗') : yellow('!')} ${problem.language} ${problem.field}: ${t(problem.text)}`);
   if (changes.some((change) => change.stale)) say(dim(t(`Yours stays with --keep <field>, and the one of the store with --undo <field>`)));
-  if (changes.some((change) => change.waits)) say(dim(t('What waits goes with the next version of the App Store')));
+  if (changes.some((change) => change.waits)) say(dim(t(isNameLocked(store) ? "Another system of this app is in review. Until that ends, its name, its subtitle and its privacy policy can't change, and it takes no new language" : 'What waits goes with the next version of the App Store')));
   const stops = problems.some((problem) => problem.stops && canGo(platform, store, problem.field));
   if (changes.some((change) => !change.waits)) say(`\n${t(stops ? 'What has a ✗ is turned down by the store: change it before you publish' : `To publish it: fastlane-gui run ${app.id} ${LISTING[platform].action}`)}`);
   if (link()) say(dim(link(`/#/app/${app.id}/listing`)));

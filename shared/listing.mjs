@@ -148,10 +148,17 @@ const LIVE = ['READY_FOR_DISTRIBUTION', 'PROCESSING_FOR_DISTRIBUTION'];
 /** `all`, `texts`, `always` (it is for sale: only what can always change) or `none` (it is being reviewed, or on its way out). */
 export const openOf = (state) => OPEN[state] ?? (LIVE.includes(state) ? 'always' : 'none');
 
+/**
+ * Whether the name of an app of the App Store, and what goes with it, can't change while the rest can: they are one for all of
+ * its systems, and another of them is in review.
+ */
+export const isNameLocked = (store) => store?.version?.named === false && ['all', 'texts'].includes(store.version.open);
+
 /** Whether a store takes a change of that field now. In the App Store most of them, and a new language, wait for a version that can be edited. */
 export function canGo(platform, store, field, added = false) {
   if (platform === 'android') return true;
   const open = store?.version?.open ?? 'none';
+  if (isNameLocked(store) && (added || LISTING.ios.texts[field]?.of === 'app')) return false;
   if (open === 'texts') return !isPicture(platform, field);
   return open === 'all' || (open === 'always' && !added && LISTING.ios.texts[field]?.always === true);
 }

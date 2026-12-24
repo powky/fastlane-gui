@@ -360,9 +360,12 @@ test('Google Play is read whole, in a draft that is thrown away', async () => {
 test('the App Store is read from the version that can be edited, or from the one for sale', async () => {
   const account = { keyId: 'ABC123DEFG', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: path.join(box, 'keys/AuthKey.p8') };
   const next = await readAppStore('com.example.trail', account);
-  assert.deepEqual(next.version, { name: '2.4.0', state: 'PREPARE_FOR_SUBMISSION', live: '2.3.0' });
+  assert.deepEqual(next.version, { name: '2.4.0', state: 'PREPARE_FOR_SUBMISSION', live: '2.3.0', named: true });
   assert.deepEqual(next.languages['es-MX'].texts, { name: 'Trail', subtitle: 'Maps', promotional_text: '', description: 'Walk.', keywords: 'map,walk', support_url: 'https://example.com', marketing_url: '', privacy_url: 'https://example.com/privacy' });
   assert.deepEqual(next.languages['en-US'].pictures.APP_IPHONE_67.map(({ key, width }) => [key, width]), apple.versions[1].pictures['en-US'].APP_IPHONE_67.map((key) => [key, 1290]));
+  // The one of the Mac is in review, and the name is one for both.
+  apple.infos[1].state = 'IN_REVIEW';
+  assert.equal((await readAppStore('com.example.trail', account)).version.named, false);
   apple.versions[1].state = 'IN_REVIEW';
   const live = await readAppStore('com.example.trail', account);
   assert.deepEqual([live.version.name, live.languages['en-US'].texts.name, Object.keys(live.languages)], ['2.3.0', 'Old name', ['en-US']]);
@@ -521,10 +524,24 @@ test('an ok to a list is only for that list, and a change that is published goes
   const { run } = good(await ask('app-store-listing', { seen: mark }));
   assert.equal((await ended(run.id)).status, 'ok');
   assert.equal(fs.readFileSync(taken('metadata/es-MX/subtitle.txt'), 'utf8'), 'Mapas');
-  assert.deepEqual(JSON.parse(fs.readFileSync(taken('changes.json'), 'utf8')).version, { name: '2.4.0', open: 'all' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(taken('changes.json'), 'utf8')).version, { name: '2.4.0', open: 'all', named: true });
   assert.deepEqual((await call('GET', LISTINGS)).body.stores.ios.draft, {});
   assert.match((await ask('app-store-listing')).body.error, /nothing to publish/);
   fill();
+});
+
+test('while another system of the app is in review, only its name has to wait', async () => {
+  apple.infos[1].state = 'IN_REVIEW';
+  await read('ios');
+  good(await put('ios', { language: 'en-US', field: 'subtitle', value: 'Trails' }));
+  assert.match((await ask('app-store-listing')).body.error, /waits until another system of this app comes out of its review/);
+  good(await put('ios', { language: 'en-US', field: 'description', value: 'Run.' }, ...Object.entries({ name: 'Sentier', description: 'Courir.', keywords: 'carte', support_url: 'https://example.com/fr' }).map(([field, value]) => ({ language: 'fr-FR', field, value }))));
+  const { run } = good(await ask('app-store-listing', {}, TOKEN));
+  assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).changes.map(({ language, field }) => [language, field]), [['en-US', 'description']], 'nor does a language that it would have to be in');
+  await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('ios');
+  fill();
+  await read('ios');
 });
 
 test('when it fails, what was changed is still there', async () => {
