@@ -131,7 +131,7 @@ const heading = new IntersectionObserver(([entry]) => bar.classList.toggle('scro
 
 /** What waits for a yes is said when it comes, wherever they are looking. The rest, when it ends. */
 function announce({ run, before }) {
-  const asks = !before && run.status === 'waiting';
+  const asks = before?.status !== 'waiting' && run.status === 'waiting';
   if (!asks && (before?.status !== 'running' || run.status === 'running')) return;
   const text = `${t(appOf(run.app)?.name ?? run.app)}: ${t(run.label)}, ${t(STATUS[run.status]).toLowerCase()}${run.startedAt && run.endedAt ? `, ${duration(run.endedAt - run.startedAt)}` : ''}`;
   toast(raw(text));

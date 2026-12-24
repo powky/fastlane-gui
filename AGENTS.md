@@ -26,7 +26,7 @@ when you install it, and every command is the same with the page and without it.
    stop or pause something.
 3. **What reaches everyone needs the yes of a person** (exit code 3). Tell them, and don't give it for them in any way.
    `fastlane-gui approve <id> --json` gives `facts` and `moved`, to tell the person what goes out. It ends with 3 and
-   approves nothing.
+   approves nothing. A job can come back to wait after the yes, when the code changed before it started: `note` says why.
 4. **Don't answer for the person** what the machine asks on its screen or with `fastlane-gui allow`, and don't accept
    the licenses of the Android SDK for them.
 5. **Don't change their project to make a build pass** without telling them what and why.
@@ -49,7 +49,7 @@ when you install it, and every command is the same with the page and without it.
 | It ends with | What it means |
 | --- | --- |
 | `0` | It went well |
-| `1` | It failed. The reason is in `error`. For a job, with `--json`, `failure` has `what` happened, `todo` and `ways`. With `known: false`, nobody knows why |
+| `1` | It failed. The reason is in `error`. For a job, with `--json`, `failure` has `what` happened, `todo` and `ways`. With `own: true` those words are the ones of their lane, not of fastlane-gui. With `known: false`, nobody knows why |
 | `2` | Something is written wrong. The message says what there is to choose from. With `--json`, `input` says which one is wrong, and `options` its answers |
 | `3` | It waits for a person's yes |
 | `4` | It is still going, and the time of `--for` is over |
@@ -157,7 +157,10 @@ fastlane-gui edit my-app --reread      # its identifiers and its icon changed in
 ```
 
 `--audience` says who gets what an action publishes: `nobody`, `testers` or `everyone`. Say the truth: it is what makes
-it wait for the person.
+it wait for the person. When nobody says it, it is a guess by the name: a release that doesn't say `beta`, `alpha`,
+`internal`, `test` or `testflight` counts as for everyone. Read what `audience` each lane got, and tell the person. Only
+they can say that something no longer reaches everyone, in the page or at the keyboard: taking it out and adding it again
+leaves it as it was, and the answer says so in `kept`.
 
 ### 5. The store accounts
 

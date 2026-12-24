@@ -14,7 +14,7 @@ import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/d
 import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
 import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
-import { codeOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { codeOf, lookAgain, runsOf, seenOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { inputsNow } from '../shared/stores.mjs';
@@ -38,7 +38,6 @@ const SLOW = 120_000;
 const WRITING = 175_000;
 /** What the Mac said last can be a minute old. One that doesn't say it again in this time is like one that is offline. */
 const FRESH = 10_000;
-const LOOK_AGAIN = 'It is no longer the code that you had in front. Look at what goes out now before you say yes';
 const PLATFORMS = ['android', 'ios', 'both'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -288,14 +287,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
     const same = store.active().find((r) => r.app === app.id && r.action === action.id);
     if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
-    const plan = listings.planFor(app, action, seen);
+    const plan = listings.planFor(app, action, seen?.listing);
     // What reaches everyone always needs a person's yes: from the command it waits for it.
     const waits = action.audience === 'everyone' && by !== 'web';
     const run = store.addRun({
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
-      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id) },
+      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action), ...(plan?.version ? { open: plan.version.open } : {}), ...(action.audience === 'everyone' && !waits ? { agreed: agreedOn(app, action, values) } : {}) },
     });
     if (plan) store.setPlan(run.id, plan);
     announceRun(run);
@@ -313,28 +312,48 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     if (tools.length) throw new HttpError(409, reasonOf(tools), { missing: tools.map(({ id, label, how = null, link = null }) => ({ id, label, how, link })), install: installOf(tools) });
   }
 
+  /**
+   * The code that was in front of whoever says yes to a job, or null when it takes none. The Mac looks again right before it
+   * starts, and it has to be still this one. `asked` is what was known of it when it was asked.
+   */
+  const agreedOn = ({ definition, facts }, action, inputs, asked = null) => (takesCode(definition, action) ? { git: codeOf(facts, inputs) ?? asked?.git ?? null, versions: inputs.branch ? asked?.versions ?? null : facts.versions ?? null } : null);
+
+  /** A job that was on its way waits for a yes, and says why. It is compared with what somebody said yes to, if they did. */
+  function waitAgain(run) {
+    const { agreed, ...asked } = run.asked ?? {};
+    const note = run.audience === 'everyone' ? 'It changed between the yes and the moment to start, so nothing was done.' : 'Since it was asked, somebody said that it reaches everyone: now it needs a yes.';
+    const again = announceRun(store.updateRun(run.id, { status: 'waiting', audience: 'everyone', startedAt: null, note, asked: { ...asked, ...agreed } }));
+    askVersions(again).catch(() => {});
+    return again;
+  }
+
+  /** A yes is to what was asked for: another thing that took its name in the meantime has to be asked for on its own. */
+  function sameAsAsked({ audience, asked }, action) {
+    if ([audience, action.audience].includes('everyone') && asked?.runs && asked.runs !== runsOf(action)) throw new HttpError(409, 'What it runs was changed after it was asked. Ask for it again');
+  }
+
   /** The versions of a branch are only on the Mac: they are asked for as soon as there is a job of it. */
   async function askVersions(run) {
     if (!run.inputs.branch || !run.asked?.git || !agent.online) return run;
     const { versions } = await agent.ask('branch', { app: run.app, branch: run.inputs.branch }, FRESH);
-    return announceRun(store.updateRun(run.id, { asked: { ...run.asked, versions: versionsOver(store.app(run.app)?.facts.versions, versions, run.bumps) } }));
+    // Somebody can have said yes to it in the meantime, and that is written there too.
+    return announceRun(store.updateRun(run.id, { asked: { ...theRun(run.id).asked, versions: versionsOver(store.app(run.app)?.facts.versions, versions, run.bumps) } }));
   }
 
   /**
-   * Whether the code of a job is still the one that was in front of whoever says yes to it, after asking the Mac again: in
-   * the meantime somebody can go on working in that folder. `seen` is what their page or their terminal was showing, and
-   * without it, what this panel knew. What takes no code doesn't depend on it.
+   * Why a yes isn't good for what goes out now, or null, after asking the Mac again: in the meantime somebody can go on
+   * working in that folder. `seen` is what the page or the terminal of whoever says it was showing, in parts, and without
+   * one of them, what this panel knew.
    */
-  async function stillThere({ app: id, action: actionId, inputs }, seen) {
+  async function changedSince({ app: id, action: actionId, inputs }, seen) {
     const look = () => {
       const app = store.app(id);
       const action = app?.definition.actions.find((a) => a.id === actionId);
-      return action && takesCode(app.definition, action) ? stampOf(codeOf(app.facts, inputs)) : null;
+      return action ? seenOf({ ...app.facts, system: app.definition.system }, action, inputs) : {};
     };
-    const before = typeof seen === 'string' ? seen : look();
+    const before = { ...look(), ...seen };
     if (agent.online) await agent.ask('sync', {}, FRESH).catch(() => {});
-    const now = look();
-    return now === null || now === before;
+    return lookAgain(before, look());
   }
 
   /** The next run the Mac should start, already marked as running, or null. */
@@ -355,8 +374,13 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (app.facts.problem) continue;
       // Something went missing while it waited: it is said now, and not after building for a while.
       const action = app.definition.actions.find((a) => a.id === run.action);
+      if (action?.audience === 'everyone' && run.audience !== 'everyone') {
+        waitAgain(run);
+        continue;
+      }
       try {
         if (action) refuse(lacksOf(whatIsThere(app), action));
+        if (action) sameAsAsked(run, action);
       } catch (error) {
         announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: error.message }));
         continue;
@@ -396,14 +420,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (run.status !== 'waiting') throw new HttpError(409, 'It no longer waits for permission');
       return run;
     };
+    const changed = await changedSince(waiting(), seen);
     const run = waiting();
-    const same = await stillThere(run, seen);
-    waiting();
     const app = store.app(run.app);
     const action = app?.definition.actions.find((a) => a.id === run.action);
     if (action) refuse(lacksOf(whatIsThere(app), action));
-    if (!same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
-    const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now() }));
+    if (action) sameAsAsked(run, action);
+    if (changed) throw new HttpError(409, changed, { changed: true });
+    const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now(), note: null, ...(action ? { asked: { ...run.asked, agreed: agreedOn(app, action, run.inputs, run.asked) } } : {}) }));
     agent.send({ type: 'wake' });
     return updated;
   }
@@ -669,6 +693,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   const APP = '([a-z0-9-]{1,40})';
   const FILE = '([^/]{1,200})';
 
+  /** The page is of a person. The command has to say that there is one at the keyboard: no script does it by accident. */
+  const isPerson = (who, said) => who.kind === 'web' || said === true;
+
   /** [method, path, who, handler]. who: anyone, user (a session or the Mac), web (a session) or mac. */
   const routes = [
     ['GET', '/api/session', 'anyone', ({ who }) => ({ ok: who !== null, hasPassword: store.setting('password') !== null })],
@@ -735,8 +762,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const everyone = store.app(id)?.definition.actions.find((a) => a.id === body.action)?.audience === 'everyone';
       // A command often comes right after a commit, and it is about that one. In the page, the button of what reaches
       // everyone is already the yes: it is to what was in front.
-      const same = who.kind === 'web' && !everyone ? true : await stillThere({ app: id, action: body.action, inputs: body.inputs }, body.seen);
-      if (who.kind === 'web' && !same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
+      const changed = who.kind === 'web' && !everyone ? null : await changedSince({ app: id, action: body.action, inputs: body.inputs }, body.seen);
+      if (who.kind === 'web' && changed) throw new HttpError(409, changed, { changed: true });
       try {
         return await request();
       } catch (error) {
@@ -760,11 +787,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       send(res, 200, found.data, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Log-End': String(found.end) });
     }],
     ['POST', `/api/runs/${RUN}/cancel`, 'user', ({ params: [id] }) => ({ run: cancelRun(id) })],
-    // The page is of a person. The command has to say that one just answered at the keyboard: no script gets here by
-    // accident.
     ['POST', `/api/runs/${RUN}/approve`, 'user', async ({ req, who, params: [id] }) => {
       const { person, seen } = req.headers['content-type'] ? await readJson(req, 16 * 1024) : {};
-      if (who.kind !== 'web' && person !== true) throw new HttpError(403, 'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve');
+      if (!isPerson(who, person)) throw new HttpError(403, 'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve');
       return { run: await approveRun(id, seen) };
     }],
     ['POST', `/api/runs/${RUN}/explain`, 'user', async ({ req, params: [id] }) => ({ run: await explainRun(id, await readJson(req, 4096)) })],
@@ -798,7 +823,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['POST', '/api/accounts/check', 'user', async ({ req }) => agent.ask('check-account', { account: await readJson(req, 4096) }, SLOW)],
     ['DELETE', '/api/accounts/(google|apple)/([a-z0-9-]{1,40})', 'user', ({ params: [type, id] }) => agent.ask('remove-account', { account: { type, id } })],
     ['POST', '/api/signing', 'user', async ({ req }) => agent.ask('create-signing', { signing: await readJson(req) }, SLOW)],
-    ['POST', '/api/apps', 'user', async ({ req }) => agent.ask('add', { app: await readJson(req) }, SLOW)],
+    ['POST', '/api/apps', 'user', async ({ req, who }) => {
+      const { person, ...app } = await readJson(req);
+      return agent.ask('add', { app, person: isPerson(who, person) }, SLOW);
+    }],
     ['PUT', '/api/apps/order', 'user', async ({ req }) => {
       const { ids } = await readJson(req);
       const known = store.apps().filter((a) => !a.definition.system).map((a) => a.id);
@@ -807,7 +835,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       browsers.send({ type: 'apps', apps: store.apps().map(appView) });
       return { ok: true };
     }],
-    ['PATCH', `/api/apps/${APP}`, 'user', async ({ req, params: [id] }) => agent.ask('edit', { app: id, changes: await readJson(req) }, SLOW)],
+    ['PATCH', `/api/apps/${APP}`, 'user', async ({ req, who, params: [id] }) => {
+      const { person, ...changes } = await readJson(req);
+      return agent.ask('edit', { app: id, changes, person: isPerson(who, person) }, SLOW);
+    }],
     ['DELETE', `/api/apps/${APP}`, 'user', ({ params: [id] }) => {
       if (store.active().some((r) => r.app === id)) throw new HttpError(409, 'It has jobs going: wait for them to end or cancel them');
       return agent.ask('remove', { app: id });
@@ -879,6 +910,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (run.status !== 'running') return { ok: false, queued: run.status === 'queued' };
       announceRun(store.updateRun(id, { startedAt: Number(body.startedAt) || now(), command: String(body.command ?? '').slice(0, 2000), before: body.before ?? null, git: body.git ?? null, phases: readPhases(body.phases ?? []) }));
       return { ok: true, cancel: run.cancelRequested };
+    }],
+    // The Mac looked again before starting, and it isn't what somebody said yes to any more. Nothing was done.
+    ['POST', `/agent/runs/${RUN}/moved`, 'mac', ({ params: [id] }) => {
+      const run = theRun(id);
+      if (run.status !== 'running' || run.command) return { ok: false };
+      if (run.cancelRequested) endRun(run, { status: 'cancelled' });
+      else waitAgain(run);
+      return { ok: true };
     }],
     ['POST', `/agent/runs/${RUN}/output`, 'mac', async ({ req, url, params: [id] }) => {
       const chunk = await readBytes(req, 2 * 1024 * 1024);

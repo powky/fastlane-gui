@@ -19,7 +19,7 @@ import { listingOf, showChanges } from './listing.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, config, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
 import { sayRefusal, storeFactsOf } from './stores.mjs';
-import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yellow, yes } from './text.mjs';
+import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, warn, yellow, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
 const STILL_GOING = 4;
@@ -109,7 +109,7 @@ async function ending(run) {
     const { known, own, id, what, todo, detail, passes, ...failure } = failureOf(run, app, recent);
     const said = own ? String : t;
     const ways = waysOf(failure, { app, mac, accounts }).map(({ label, command, url, copy }) => ({ ...(label ? { label: t(label) } : {}), ...(command ? { command } : url ? { url } : copy ? { copy } : {}) })).filter((way) => way.command || way.url || way.copy);
-    return { failure: { known, id, what: said(what), todo: todo && said(todo), detail, passes, ways } };
+    return { failure: { known, id, ...(own ? { own } : {}), what: said(what), todo: todo && said(todo), detail, passes, ways } };
   }
   const outcome = outcomeOf(run, { app, mac });
   const command = outcome?.onward && commandOf(app, outcome.onward);
@@ -130,6 +130,7 @@ async function report(run) {
     return say(dim(t(`It goes on. To keep following it: fastlane-gui follow ${run.id}`)));
   }
   if (run.status === 'waiting') {
+    if (run.note) say(yellow(`! ${t(run.note)}`));
     say(t(`It reaches everyone, so it waits for a person's yes. In a terminal: fastlane-gui approve ${run.id}`));
     if (link()) say(dim(`${t('Or in the panel')}: ${link(`/#/run/${run.id}`)}`));
     return;
@@ -223,9 +224,10 @@ async function permit(run) {
   for (;;) {
     const { facts, refusals, moved, ahead, seen, online, verb } = await approvalNow(run);
     say(`${bold(nameOf(run.app))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(`${run.id}, ${t(when(run.requestedAt))}`)}`);
+    if (run.note) say(yellow(`! ${t(run.note)}`));
     showFacts(facts);
     for (const one of refusals) sayRefusal(one, actionOf(run));
-    await showListing(run);
+    await showListing(run).catch((error) => fail(`What it changes couldn't be brought, so nobody can say yes to it yet: ${t(error.message)}`));
     await showMoved(run, moved);
     if (!online) say(yellow(`! ${t('Your Mac is offline: this is what it said last.')}`));
     else if (ahead) say(dim(written(ahead)));
@@ -250,7 +252,7 @@ async function withNotes(app, action, inputs) {
   const note = notes[platform];
   if (!note?.text) return inputs;
   const elsewhere = writtenElsewhere(note, { here: app.options.branches.find((one) => one.value === ref)?.label, version, shared: version === (app.versions.version ?? '') });
-  if (elsewhere) console.error(yellow(`! ${written(elsewhere)}`));
+  if (elsewhere) warn(yellow(`! ${written(elsewhere)}`));
   return { ...inputs, [box.id]: note.text };
 }
 
@@ -268,8 +270,8 @@ function explain(error, app, action) {
   if (error.status === 400 && input?.type === 'choice') {
     const options = optionsNow(input).map(({ value, help }) => ({ value: value || 'none', help: help ? t(help) : null }));
     if (json) fail(error.message, 2, { input: id, options });
-    console.error(t(error.message));
-    for (const { value, help } of options) console.error(`  --${id} ${value}${help ? `  ${dim(help)}` : ''}`);
+    warn(t(error.message));
+    for (const { value, help } of options) warn(`  --${id} ${value}${help ? `  ${dim(help)}` : ''}`);
     process.exit(2);
   }
   if (run && !json) console.error(t(`To follow it: fastlane-gui follow ${run}`));
@@ -281,7 +283,7 @@ async function launch(app, action, given, { detach, log, limit }) {
   const { maybe } = lacksOf(app, action);
   if (maybe.length && !json) console.error(yellow(`! ${t(`${reasonOf(maybe)}, and this may need it`)}${installOf(maybe) ? `: ${installOf(maybe)}` : ''}`));
   // Whoever says yes to it at the keyboard reads it with everything else.
-  if (!json && !(action.audience === 'everyone' && isPerson())) for (const one of refusalsOf(app.stores, action)) sayRefusal(one, action, console.error);
+  if (!json && !(action.audience === 'everyone' && isPerson())) for (const one of refusalsOf(app.stores, action)) sayRefusal(one, action, warn);
   let run;
   try {
     ({ run } = await client.post('/api/runs', { app: app.id, action: action.id, inputs }));
@@ -304,7 +306,8 @@ async function launch(app, action, given, { detach, log, limit }) {
     say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
     say(written(sentenceOf(app, action, run.inputs, { code: run.asked?.git, versions: run.asked?.versions })));
     showNotes(run);
-    await showListing(run);
+    // It waits all the same, and whoever says yes to it sees it then.
+    await showListing(run).catch(() => {});
   }
   return followRun(run, { log, limit });
 }
@@ -364,7 +367,7 @@ export const RUNS = {
     if (!isPerson()) {
       // Whoever can't say yes can still tell the person what it is about.
       const { facts, refusals, moved } = await approvalNow(run);
-      fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting, { run: run.id, facts: facts.map(({ id, label, lines }) => ({ id, label: t(label), text: lines.map(written).join('\n') })), moved: moved.map(written), ...(refusals.length ? { refused: refusals.map(({ title }) => t(title)) } : {}) });
+      fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting, { run: run.id, ...(run.note ? { note: t(run.note) } : {}), facts: facts.map(({ id, label, lines }) => ({ id, label: t(label), text: lines.map(written).join('\n') })), moved: moved.map(written), ...(refusals.length ? { refused: refusals.map(({ title }) => t(title)) } : {}) });
     }
     const allowed = await permit(run);
     if (!allowed) return say(t(`It goes on waiting. To take it out: fastlane-gui cancel ${run.id}`));

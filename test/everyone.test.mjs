@@ -171,8 +171,8 @@ test('what they are asked with is looked at again on the Mac', async () => {
     assert.deepEqual([status, why.test(body.error)], [400, true], body.error);
     // And by the agent, when whoever sends it is a panel that doesn't look.
     const id = `20261223000000-${sha256(JSON.stringify([action, inputs])).slice(0, 4)}`;
-    panel.store.addRun({ id, app: 'shop', action, label: action, group: 'release', platform: null, audience: null, place: 'mac-light', inputs, status: 'running', requestedBy: 'web', requestedAt: Date.now(), bumps: [] });
-    await agent.launch({ id, app: 'shop', action, inputs });
+    panel.store.addRun({ id, app: 'shop', action, label: action, group: 'release', platform: null, audience: RECIPES[action].audience, place: 'mac-light', inputs, status: 'running', requestedBy: 'web', requestedAt: Date.now(), bumps: [] });
+    await agent.launch(panel.store.run(id));
     const { status: ended, error } = await over(id);
     assert.deepEqual([ended, why.test(error)], ['failed', true], error);
   }

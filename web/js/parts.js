@@ -75,7 +75,10 @@ export function progress() {
 }
 
 /** Who asked for what waits for a yes, and who would get it: it is what a person needs to know to answer. */
-export const askedFor = (run) => `Requested from your Mac's terminal ${when(run.requestedAt)}. ${run.audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : ''}`;
+export function askedFor({ requestedBy, requestedAt, audience }) {
+  const yes = audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : '';
+  return requestedBy === 'web' ? `Requested from the panel ${when(requestedAt)}. ${yes}` : `Requested from your Mac's terminal ${when(requestedAt)}. ${yes}`;
+}
 
 /** What is going costs minutes, or is half way to a store: a finger that slips doesn't throw it away. */
 export function askToCancel(run) {
@@ -108,8 +111,8 @@ export function waitingFor(run) {
 }
 
 /**
- * A run that is queued or going, with its steps and the last thing it said. One that waits for a person is only a line: what
- * goes out is read in its page, and that is also where they say yes or no.
+ * A run that is queued or going, with its steps and the last thing it said. One that waits for a person is only a line, with
+ * why it waits again if it does: what goes out is read in its page, and that is also where they say yes or no.
  */
 export function jobCard(first, { showApp = true } = {}) {
   let run = first;
@@ -122,12 +125,12 @@ export function jobCard(first, { showApp = true } = {}) {
     const app = appOf(run.app);
     const waits = run.status === 'waiting';
     const details = raw([showApp && t(app?.name), inputsOf(run), versionLine(app, run)].filter(Boolean).join(' · '));
-    const asked = [showApp && [raw(app?.name ?? run.app), raw(' · ')], 'Requested from your terminal', ' ', h('span', { class: 'ago', data: { ts: run.requestedAt } }, when(run.requestedAt))];
+    const asked = [showApp && [raw(app?.name ?? run.app), raw(' · ')], run.requestedBy === 'web' ? 'Requested from the panel' : 'Requested from your terminal', ' ', h('span', { class: 'ago', data: { ts: run.requestedAt } }, when(run.requestedAt))];
     const head = h(
       'header',
       {},
       showApp ? appIcon(app, 40) : badge(run.status),
-      h('div', { class: 'title' }, h('a', { href: `#/run/${run.id}`, class: 'strong', data: { key: `job-${run.id}` } }, run.label), h('span', { class: 'sub' }, waits ? asked : details)),
+      h('div', { class: 'title' }, h('a', { href: `#/run/${run.id}`, class: 'strong', data: { key: `job-${run.id}` } }, run.label), h('span', { class: 'sub' }, waits ? asked : details), waits && run.note && h('span', { class: 'sub wait' }, run.note)),
       waits
         ? h('a', { class: 'btn quiet small', href: `#/run/${run.id}`, 'aria-label': `${t('Review it')}: ${t(run.label)}`, data: { key: `review-${run.id}` } }, 'Review it')
         : [

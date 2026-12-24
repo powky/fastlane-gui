@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { crc32, deflate, inflate } from 'node:zlib';
 
 /** Opened, a picture weighs much more. One of the biggest tablets, with its transparency, fits here. */
-const MOST = 160 * 1024 * 1024;
+const MOST = 64 * 1024 * 1024;
 /** What says how the colors have to be seen, and goes along. */
 const COLOR = new Set(['gAMA', 'cHRM', 'sRGB', 'iCCP', 'pHYs']);
 
@@ -34,8 +34,17 @@ function nearest(left, up, corner) {
 }
 const guessOf = (filter, left, up, corner) => (filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? up : filter === 3 ? (left + up) >> 1 : nearest(left, up, corner));
 
+/** They go one at a time: several of them opened at once don't fit in what the panel has. */
+let turn = Promise.resolve();
+
 /** The same picture without its transparency, or null when it is of a kind that isn't handled here. */
-export async function withoutAlpha(bytes) {
+export function withoutAlpha(bytes) {
+  const mine = turn.then(() => flatten(bytes));
+  turn = mine.catch(() => {});
+  return mine;
+}
+
+async function flatten(bytes) {
   const pieces = [...piecesOf(bytes)];
   const head = pieces[0].data;
   const [width, height, depth, color, interlaced] = [head.readUInt32BE(0), head.readUInt32BE(4), head[8], head[9], head[12]];

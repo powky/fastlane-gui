@@ -275,7 +275,8 @@ export function textProblems(platform, field, value, texts = {}) {
   if (about.min && text.length < about.min) found.push(stop(`${storeName(platform, { first: true })} asks for at least ${about.min} characters`));
   if (field === 'keywords') found.push(...keywordRisks(text, texts));
   for (const [risk, where, say] of [...RISKS[platform], ...BOTH]) {
-    const [word] = (!where || where.includes(field)) ? risk.exec(text) ?? [] : [];
+    // What is over its limit is already wrong, and some of these take longer and longer with it.
+    const [word] = (!where || where.includes(field)) ? risk.exec(text.slice(0, about.max)) ?? [] : [];
     if (word !== undefined) found.push(warn(say(word.trim().slice(0, 40))));
   }
   return found;

@@ -17,7 +17,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fg-command-')));
 const base = path.join(box, 'mac');
-const shop = path.join(box, 'dev/shop');
+const [shop, kite] = ['shop', 'kite'].map((name) => path.join(box, 'dev', name));
 const asked = [];
 let allow = false;
 let panel, server, socket, port, agent;
@@ -44,6 +44,7 @@ const cli = (...args) =>
       resolve({ code: error?.code ?? 0, out: stdout + stderr, ...(args.includes('--json') ? { answer: JSON.parse(stdout) } : {}) });
     });
   });
+const call = async (method, route, json = {}, token = TOKEN) => (await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(json) })).json();
 /** The same with a person at the keyboard, who writes `text`. */
 const HAS_TERMINAL = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0;
 const atTerminal = (args, text) =>
@@ -97,6 +98,16 @@ test('a project says what it could do before adding it', async () => {
   assert.deepEqual(choiceOf(answer.tasks[2]), { task: 'script:ota:production', label: 'Ota production', group: 'ota', platform: null, audience: 'everyone' });
 });
 
+test('and a terminal has nothing to obey in what it says', async () => {
+  const plane = path.join(box, 'dev/plane');
+  write(path.join(plane, 'Plane.xcodeproj/project.pbxproj'), 'SDKROOT = iphoneos;');
+  for (const name of ['One\u001b]0;owned\u0007', 'Two']) write(path.join(plane, `Plane.xcodeproj/xcshareddata/xcschemes/${name}.xcscheme`), '<BuildAction>BuildableName = "x.app"</BuildAction>');
+  const { out } = await cli('inspect', plane);
+  assert.match(out, /schemes {2}One\]0;owned, Two/);
+  assert.doesNotMatch(out, /[\u001b\u0007]/);
+  fs.rmSync(plane, { recursive: true });
+});
+
 test('an app is added with ready-made actions, its lanes and scripts, and commands of its own', async () => {
   assert.match((await cli('add', shop, '--actions', 'nope')).out, /“nope” doesn't go with this project. It can have: .*android-build.*script:lint/);
   const added = await cli('add', shop, '--actions', 'android-build,beta,script:lint', '--signing', path.join(box, 'key.properties'), '--json');
@@ -112,8 +123,10 @@ test('an app is added with ready-made actions, its lanes and scripts, and comman
   assert.equal((await cli('edit', 'shop', '--command', './slow.sh', '--label', 'Slow', '--group', 'build')).code, 0);
   assert.equal((await cli('edit', 'shop', '--command', './slow.sh everyone', '--label', 'To everyone', '--group', 'ota')).code, 0);
   assert.match(asked.at(-1), /^Let the panel run this command[^\n]*\n\n\.\/slow\.sh everyone\n/);
+  assert.equal((await cli('edit', 'shop', '--command', './slow.sh all', '--label', 'Tell them all', '--audience', 'everyone')).code, 0);
   allow = false;
   assert.equal(agent.apps.get('shop').actions.find((one) => one.id === 'to-everyone').audience, 'everyone', 'an update of the JavaScript reaches everyone unless somebody says otherwise');
+  assert.deepEqual(agent.apps.get('shop').actions.filter((one) => one.id === 'tell-them-all').map((one) => [one.group, one.audience]), [['other', 'everyone']], 'what somebody says of it counts in any section');
 
   const odd = await cli('add', path.join(box, 'odd'), '--json');
   assert.deepEqual([odd.code, odd.answer.code], [1, 1], 'a folder out of the ones it looks in asks on the machine, and nobody said yes');
@@ -241,6 +254,57 @@ test('what reaches everyone waits for a person, who can say yes at the terminal'
   const direct = await atTerminal(['run', 'shop', 'to-everyone'], ['n']);
   assert.match(direct.out, /It wasn't published/);
   assert.equal(panel.store.active().length, 0, 'a no there leaves nothing waiting');
+});
+
+test('whoever adds a lane sees who it reaches, and the one that may reach everyone waits', async () => {
+  // The ones that `fastlane init` writes, without what they do.
+  write(path.join(kite, 'package.json'), { name: 'kite' });
+  write(path.join(kite, 'fastlane/Fastfile'), 'platform :android do\n  desc "Submit a new beta build"\n  lane :beta do\n  end\n\n  desc "Deploy a new version to Google Play"\n  lane :deploy do\n  end\nend\n');
+  const { out } = await cli('add', kite);
+  assert.match(out, /android-beta {2}reaches testers\n {2}android-deploy {2}reaches everyone: it waits for a person's yes\nIf it isn't so, say who gets it: fastlane-gui edit kite android-beta --audience/);
+  const run = await cli('run', 'kite', 'android-deploy', '--json');
+  assert.deepEqual([run.code, run.answer.status], [3, 'waiting']);
+  await cli('cancel', run.answer.id);
+});
+
+test('what reaches everyone still does when it is added again, until a person says otherwise', async () => {
+  const reach = () => Object.fromEntries(agent.apps.get('kite').actions.map((one) => [one.id, one.audience]));
+  // Its name says testers, and somebody who knows it says the truth.
+  assert.equal((await cli('edit', 'kite', 'android-beta', '--audience', 'everyone')).code, 0);
+  const refused = await cli('edit', 'kite', 'android-beta', '--audience', 'testers');
+  assert.equal(refused.code, 2);
+  assert.match(refused.out, /A person has to say that it no longer does/);
+  await call('PATCH', '/api/apps/kite', { actions: [{ id: 'android-beta', audience: null }] });
+  assert.equal(reach()['android-beta'], 'everyone', 'and the Mac does not take it from a program either');
+
+  // Next to itself, after it left, and with a Gemfile and a text of what's new, it is the same lane.
+  assert.deepEqual((await cli('edit', 'kite', '--add', 'beta', '--json')).answer.kept, ['android-beta-2']);
+  assert.equal(reach()['android-beta-2'], 'everyone');
+  assert.equal((await cli('edit', 'kite', '--remove', 'android-beta,android-beta-2')).code, 0);
+  write(path.join(kite, 'Gemfile'), 'gem "fastlane"\n');
+  write(path.join(kite, 'fastlane/Fastfile'), 'platform :android do\n  lane :beta do |options|\n    puts options[:notes]\n  end\n\n  lane :deploy do\n  end\nend\n');
+  assert.equal((await cli('inspect', kite, '--json')).answer.tasks.find((one) => one.name === 'beta').audience, 'everyone', 'the page shows it before adding it');
+  const back = await cli('edit', 'kite', '--add', 'beta');
+  assert.match(back.out, /“android-beta” still reaches everyone, as it did before\. If it no longer does, say it in a terminal: fastlane-gui edit kite android-beta --audience testers/);
+
+  // Whoever takes the app out and brings it back another day only has to add it.
+  assert.equal((await cli('remove', 'kite')).code, 0);
+  const again = await cli('add', kite, '--json');
+  assert.deepEqual([again.code, again.answer.kept, reach()], [0, ['android-beta'], { 'android-beta': 'everyone', 'android-deploy': 'everyone' }], again.out);
+  const run = await cli('run', 'kite', 'android-beta', '--json');
+  assert.equal(run.answer.status, 'waiting');
+  await cli('cancel', run.answer.id);
+
+  // The page is of a person, and what they say of it is what counts from then on.
+  const { token } = await call('POST', '/api/enter', { code: (await call('POST', '/mac/code')).code }, null);
+  await call('PATCH', '/api/apps/kite', { actions: [{ id: 'android-beta', audience: 'testers' }, { id: 'android-deploy', audience: 'testers' }] }, token);
+  assert.equal(reach()['android-beta'], 'testers');
+  await call('POST', '/api/logout', {}, token);
+  await cli('remove', 'kite');
+  assert.equal((await cli('add', kite, '--json')).answer.kept, undefined);
+  assert.deepEqual(reach(), { 'android-beta': 'testers', 'android-deploy': 'everyone' }, 'and then it is what its name says');
+  if (HAS_TERMINAL) await atTerminal(['edit', 'kite', 'android-deploy', '--audience', 'testers'], []);
+  assert.equal(reach()['android-deploy'], HAS_TERMINAL ? 'testers' : 'everyone', 'and so is who is at the keyboard');
 });
 
 test('who gets into the page is seen and closed from here, and the password is for people', async () => {

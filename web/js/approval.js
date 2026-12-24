@@ -7,6 +7,7 @@ import { isStopped, refusalsOf } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
 import { factList, factsOfStore, phrase } from './facts.js';
+import { isInFront } from './listing.js';
 import { appOf, S } from './state.js';
 import { refusalNote } from './stores.js';
 
@@ -71,7 +72,7 @@ export function allowButton(run) {
   const action = app?.actions.find((one) => one.id === run.action) ?? {};
   const key = `allow-${run.id}`;
   const stop = (on) => document.querySelectorAll(`[data-key="${key}"]`).forEach((one) => (one.disabled = on));
-  return button(verbWith(action, run.inputs, { stopped: isStopped(app?.stores) }) ?? 'Allow and publish', { kind: isBrake(action, run.inputs) ? 'primary' : 'yes', data: { key }, disabled: saying.has(run.id), onclick: async () => {
+  return button(verbWith(action, run.inputs, { stopped: isStopped(app?.stores) }) ?? 'Allow and publish', { kind: isBrake(action, run.inputs) ? 'primary' : 'yes', data: { key }, disabled: saying.has(run.id) || !isInFront(run), onclick: async () => {
     saying.add(run.id);
     stop(true);
     await api.post(`/api/runs/${run.id}/approve`, { seen }).catch((error) => toast(error.message));

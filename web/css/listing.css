@@ -90,6 +90,9 @@
 
 /* ── what changes, before and after ────────────────────────────────────────── */
 
+.listing-taken:not([hidden]) { display: flex; flex-direction: column; gap: 10px; }
+.listing-taken > .btn { align-self: flex-start; }
+
 .listing-changes { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .listing-changes > li { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 12px 14px 13px; }
 .listing-changes > li + li { border-top: 1px solid var(--line); }

@@ -39,6 +39,9 @@ function looseIn(status) {
   return loose;
 }
 
+/** Which files are uncommitted, all of them, in a few letters. */
+const whichOf = (loose) => createHash('sha256').update(loose.map(({ name }) => name).sort().join('\0')).digest('hex').slice(0, 16);
+
 /** What tells whether the uncommitted changes are still the same ones, without reading what is in them. */
 function markOf(folder, loose) {
   const { top } = repositoryOf(folder) ?? { top: folder };
@@ -52,13 +55,13 @@ function markOf(folder, loose) {
 
 /** Where the code of a folder is: its branch, its commit, and how many changes there are in no commit, with their names. */
 export async function gitOf(folder) {
-  const [branch, head, status] = await Promise.all([run(folder, ['rev-parse', '--abbrev-ref', 'HEAD']), run(folder, ['log', '-1', '--format=%h%x00%s%x00%ct']), run(folder, ['status', '--porcelain', '-z'])]);
+  const [branch, head, status] = await Promise.all([run(folder, ['rev-parse', '--abbrev-ref', 'HEAD']), run(folder, ['log', '-1', '--format=%H%x00%s%x00%ct']), run(folder, ['status', '--porcelain', '-z'])]);
   if (!branch || !head) return null;
   const [commit, subject, time] = head.trim().split('\0');
   const loose = looseIn(status ?? '');
   return {
     branch: branch.trim(), commit, subject: printable(subject.slice(0, 200)), committedAt: Number(time) * 1000, changes: loose.length,
-    ...(loose.length ? { files: loose.slice(0, MOST_NAMES).map(({ name }) => printable(name.slice(0, 200))), mark: markOf(folder, loose) } : {}),
+    ...(loose.length ? { files: loose.slice(0, MOST_NAMES).map(({ name }) => printable(name.slice(0, 200))), which: whichOf(loose), mark: markOf(folder, loose) } : {}),
   };
 }
 
@@ -84,7 +87,7 @@ const REF = /^refs\/(heads|remotes\/origin)\/([^\s~^:?*[\\\x00-\x20\x7f]{1,200})
 function branch(ref, { commit, subject = null, at = null }) {
   const [, side, name] = REF.exec(ref) ?? [];
   if (!name || name === 'HEAD' || name.includes('..')) return null;
-  return { value: ref, label: side === 'heads' ? name : `origin/${name}`, remote: side !== 'heads', commit: commit.slice(0, 9), subject: subject ? printable(subject.slice(0, 120)) : null, at };
+  return { value: ref, label: side === 'heads' ? name : `origin/${name}`, remote: side !== 'heads', commit, subject: subject ? printable(subject.slice(0, 120)) : null, at };
 }
 
 /**
@@ -132,7 +135,7 @@ export function headFromFiles(folder) {
   const inside = /^gitdir: *(.+)$/m.exec(readText(dot) ?? '')?.[1];
   const head = readText(path.join(inside ? path.resolve(repository.top, inside.trim()) : repository.dir, 'HEAD'))?.trim() ?? '';
   const ref = /^ref: (refs\/heads\/[^\s]{1,200})$/.exec(head)?.[1];
-  if (!ref) return /^[0-9a-f]{40,64}$/.test(head) ? { branch: 'HEAD', commit: head.slice(0, 9) } : null;
+  if (!ref) return /^[0-9a-f]{40,64}$/.test(head) ? { branch: 'HEAD', commit: head } : null;
   const branch = ref.slice('refs/heads/'.length);
   return { branch, commit: branchesFromFiles(folder).find((one) => one.label === branch)?.commit ?? null };
 }
@@ -173,12 +176,13 @@ function reasonOf(stderr) {
 }
 
 /**
- * Brings the news of the server, and says why when it can't. The branches that are no longer there stay here: what one
- * of them points to may be nowhere else.
+ * Brings the news of the server, or only the ones of a branch of it, and says why when it can't. The branches that are no
+ * longer there stay here: what one of them points to may be nowhere else.
  */
-export async function fetchBranches(folder) {
+export async function fetchBranches(folder, ref = null) {
+  const [, , name] = REF.exec(ref ?? '') ?? [];
   return new Promise((resolve, reject) => {
-    execFile('git', ['-C', folder, 'fetch', '--no-tags', '--quiet', 'origin'], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } }, (error, stdout, stderr) => {
+    execFile('git', ['-C', folder, 'fetch', '--no-tags', '--quiet', 'origin', ...(name ? [`+refs/heads/${name}:${ref}`] : [])], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } }, (error, stdout, stderr) => {
       if (!error) resolve();
       else reject(new Error(error.killed ? "the server didn't answer in 60s" : reasonOf(stderr) || 'git said nothing else'));
     });
@@ -190,7 +194,7 @@ export const fileAt = (folder, ref, file) => run(folder, ['show', `${ref}:./${fi
 
 /** What a branch points to: { commit, subject, at }. */
 export async function headOf(folder, ref) {
-  const out = await run(folder, ['log', '-1', '--format=%h%x00%s%x00%ct', ref, '--']);
+  const out = await run(folder, ['log', '-1', '--format=%H%x00%s%x00%ct', ref, '--']);
   if (!out) return null;
   const [commit, subject, at] = out.trim().split('\0');
   return { commit, subject: printable(subject.slice(0, 200)), at: Number(at) * 1000 };

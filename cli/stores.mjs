@@ -5,7 +5,7 @@ import { when } from '../shared/format.mjs';
 import { STORE } from '../shared/notes.mjs';
 import { ACCOUNT, isEmpty, OTHER_ACCOUNT, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { apps, client, loadState, theApp } from './panel.mjs';
-import { answer, bold, dim, fail, json, MARK, only, parse, say, yellow } from './text.mjs';
+import { answer, bold, dim, fail, json, MARK, only, parse, say, warn, yellow } from './text.mjs';
 
 const PLATFORMS = ['android', 'ios'];
 /** Both of them are asked step by step, and the Mac may have a slow network. */
@@ -84,7 +84,7 @@ export const STORES = {
       } catch (error) {
         // While something of the app runs nobody can ask. What the stores said before is there, with its time.
         if (!said.askedAt || !error.status) throw error;
-        if (!json) console.error(yellow(t(error.message)));
+        if (!json) warn(yellow(t(error.message)));
       }
     }
     const platforms = (options.platform ? [options.platform] : PLATFORMS).filter((platform) => said[platform]);

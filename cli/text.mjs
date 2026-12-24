@@ -18,12 +18,16 @@ export const MARK = { ok: green('✓'), failed: red('✗'), running: paint(34, '
 /** With --json what comes out is only the answer, for a program to read. */
 export const json = process.argv.includes('--json');
 
-export const say = (text = '') => console.log(text);
+/** What others wrote, like a text of a store or the name of a file, can bring orders for the terminal. Only colors get to it. */
+const tame = (text) => String(text).replace(/\r\n?/g, '\n').replace(/\u001b(?!\[[\d;]{0,40}m)|[^\P{Cc}\n\t\u001b]/gu, '');
+export const say = (text = '') => console.log(tame(text));
+/** The same, for what isn't the answer. */
+export const warn = (text) => console.error(tame(text));
 /** The answer of a command: the data itself with --json, and words without it. */
 export const answer = (data, words) => say(json ? JSON.stringify(data, null, 1) : typeof words === 'function' ? words() : words);
 export function fail(text, code = 1, more = {}) {
   if (json) say(JSON.stringify({ error: t(text), code, ...more }, null, 1));
-  else console.error(t(text));
+  else warn(t(text));
   process.exit(code);
 }
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

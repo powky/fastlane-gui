@@ -4,7 +4,7 @@
 import { GROUPS } from '../../shared/definition.mjs';
 import { KINDS, RECIPES, recipesFor } from '../../shared/recipes.mjs';
 import { t } from '../../shared/i18n.mjs';
-import { choiceOf, REACH } from '../../shared/tasks.mjs';
+import { choiceOf, reachOf } from '../../shared/tasks.mjs';
 import { button, h, icon, swap, raw } from '../dom.js';
 import { platformTag, segmented } from '../parts.js';
 
@@ -99,7 +99,7 @@ export function placeFields(choice, onChange = () => {}) {
   return [
     field('Section', select(GROUPS.map(({ id, label }) => [id, label]), choice.group, (value) => {
       choice.group = value;
-      choice.audience = REACH[value] ?? null;
+      choice.audience = reachOf(value, choice.label);
       drawReach();
       onChange();
     })),
