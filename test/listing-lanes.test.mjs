@@ -17,7 +17,7 @@ test('its lanes say everything in both languages too, and without curly quotes',
   const lanes = fs.readFileSync(path.join(import.meta.dirname, '../recipes/fastlane/Listing'), 'utf8');
   assert.doesNotMatch(lanes, /[“”‘’‛]/);
   for (const [line] of lanes.matchAll(/^.*\b(?:user_error|success|important)!?\((?!say\().*$/gm)) assert.fail(line);
-  for (const [line] of lanes.matchAll(/^.*\blisting_(?:done|part)\((?!english, spanish).*$/gm)) assert.match(line, /\("[^"]+", "[^"]+"\)/, line);
+  for (const [line] of lanes.matchAll(/^.*\b(?:finish|heading)\(.*$/gm)) assert.match(line, /\("[^"]+", "[^"]+"\)/, line);
   // The same states as in shared/listing.mjs, which decides what can be changed before anybody writes it.
   const open = /APP_STORE_OPEN = %w\[([^\]]+)\]/.exec(lanes)[1].split(' ');
   assert.equal(open.length, 9);

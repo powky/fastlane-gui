@@ -24,17 +24,6 @@ def listing_text(folder, language, field)
   File.read(listing_file(folder, language, "#{field}.txt"), encoding: "UTF-8")
 end
 
-# A heading of the output. The steps of the panel follow them.
-def listing_part(english, spanish)
-  UI.message("── #{say(english, spanish)}")
-end
-
-# What came of it, in one sentence. It is left with the result too, in both languages, for whoever shows it with the job.
-def listing_done(english, spanish)
-  leave_result("summary" => { "en" => english, "es" => spanish })
-  UI.success(say(english, spanish))
-end
-
 # Nothing goes over what somebody wrote in the store in the meantime. All of it is looked at before the first change.
 def listing_same!(language, field, now, before)
   return if [now, before].map { |value| value.is_a?(Array) ? value : value.to_s.gsub(/\r\n?/, "\n").strip }.uniq.length == 1
@@ -130,7 +119,7 @@ platform :android do
     app = listing_changes["app"]
     changed = listing_changes["languages"]
     by_hand = google_said(app) do
-      listing_part("Looking at Google Play", "Mirando Google Play")
+      heading("Looking at Google Play", "Mirando Google Play")
       google_draft(app) do |client|
         texts = changed.to_h { |change| [change["language"], client.listing_for_language(change["language"])] }
         pictures = changed.to_h { |change| [change["language"], change["pictures"].to_h { |kind, _| [kind, change["added"] ? [] : client.fetch_images(image_type: kind, language: change["language"])] }] }
@@ -142,7 +131,7 @@ platform :android do
         listing_changes["notes"].each { |note| UI.message(note) }
 
         if changed.any? { |change| change["texts"].any? }
-          listing_part("Texts", "Textos")
+          heading("Texts", "Textos")
           changed.each do |change|
             next if change["texts"].empty?
             page = texts[change["language"]]
@@ -152,7 +141,7 @@ platform :android do
           end
         end
         if changed.any? { |change| change["pictures"].any? }
-          listing_part("Screenshots", "Capturas")
+          heading("Screenshots", "Capturas")
           changed.each do |change|
             change["pictures"].each do |kind, list|
               google_pictures(client, change["language"], kind, list, pictures[change["language"]][kind])
@@ -160,14 +149,14 @@ platform :android do
             end
           end
         end
-        listing_part("Publishing", "Publicando")
+        heading("Publishing", "Publicando")
         google_publish(client, app)
       end
     end
     if by_hand
-      listing_done("It is saved in Google Play, and it asks you to send it for review yourself: Play Console → Publishing overview", "Quedó guardado en Google Play, y te pide que lo mandes tú a revisión: Play Console → Resumen de publicación")
+      finish("It is saved in Google Play, and it asks you to send it for review yourself: Play Console → Publishing overview", "Quedó guardado en Google Play, y te pide que lo mandes tú a revisión: Play Console → Descripción general de la publicación")
     else
-      listing_done("Google Play has it. It can take a few hours to show up", "Google Play ya lo tiene. Puede tardar unas horas en verse")
+      finish("Google Play has it. It can take a few hours to show up", "Google Play ya lo tiene. Puede tardar unas horas en verse")
     end
   end
 end
@@ -255,7 +244,7 @@ platform :ios do
     apple = settings["apple"] || stop!("The Apple account is missing: choose it in 'Edit'", "Falta la cuenta de Apple: elígela en «Editar»")
     stop!("Can't find the App Store Connect key in #{apple['key']}", "No encuentro la llave de App Store Connect en #{apple['key']}") unless File.file?(apple["key"].to_s)
     app_store_connect_api_key(key_id: apple["keyId"], issuer_id: apple["issuerId"], key_filepath: apple["key"])
-    listing_part("Looking at the App Store", "Mirando la App Store")
+    heading("Looking at the App Store", "Mirando la App Store")
     bundle = listing_changes["app"]
     app = Spaceship::ConnectAPI::App.find(bundle) || stop!("App Store Connect has no app with the bundle ID #{bundle}. Create it there first.", "App Store Connect no tiene ninguna app con el bundle ID #{bundle}. Créala ahí primero.")
     changed = listing_changes["languages"]
@@ -271,7 +260,7 @@ platform :ios do
     end
 
     if changed.any? { |change| change["texts"].any? || change["added"] }
-      listing_part("Texts", "Textos")
+      heading("Texts", "Textos")
       changed.each do |change|
         language = change["language"]
         %i[version app].each do |where|
@@ -294,7 +283,7 @@ platform :ios do
       end
     end
     if changed.any? { |change| change["pictures"].any? }
-      listing_part("Screenshots", "Capturas")
+      heading("Screenshots", "Capturas")
       changed.each do |change|
         change["pictures"].each do |kind, list|
           set = sets[change["language"]].find { |one| one.screenshot_display_type == kind }
@@ -305,9 +294,9 @@ platform :ios do
       end
     end
     if listing_changes["version"]["open"] == "always"
-      listing_done("The App Store has it. It can take a few hours to show up", "La App Store ya lo tiene. Puede tardar unas horas en verse")
+      finish("The App Store has it. It can take a few hours to show up", "La App Store ya lo tiene. Puede tardar unas horas en verse")
     else
-      listing_done("It is saved in version #{version.version_string} of the App Store. People see it when that version goes out", "Quedó guardado en la versión #{version.version_string} de la App Store. La gente lo ve cuando esa versión salga")
+      finish("It is saved in version #{version.version_string} of the App Store. People see it when that version goes out", "Quedó guardado en la versión #{version.version_string} de la App Store. La gente lo ve cuando esa versión salga")
     end
   rescue StandardError => e
     # fastlane tells some of these with an error of its own, that has the one of Apple inside.
