@@ -112,8 +112,10 @@ test('an app is added with ready-made actions, its lanes and scripts, and comman
   assert.equal((await cli('edit', 'shop', '--command', './slow.sh', '--label', 'Slow', '--group', 'build')).code, 0);
   assert.equal((await cli('edit', 'shop', '--command', './slow.sh everyone', '--label', 'To everyone', '--group', 'ota')).code, 0);
   assert.match(asked.at(-1), /^Let the panel run this command[^\n]*\n\n\.\/slow\.sh everyone\n/);
+  assert.equal((await cli('edit', 'shop', '--command', './slow.sh all', '--label', 'Tell them all', '--audience', 'everyone')).code, 0);
   allow = false;
   assert.equal(agent.apps.get('shop').actions.find((one) => one.id === 'to-everyone').audience, 'everyone', 'an update of the JavaScript reaches everyone unless somebody says otherwise');
+  assert.deepEqual(agent.apps.get('shop').actions.filter((one) => one.id === 'tell-them-all').map((one) => [one.group, one.audience]), [['other', 'everyone']], 'what somebody says of it counts in any section');
 
   const odd = await cli('add', path.join(box, 'odd'), '--json');
   assert.deepEqual([odd.code, odd.answer.code], [1, 1], 'a folder out of the ones it looks in asks on the machine, and nobody said yes');

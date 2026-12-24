@@ -352,7 +352,7 @@ export function customAction(choice, argv, taken) {
   const heavy = publishes || choice.group === 'build';
   return {
     id: freeId(choice.label || argv[0], taken), group: choice.group ?? 'other', label: String(choice.label || argv.join(' ')).slice(0, 60), description: choice.description || null, platform: choice.platform || null,
-    where: heavy ? 'mac' : 'mac-light', command: argv, audience: publishes ? choice.audience ?? null : null,
+    where: heavy ? 'mac' : 'mac-light', command: argv, audience: choice.audience ?? null,
   };
 }
 
