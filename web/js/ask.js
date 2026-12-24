@@ -17,6 +17,7 @@ import { notesBox } from './notes.js';
 import { appIcon } from './parts.js';
 import { openDialog } from './sheet.js';
 import { appOf, keepRun, listen, S } from './state.js';
+import { CONNECT } from './views/connect.js';
 
 const [A] = SLOTS;
 /** What the sentence already says of a ready-made action: the line of choices doesn't repeat it. */
@@ -145,11 +146,12 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const { keys, tools } = lacksOf(now, action);
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
     const label = app.system ? 'Install' : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verb;
-    go.disabled = writing || sending;
+    go.disabled = writing || sending || keys.length > 0;
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');
     waiting.hidden = !waiting.textContent;
-    const next = keys.length ? h('a', { class: 'btn primary', href: `#/app/${app.id}/configure` }, 'Set it up') : tools.length ? lackButton(tools, askToRun) : go;
+    const { need } = keys.find((key) => CONNECT[key.need]) ?? {};
+    const next = need ? h('a', { class: 'btn primary', href: `#/app/${app.id}/configure/${need}` }, CONNECT[need]) : tools.length && !keys.length ? lackButton(tools, askToRun) : go;
     // The same ones stay in their place: whoever is on one of them goes on there.
     const wanted = [cancel, writing && !notes.required && without, next].filter(Boolean);
     if (wanted.length !== buttons.children.length || wanted.some((one, i) => one !== buttons.children[i])) buttons.replaceChildren(...wanted);

@@ -2,7 +2,6 @@
 // appear there. `npm test` says which ones are missing or left over, and `node test/texts.mjs` lists them.
 
 export const ES = {
-  // shared/addons.mjs
   "Remembers the C and C++ that was already compiled, so a clean build doesn't compile it again.": 'Recuerda el C y el C++ que ya se compiló, para que una compilación limpia no lo haga otra vez.',
   'The most of all in apps with native modules: compiling them goes from minutes to seconds.': 'Es el que más rinde en apps con módulos nativos: compilarlos pasa de minutos a segundos.',
   'Gradle cache': 'Caché de Gradle',
@@ -20,8 +19,6 @@ export const ES = {
   'Xcode compilation cache': 'Caché de compilación de Xcode',
   'Xcode remembers the Swift, C and Objective-C that it already compiled, also after a clean build or on another branch.': 'Xcode recuerda el Swift, el C y el Objective-C que ya compiló, también tras una compilación limpia o en otra rama.',
   'The second archive of the same code compiles almost nothing.': 'Archivar otra vez el mismo código casi no compila nada.',
-
-  // shared/definition.mjs
   'Publish': 'Publicar',
   'Build': 'Compilar',
   'OTA updates': 'Actualizaciones OTA',
@@ -67,8 +64,6 @@ export const ES = {
   '{0}: has control characters': '{0}: tiene caracteres de control',
   '{0}: is missing': '{0}: falta',
   "“{0}” can't start with a dash": '«{0}» no puede empezar con un guion',
-
-  // shared/format.mjs
   'Waiting for you': 'Espera tu permiso',
   'Queued': 'En cola',
   'Done': 'Listo',
@@ -82,8 +77,6 @@ export const ES = {
   'yesterday at {0}': 'ayer a las {0}',
   '1 uncommitted change': '1 cambio sin commit',
   '{0} uncommitted changes': '{0} cambios sin commit',
-
-  // shared/going.mjs
   'everyone on Android': 'todos los de Android',
   'everyone on iOS': 'todos los de iOS',
   'your testers in both stores': 'tus testers de las dos tiendas',
@@ -117,11 +110,7 @@ export const ES = {
   'The version was {0}.': 'La versión era la {0}.',
   '“{0}” in {1} goes first. This starts when it ends, with your folder as it is then.': '«{0}» de {1} va primero. Esto empieza cuando termine, con tu carpeta como esté entonces.',
   '“{0}” in {1} goes first. This starts when it ends.': '«{0}» de {1} va primero. Esto empieza cuando termine.',
-
-  // shared/lacks.mjs
   'Your Mac is missing {0}': 'A tu Mac le falta {0}',
-
-  // shared/notes.mjs
   'Both stores': 'Las dos tiendas',
   'Since the beginning': 'Desde el principio',
   'Since the beginning, because there is no version before': 'Desde el principio, porque no hay una versión anterior',
@@ -134,8 +123,6 @@ export const ES = {
   '{0} changes': '{0} cambios',
   'It was written from {0}, and what goes out is {1}. Both are {2}, so it is the same text: check that it goes with it.': 'Se escribió desde {0}, y lo que sale es {1}. Las dos son la {2}, así que el texto es el mismo: revisa que le sirva.',
   '{0} is also {1}, so it takes the text that this version already had: check that it goes with it.': '{0} también es la {1}, así que lleva el texto que esta versión ya tenía: revisa que le sirva.',
-
-  // shared/phases.mjs
   'Getting ready': 'Preparando',
   'Getting the branch': 'Trayendo la rama',
   'Installing dependencies': 'Instalando dependencias',
@@ -162,11 +149,7 @@ export const ES = {
   'Checking your Apple account': 'Revisando tu cuenta de Apple',
   'Registering it': 'Registrándolo',
   'Running the command': 'Corriendo el comando',
-
-  // shared/qr.mjs
   'That text is too long for a QR code': 'Ese texto es muy largo para un código QR',
-
-  // shared/recipes.mjs
   'It goes with this version to Google Play.': 'Va con esta versión a Google Play.',
   'Your testers see it in TestFlight. It stays with the version, for when you send it to the App Store.': 'Tus testers las ven en TestFlight. Se quedan con la versión, para cuando la mandes a la App Store.',
   'Where it goes': 'Adónde va',
@@ -280,40 +263,20 @@ export const ES = {
   'Register': 'Registrar',
   'Register an iPhone': 'Registrar un iPhone',
   'Adds an iPhone or an iPad to your Apple Developer account, so that an app signed for registered devices can be installed on it. Apple allows 100 of each a year.': 'Agrega un iPhone o un iPad a tu cuenta de Apple Developer, para que se pueda instalar en él una app firmada para aparatos registrados. Apple permite 100 de cada uno al año.',
-  'In Google Cloud, enable the “Google Play Android Developer API” in a project.': 'En Google Cloud, activa «Google Play Android Developer API» en un proyecto.',
-  'Create a service account there (IAM & Admin → Service Accounts) and download a JSON key for it. Keep it on your Mac, outside any repository.': 'Crea ahí una cuenta de servicio (IAM y administración → Cuentas de servicio) y bájale una llave JSON. Guárdala en tu Mac, fuera de cualquier repositorio.',
-  "In Play Console → Users and permissions, invite that account's email, only to this app and only with “Release apps to testing tracks”.": 'En Play Console → Usuarios y permisos, invita el correo de esa cuenta, solo a esta app y solo con «Lanzar apps a los segmentos de pruebas».',
-  'The first version of a new app is uploaded by hand in Play Console: until then the API does not know it.': 'La primera versión de una app nueva se sube a mano en Play Console: hasta entonces la API no la conoce.',
-  'Open Google Cloud': 'Abrir Google Cloud',
-  "It's the upload key: Google uses it to check that the bundle is yours. If you already published the app, use the same one.": 'Es la llave de subida: Google comprueba con ella que el bundle es tuyo. Si ya publicaste la app, usa la misma.',
-  'You point to it with a key.properties, which has storeFile, storePassword, keyAlias and keyPassword.': 'Se indica con un key.properties, que lleva storeFile, storePassword, keyAlias y keyPassword.',
-  'Keep a copy of the key and of that file in your password manager.': 'Guarda una copia de la llave y de ese archivo en tu gestor de contraseñas.',
-  'In App Store Connect → Users and Access → Integrations, create a team API key with the “App Manager” role.': 'En App Store Connect → Usuarios y acceso → Integraciones, crea una llave de API de equipo con el rol «App Manager».',
-  'Download the .p8 file: Apple only lets you do it once. Write down the Key ID and the Issuer ID.': 'Baja el archivo .p8: Apple solo lo deja bajar una vez. Anota el Key ID y el Issuer ID.',
-  'The Team ID is at developer.apple.com → Membership.': 'El Team ID está en developer.apple.com → Membership.',
-  'The app has to exist in App Store Connect, and Xcode needs to be signed in to your Apple account, which is the one that signs.': 'La app tiene que existir en App Store Connect, y Xcode debe tener abierta tu cuenta de Apple, que es la que firma.',
   'Open App Store Connect': 'Abrir App Store Connect',
-
-  // server/auth.mjs
   'Browser': 'Navegador',
   'on {0}': 'en {0}',
-
-  // server/http.mjs
   'It is too big': 'Es demasiado grande',
   'It took too long to arrive': 'Tardó demasiado en llegar',
   'JSON only': 'Solo JSON',
   "The JSON can't be read": 'El JSON no se entiende',
   'An object was expected': 'Se esperaba un objeto',
   ': hello\n\n': ': hola\n\n',
-
-  // server/main.mjs
   'usage: main.mjs token <name> <sha256>': 'uso: main.mjs token <nombre> <sha256>',
   '{0} can connect': '{0} puede conectarse',
   '{0} is unknown': 'no conozco {0}',
   '{0} is taken': '{0} está ocupado',
   'Release panel at {0}': 'Panel de publicaciones en {0}',
-
-  // server/panel.mjs
   'It is no longer the code that you had in front. Look at what goes out now before you say yes': 'Ya no es el código que tenías delante. Mira lo que sale ahora antes de decir que sí',
   'The Mac went offline': 'La Mac se desconectó',
   "The Mac isn't connected": 'La Mac no está conectada',
@@ -348,7 +311,7 @@ export const ES = {
   'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve': 'Una persona tiene que decir que sí: en el panel, o en una terminal con fastlane-gui approve',
   'That file is no longer kept': 'Ese archivo ya no se guarda',
   "That file doesn't exist": 'Ese archivo no existe',
-  'Open the panel on your Mac to choose it there': 'Abre el panel en tu Mac para elegirla ahí',
+  'Open the panel on your Mac to choose it there': 'Abre el panel en tu Mac y elige ahí',
   'The order has to include every app': 'El orden tiene que traer todas las apps',
   'It has jobs going: wait for them to end or cancel them': 'Tiene trabajos en marcha: espera a que terminen o cancélalos',
   'The icon has to be a PNG': 'El ícono tiene que ser PNG',
@@ -365,11 +328,7 @@ export const ES = {
   'This link expired. Go back to the panel and download it again.': 'Este enlace venció. Vuelve al panel y descárgalo otra vez.',
   'backup: {0}': 'copia: {0}',
   'Something failed in the panel': 'Algo falló en el panel',
-
-  // server/store.mjs
   'The database is from a newer version ({0}) than this program ({1})': 'La base es de una versión más nueva ({0}) que este programa ({1})',
-
-  // agent/accounts.mjs
   "doesn't look right": 'no tiene la forma esperada',
   'is missing': 'falta',
   ', for example {0}': ', por ejemplo {0}',
@@ -384,35 +343,23 @@ export const ES = {
   '.p8 key': 'Llave .p8',
   "that file isn't a .p8 key from Apple": 'ese archivo no es una llave .p8 de Apple',
   'That account is gone': 'Esa cuenta ya no está',
-
-  // agent/apps.mjs
   "id: “{0}” isn't valid": 'id: «{0}» no sirve',
   'id: it says “{0}” and the file is called {1}.json': 'id: dice «{0}» y el archivo se llama {1}.json',
   "isn't JSON I can read ({0})": 'no es un JSON que se entienda ({0})',
   'Its file has a mistake: {0}': 'Su archivo tiene un error: {0}',
-
-  // agent/changes.mjs
   'none': 'ninguna',
   'That commit is not in this project': 'Ese commit no está en este proyecto',
-
-  // agent/checkout.mjs
   'Copied from your folder, because git ignores them: {0}{1}': 'Copiados de tu carpeta, porque git los ignora: {0}{1}',
   'Branch': 'Rama',
   'Could not bring the latest from the server: using what this Mac already had': 'No pude traer lo último del servidor: uso lo que esta Mac ya tenía',
   'That branch is no longer there': 'Esa rama ya no está',
   "That branch doesn't have the folder {0}": 'Esa rama no tiene la carpeta {0}',
   '{0}: this branch was behind, so it goes on from {1}': '{0}: esta rama venía atrasada, así que sigue desde el {1}',
-
-  // agent/client.mjs
   'the panel answered {0}': 'el panel respondió {0}',
   'no signal from the panel': 'sin señal del panel',
   'the panel closed the connection': 'el panel cerró la conexión',
-
-  // agent/config.mjs
   '{0} is missing: run install.sh in the fastlane-gui folder': 'falta {0}: corre install.sh en la carpeta de fastlane-gui',
   "{0} can't be read: {1}": '{0} no se entiende: {1}',
-
-  // agent/confirm.mjs
   'Allow': 'Permitir',
   '{0}: has line breaks or invisible characters': '{0}: tiene saltos de línea o caracteres que no se ven',
   '{0}: has too many spaces in a row': '{0}: tiene demasiados espacios seguidos',
@@ -420,23 +367,15 @@ export const ES = {
   'Write the command': 'Escribe el comando',
   "The command doesn't go through a shell, so “{0}” does nothing there. Put it in a script and write the name of the script here.": 'El comando no pasa por un shell, así que «{0}» no hace nada ahí. Ponlo en un script y escribe aquí cómo se llama el script.',
   'A quote is not closed': 'Falta cerrar unas comillas',
-
-  // agent/detect.mjs
   "What's new": 'Novedades',
   'everyone': 'todos',
   'This reaches everyone.': 'Esto les llega a todos.',
   'This reaches your testers.': 'Esto llega a tus testers.',
-
-  // agent/facts.mjs
   'not chosen': 'sin elegir',
   "Can't find the folder {0}": 'No encuentro la carpeta {0}',
   "Couldn't read that project: {0}": 'No pude leer ese proyecto: {0}',
-
-  // agent/git.mjs
   "the server didn't answer in 60s": 'el server no contestó en 60s',
   'git said nothing else': 'git no dijo nada más',
-
-  // agent/main.mjs
   'connected to the panel': 'conectado al panel',
   'no connection to the panel: {0}': 'sin conexión con el panel: {0}',
   "Couldn't read its folder: {0}": 'No pude leer su carpeta: {0}',
@@ -501,23 +440,13 @@ export const ES = {
   "Couldn't open Finder": 'No pude abrir Finder',
   'backup of the database: {0}': 'copia de la base: {0}',
   'This machine has no window to choose it: write the folder': 'En esta máquina no hay una ventana para elegirla: escribe la carpeta',
-
-  // agent/plan.mjs
   'ready': 'lista',
-
-  // agent/prepare.mjs
   'Dependencies': 'Dependencias',
   'Profile {0}: {1}': 'Perfil {0}: {1}',
-
-  // agent/reader-worker.mjs
   'it is too big': 'es demasiado grande',
-
-  // agent/reader.mjs
   "reading it doesn't end": 'leerlo no termina',
   'reading it takes too much memory': 'leerlo gasta demasiada memoria',
   'reading it failed': 'falló al leerlo',
-
-  // agent/run.mjs
   "✖ Couldn't start: {0}\n": '✖ No se pudo arrancar: {0}\n',
   'cancelled': 'cancelado',
   'The process closed without saying how it ended.': 'El proceso se cerró sin decir cómo terminó.',
@@ -525,20 +454,14 @@ export const ES = {
   '{0}: closes without its files ({1})': '{0}: cierra sin sus archivos ({1})',
   "The panel didn't take its files: {0}": 'El panel no aceptó sus archivos: {0}',
   "{0}: didn't keep a copy of its files ({1})": '{0}: no guardé la copia de sus archivos ({1})',
-
-  // agent/signing.mjs
   'Write the Android package first, like com.yourcompany.app': 'Primero escribe el paquete de Android, como com.tuempresa.app',
   "There is already a key in {0} without its key.properties. I won't touch it: recover that file from your backup.": 'Ya hay una llave en {0} sin su key.properties. No la toco: recupera ese archivo de tu copia.',
   'Java is missing on your Mac: keytool comes with it': 'Falta Java en tu Mac: keytool viene con él',
   "keytool couldn't create the key: {0}": 'keytool no pudo crear la llave: {0}',
   '# The upload key of {0}. Keep this file and the .p12 in your password manager.\nstoreFile={1}\nstorePassword={2}\nkeyAlias=upload\nkeyPassword={3}\n': '# La llave de subida de {0}. Guarda este archivo y el .p12 en tu gestor de contraseñas.\nstoreFile={1}\nstorePassword={2}\nkeyAlias=upload\nkeyPassword={3}\n',
-
-  // agent/step.mjs
   '{0} is not installed on this Mac. Install it with: fastlane-gui doctor --fix': '{0} no está instalado en esta Mac. Instálalo con: fastlane-gui doctor --fix',
   '{0} was stopped ({1})': '{0} se detuvo ({1})',
   '{0} failed with code {1}': '{0} falló con el código {1}',
-
-  // agent/system.mjs
   'Homebrew installs it on your Mac, and it is big: it can take several minutes. It runs: {0}': 'Homebrew lo instala en tu Mac, y pesa: puede tardar varios minutos. Corre: {0}',
   'Homebrew installs it on your Mac. It runs: {0}': 'Homebrew lo instala en tu Mac. Corre: {0}',
   'This Mac': 'Esta Mac',
@@ -546,8 +469,6 @@ export const ES = {
   'Every program that your apps need and is not on this Mac.': 'Todos los programas que tus apps necesitan y no están en esta Mac.',
   'Homebrew installs them on your Mac, one after another. Several can take many minutes.': 'Homebrew los instala en tu Mac, uno tras otro. Varios pueden tardar muchos minutos.',
   'Install {0}': 'Instalar {0}',
-
-  // agent/tools.mjs
   'Builds and signs iOS apps': 'Compila y firma las apps de iOS',
   'Install it from the App Store, open it once and accept its license.': 'Instálalo desde la App Store, ábrelo una vez y acepta su licencia.',
   'Installs everything else': 'Instala todo lo demás',
@@ -575,16 +496,10 @@ export const ES = {
   'the project asks for {0}': 'el proyecto pide la {0}',
   'Run this in a terminal of your Mac, where you can read and accept the licenses of the Android SDK: fastlane-gui doctor --fix': 'Corre esto en una terminal de tu Mac, donde puedes leer y aceptar las licencias del SDK de Android: fastlane-gui doctor --fix',
   'It has to be installed by hand.': 'Hay que instalarlo a mano.',
-
-  // agent/tunnel.mjs
   "can't reach the server: it's off, or this Mac is on another network": 'no llego al server: está apagado, o esta Mac está en otra red',
   'tunnel open': 'túnel abierto',
   'the tunnel closed{0}': 'el túnel se cerró{0}',
-
-  // agent/web.mjs
   'it answered {0}': 'contestó {0}',
-
-  // agent/writer.mjs
   "it didn't answer in time": 'no contestó a tiempo',
   'it was cancelled': 'se canceló',
   '{0} is not on this Mac': '{0} no está en esta Mac',
@@ -592,8 +507,6 @@ export const ES = {
   "{0}: this version doesn't know {1}, and without it, it would have its tools at hand. Update it": '{0}: esta versión no conoce {1}, y sin eso tendría sus herramientas a mano. Actualízala',
   'There is no AI chosen to write them': 'No hay una IA elegida para redactarlas',
   '{0}: it wrote nothing': '{0}: no escribió nada',
-
-  // cli/apps.mjs
   "“{0}” doesn't go with this project. It can have: {1}": '«{0}» no va con este proyecto. Puede llevar: {1}',
   'Who gets it has to be nobody, testers or everyone': 'Quién lo recibe tiene que ser nobody, testers o everyone',
   'The group has to be one of: {0}': 'El grupo tiene que ser uno de: {0}',
@@ -637,8 +550,6 @@ export const ES = {
   'off': 'desactivado',
   'It still has to be installed': 'Falta instalarlo',
   'This project has no branches to choose': 'Este proyecto no tiene ramas para elegir',
-
-  // cli/doctor.mjs
   'For {0}': 'Para {0}',
   'Install Homebrew first: https://brew.sh': 'Instala Homebrew primero: https://brew.sh',
   'A person has to accept the licenses of the Android SDK. Run this in a terminal: fastlane-gui doctor --fix': 'Las licencias del SDK de Android las acepta una persona. Corre esto en una terminal: fastlane-gui doctor --fix',
@@ -651,8 +562,6 @@ export const ES = {
   'Add --yes to install without asking': 'Agrega --yes para instalar sin preguntar',
   'Install it with Homebrew?': '¿Lo instalo con Homebrew?',
   'How it is now': 'Cómo quedó',
-
-  // cli/main.mjs
   'Mac connected ({0})': 'Mac conectada ({0})',
   'Mac offline, last seen {0}': 'Mac desconectada {0}',
   'Your Mac has never connected': 'Tu Mac nunca se ha conectado',
@@ -686,8 +595,6 @@ export const ES = {
   'It has written nothing yet': 'Todavía no ha escrito nada',
   '“agent {0}” is unknown: status, start, stop, restart or logs': 'No conozco «agent {0}»: status, start, stop, restart o logs',
   '“{0}” is unknown. See: fastlane-gui help': 'No conozco «{0}». Mira: fastlane-gui help',
-
-  // cli/notes.mjs
   "“{0}” isn't a branch of this project. See: fastlane-gui branches {1}": '«{0}» no es una rama de este proyecto. Mira: fastlane-gui branches {1}',
   "I can't find {0} in this project. It has: {1}": 'No encuentro la {0} en este proyecto. Tiene: {1}',
   'Only one at a time: --{0}': 'Solo una cosa a la vez: --{0}',
@@ -705,8 +612,6 @@ export const ES = {
   '“{0}” is not on this machine. There is: {1}': '«{0}» no está en esta máquina. Hay: {1}',
   'There is none on your Mac. With Claude Code, Codex or Gemini CLI installed, it can write what is new in each version. Meanwhile you get the list of changes.': 'No hay ninguna en tu Mac. Con Claude Code, Codex o Gemini CLI instalado, puede redactar las novedades de cada versión. Mientras tanto tienes la lista de cambios.',
   'None of them': 'Ninguna',
-
-  // cli/panel.mjs
   "The agent wasn't running; starting it.": 'El agente no estaba corriendo; lo arranco.',
   "Can't reach the server: {0}": 'No llego al server: {0}',
   "The panel doesn't answer. Look at: fastlane-gui agent logs": 'El panel no responde. Mira: fastlane-gui agent logs',
@@ -716,8 +621,6 @@ export const ES = {
   'There are no jobs yet': 'Todavía no hay ningún trabajo',
   "Job {0} doesn't exist": 'No existe el trabajo {0}',
   'Waiting for a yes on this machine: on its screen, or in another terminal with fastlane-gui allow': 'Espera un sí en esta máquina: en su pantalla, o en otra terminal con fastlane-gui allow',
-
-  // cli/runs.mjs
   'Say how many seconds: --for 90': 'Di cuántos segundos: --for 90',
   'in the queue…': 'en la cola…',
   'done': 'hecho',
@@ -746,15 +649,12 @@ export const ES = {
   'Which one? fastlane-gui cancel <id>': '¿Cuál? fastlane-gui cancel <id>',
   'Cancelled': 'Cancelado',
   'Cancelling…': 'Cancelando…',
-
-  // cli/setup.mjs
   'Without the page there is nobody to sign in. To have it: ./install.sh --page': 'Sin la página no hay quien entre. Para tenerla: ./install.sh --page',
   'Which store? fastlane-gui accounts add google|apple': '¿De qué tienda? fastlane-gui accounts add google|apple',
   'Account saved': 'Cuenta guardada',
   'Invite it in Play Console → Users and permissions, only with “Release apps to testing tracks”: {0}': 'Invítala en Play Console → Usuarios y permisos, solo con «Lanzar apps a los segmentos de pruebas»: {0}',
   'Which one? fastlane-gui accounts remove google|apple <id>': '¿Cuál? fastlane-gui accounts remove google|apple <id>',
   'Account removed. Its file is still on your Mac.': 'Cuenta quitada. Su archivo sigue en tu Mac.',
-  '“{0}” is unknown: add or remove': 'No conozco «{0}»: es add o remove',
   'There are no store accounts yet': 'Todavía no hay cuentas de las tiendas',
   'connected now': 'conectado ahora',
   'To register one': 'Para registrar uno',
@@ -769,23 +669,15 @@ export const ES = {
   'Closed: {0}': 'Cerrado: {0}',
   'Nobody is signed in': 'No hay nadie dentro',
   'used {0}': 'usado {0}',
-
-  // cli/text.mjs
   '“--{0}” is unknown. See: fastlane-gui {1} --help': 'No conozco «--{0}». Mira: fastlane-gui {1} --help',
-
-  // web/js/api.js
   'The panel answered {0}': 'El panel respondió {0}',
   "Can't reach the panel": 'No hay conexión con el panel',
-
-  // web/js/approval.js
   'What came': 'Lo que llegó',
   'What is gone': 'Lo que ya no está',
   'Nothing of this app changed in those commits': 'Nada de esta app cambió en esos commits',
   'Looking at the commits': 'Mirando los commits',
   'See what changed': 'Ver qué cambió',
   'Allow and publish': 'Permitir y publicar',
-
-  // web/js/ask.js
   'Run': 'Correr',
   'Nobody has chosen it for this action yet, so say which one.': 'Nadie lo ha elegido todavía para esta acción, así que di cuál.',
   'Nobody has chosen it yet: this is only the first one of your project.': 'Nadie lo ha elegido todavía: este es solo el primero de tu proyecto.',
@@ -802,23 +694,16 @@ export const ES = {
   'Waiting for the text': 'Esperando el texto',
   "{0}. Without it, this can't start.": '{0}. Sin eso, esto no puede empezar.',
   "What's new is being written. Wait and read it before it goes out, or publish without it.": 'Las novedades se están redactando. Espera y léelas antes de que salgan, o publica sin ellas.',
-  'Set it up': 'Completar',
   'Choose one of them': 'Elige una de las opciones',
   'This one is needed': 'Este dato hace falta',
   'See it': 'Verlo',
   'Run in': 'Correr en',
-
-  // web/js/devices.js
   'Look again': 'Buscar otra vez',
   'Asking your Mac which ones it knows': 'Preguntándole a tu Mac cuáles conoce',
   'The ones that your Mac knows': 'Los que conoce tu Mac',
-
-  // web/js/dom.js
   'Show the password': 'Ver la contraseña',
   'Copied': 'Copiado',
   "Couldn't copy it": 'No se pudo copiar',
-
-  // web/js/inputs.js
   'Choose': 'Elige',
   'Your folder as it is now ({0})': 'Tu carpeta como está ahora ({0})',
   'Branches on this Mac': 'Ramas en esta Mac',
@@ -828,13 +713,9 @@ export const ES = {
   'The branches are up to date': 'Las ramas están al día',
   "A branch is built in a copy of its own: your folder isn't touched. ": 'Una rama se compila en su propia copia: tu carpeta no se toca. ',
   ' optional': ' opcional',
-
-  // web/js/lacks.js
   'Installing': 'Instalando',
   'Get {0}': 'Conseguir {0}',
   'Copy the command': 'Copiar el comando',
-
-  // web/js/main.js
   'Your apps': 'Tus apps',
   'Add an app': 'Agregar app',
   'Settings': 'Ajustes',
@@ -850,8 +731,6 @@ export const ES = {
   'A release needs attention': 'Una publicación necesita atención',
   'Skip to the page': 'Saltar a la página',
   'Your session ended. Sign in again.': 'Tu sesión terminó. Entra otra vez.',
-
-  // web/js/notes.js
   'What is new for the people who use the app': 'Qué hay de nuevo para la gente que usa la app',
   '{0} takes up to {1} characters': '{0} acepta hasta {1} caracteres',
   "Couldn't save it: {0}": 'No pude guardarlo: {0}',
@@ -878,8 +757,6 @@ export const ES = {
   'One more stays out, because nobody notices it in the app: tests, documents, dependencies…': 'Otro queda fuera porque nadie lo nota en la app: pruebas, documentos, dependencias…',
   '{0} more stay out, because nobody notices them in the app: tests, documents, dependencies…': 'Otros {0} quedan fuera porque nadie los nota en la app: pruebas, documentos, dependencias…',
   'Use this list as it is': 'Usar esta lista tal cual',
-
-  // web/js/parts.js
   'Reaches your testers': 'Llega a tus testers',
   'Reaches everyone': 'Les llega a todos',
   'to do': 'falta',
@@ -913,8 +790,6 @@ export const ES = {
   'Show more': 'Ver más',
   'No connection to the panel': 'Sin conexión con el panel',
   'Mac connected': 'Mac conectada',
-
-  // web/js/views/add.js
   'Choose a folder…': 'Elegir carpeta…',
   'Your Mac is offline': 'Tu Mac no está conectada',
   'Choose it on your Mac': 'Elígela en tu Mac',
@@ -941,13 +816,9 @@ export const ES = {
   'It already knows how to publish, so its own lanes are the ones chosen.': 'Ya sabe publicar, así que vienen elegidas sus propias lanes.',
   "I don't recognize this kind of project, so there is nothing ready-made for it. You can use its scripts or write the commands yourself.": 'No reconozco este tipo de proyecto, así que no hay acciones listas para él. Puedes usar sus scripts o escribir los comandos.',
   'Ready-made actions and commands of your own': 'Acciones listas y comandos tuyos',
-  'Its own lanes and scripts, and commands of yours': 'Sus propias lanes y scripts, y comandos tuyos',
-  'Commands of your own': 'Comandos tuyos',
   'Do you want to add the app of this folder? Its files are read to fill it in, and nothing of it runs.': '¿Quieres agregar la app de esta carpeta? Se leen sus archivos para llenarla, y no se corre nada de ella.',
   'Choose another folder': 'Elegir otra carpeta',
   'Read the folder': 'Leer la carpeta',
-
-  // web/js/views/app-tabs.js
   'Stores': 'Tiendas',
   'To the stores': 'En las tiendas',
   'Files': 'Archivos',
@@ -972,8 +843,6 @@ export const ES = {
   'Actions of {0}': 'Acciones de {0}',
   'History of {0}': 'Historial de {0}',
   'This app is no longer in the panel.': 'Esta app ya no está en el panel.',
-
-  // web/js/views/app.js
   'Next is ': 'Sale la ',
   'Run it on another branch': 'Correrlo en otra rama',
   'reaches everyone': 'les llega a todos',
@@ -997,13 +866,9 @@ export const ES = {
   ' on your Mac': ' en tu Mac',
   'Accounts and signing ready': 'Cuentas y firma listas',
   'Before the first time': 'Antes de la primera vez',
-  "Only to this app, with “Release apps to testing tracks”. Then run “What's on Google Play” to check it.": 'Solo a esta app, con «Lanzar apps a los segmentos de pruebas». Después corre «Qué hay en Google Play» para comprobarlo.',
   'This app has no way to reach the stores yet.': 'Esta app todavía no tiene cómo subir a las tiendas.',
-  'Add one from “Configure”, with “Add more actions”.': 'Agrega una desde «Configurar», con «Agregar más acciones».',
   'Search': 'Buscar',
   'Everything else': 'Todo lo demás',
-
-  // web/js/views/configure.js
   "That app isn't in the panel": 'Esa app no está en el panel',
   'The accounts of the stores and its signature.': 'Las cuentas de las tiendas y su firma.',
   'Who it reaches': 'A quién llega',
@@ -1039,10 +904,6 @@ export const ES = {
   'What each one is called, where it goes and who gets it.': 'Cómo se llama cada una, dónde sale y a quién le llega.',
   'It changes how it builds, never your project.': 'Cambia cómo se compila, nunca tu proyecto.',
   'not installed': 'sin instalar',
-
-  // web/js/views/form.js
-  'How to get it': 'Cómo conseguirlo',
-  'In Play Console, invite': 'Invita en Play Console a',
   'Email copied': 'Correo copiado',
   'Flavors': 'Flavors',
   'Schemes': 'Schemes',
@@ -1057,11 +918,7 @@ export const ES = {
   'My Play Console': 'Mi Play Console',
   'My Apple account': 'Mi cuenta de Apple',
   'So you can tell it apart: several apps can use it.': 'Para reconocerla: la puedes usar en varias apps.',
-  'Path of the JSON key on your Mac': 'Ruta de la llave JSON en tu Mac',
-  'Path of the .p8 key on your Mac': 'Ruta de la llave .p8 en tu Mac',
   'missing': 'falta',
-  'You can add it now, or later from “Configure”.': 'Puedes agregarla ahora, o después en «Configurar».',
-  'Add it here: every app of yours can use it.': 'Agrégala aquí: todas tus apps pueden usarla.',
   'Choose one of your accounts.': 'Elige una de tus cuentas.',
   'Account': 'Cuenta',
   'Choose one': 'Elige una',
@@ -1072,33 +929,23 @@ export const ES = {
   'Creating': 'Creando',
   'Key created. Keep a copy in your password manager.': 'Llave creada. Guarda una copia en tu gestor de contraseñas.',
   'You already had a key for this package: using that one.': 'Ya tenías una llave para este paquete: uso esa.',
-  'Create one here, or say where yours is.': 'Crea una aquí, o di dónde está la tuya.',
-  'key.properties file on your Mac': 'Archivo key.properties en tu Mac',
-  'Found in the project.': 'Lo encontré en el proyecto.',
-  'If the app is already on Google Play, it has to be the same key as always.': 'Si la app ya está en Google Play, tiene que ser la misma llave de siempre.',
   'reaches your testers': 'llega a tus testers',
   'Change {0}': 'Cambiar {0}',
   'Add a command': 'Agregar un comando',
   'Upload screenshots': 'Subir capturas',
   "Runs in the app's folder, without a shell: to use && or |, put it in a script.": 'Corre en la carpeta de la app, sin shell: para usar && o |, ponlo en un script.',
   'Your Mac will ask you before taking it.': 'Tu Mac te va a preguntar antes de aceptarlo.',
-
-  // web/js/views/home.js
   'Builds: {0}': 'Builds: {0}',
   'Needs attention': 'Necesita atención',
   'Nothing published from here': 'Nada publicado desde aquí',
   'Your apps will be here': 'Aquí van a estar tus apps',
   'Add the first one: the panel looks for the projects on your Mac and shows what each can publish.': 'Agrega la primera: el panel busca los proyectos de tu Mac y te enseña qué puede publicar cada uno.',
-
-  // web/js/views/login.js
   '{0}. Checking again in a few seconds.': '{0}. Reviso otra vez en unos segundos.',
   'There is no password yet. Sign in from your Mac first with this command and create it in “Settings”.': 'Todavía no hay contraseña. Entra primero desde tu Mac con este comando y créala en «Ajustes».',
   'Password': 'Contraseña',
   'Sign in': 'Entrar',
   'Signing in': 'Entrando',
   "If you don't remember it, on your Mac: ": 'Si no la recuerdas, en tu Mac: ',
-
-  // web/js/views/run.js
   'from the panel': 'desde el panel',
   "from your Mac's terminal": 'desde la terminal de tu Mac',
   'AAB for Google Play': 'AAB para Google Play',
@@ -1127,8 +974,6 @@ export const ES = {
   'It left no output.': 'No dejó salida.',
   "Couldn't read the output: {0}": 'No pude leer la salida: {0}',
   'Job': 'Trabajo',
-
-  // web/js/views/settings.js
   'Appearance': 'Apariencia',
   'Theme': 'Tema',
   'System': 'La del sistema',
@@ -1162,9 +1007,7 @@ export const ES = {
   'Remove {0}?': '¿Quitar {0}?',
   'The panel forgets it. Its file stays on your Mac, and you can add it again.': 'El panel la olvida. Su archivo se queda en tu Mac, y puedes agregarla otra vez.',
   'Password changed: your other devices have to sign in again': 'Contraseña cambiada: los otros aparatos tienen que volver a entrar',
-  'Password created: you can sign in from other devices now': 'Contraseña creada: ya puedes entrar desde otros aparatos',
   'Current password': 'La de ahora',
-  'Your Mac signs in by itself. To sign in from a phone or another computer, create a password.': 'Tu Mac entra sola. Para entrar desde el teléfono u otra computadora, crea una contraseña.',
   'New password': 'La nueva',
   'At least 10 characters. Your password manager can make it and keep it. The panel only keeps a print of it, and nobody can get your password out of that.': 'Al menos 10 caracteres. Tu gestor de contraseñas puede crearla y guardarla. El panel solo guarda su huella, y de ahí nadie puede sacar tu contraseña.',
   'Create password': 'Crear contraseña',
@@ -1172,4 +1015,249 @@ export const ES = {
   'this device': 'este aparato',
   'Sign out': 'Salir',
   'Close': 'Cerrar',
+  'Open it in Google Cloud': 'Abrirla en Google Cloud',
+  'Open the service accounts': 'Abrir las cuentas de servicio',
+  'Open Play Console': 'Abrir Play Console',
+  'Open “Users and permissions”': 'Abrir «Usuarios y permisos»',
+  'How to ask for it': 'Cómo pedirlo',
+  'Open “Apps” in App Store Connect': 'Abrir «Apps» en App Store Connect',
+  'Open your developer account': 'Abrir tu cuenta de desarrollador',
+  'Open “Identifiers”': 'Abrir «Identifiers»',
+  'Turn on the API of Google Play': 'Activa la API de Google Play',
+  'It is what lets a program publish for you. Google asks in which project of Google Cloud: choose one of yours, or create one if you have none. Then press “Enable”.': 'Es lo que deja que un programa publique por ti. Google pregunta en qué proyecto de Google Cloud: elige uno tuyo, o crea uno si no tienes. Después dale a «Habilitar».',
+  'Create a service account': 'Crea una cuenta de servicio',
+  'It is an account for a program, so the panel never needs yours. In that same project, press “Create service account”, give it a name that you recognize, like fastlane, and press “Done”. Leave the roles empty: what it can do is decided in Play Console.': 'Es una cuenta para un programa: así el panel nunca necesita la tuya. En ese mismo proyecto, dale a «Crear cuenta de servicio», ponle un nombre que reconozcas, como fastlane, y dale a «Listo». Deja los roles vacíos: lo que puede hacer se decide en Play Console.',
+  'Download its key': 'Descarga su llave',
+  'Press the email of that account. In the “Keys” tab, choose “Add key”, “Create new key”, “JSON” and “Create”. The file comes down only once: take it out of Downloads to a folder where it stays, like ~/keys, and never to one with code.': 'Dale al correo de esa cuenta. En la pestaña «Claves», elige «Agregar clave», «Crear clave nueva», «JSON» y «Crear». El archivo se descarga una sola vez: sácalo de Descargas a una carpeta donde se quede, como ~/llaves, y nunca a una con código.',
+  "If it says that keys can't be created, that project is of an organization that doesn't allow it. Ask whoever runs it, or use a project outside of it.": 'Si dice que no se pueden crear claves, ese proyecto es de una organización que no lo permite. Pídeselo a quien la administra, o usa un proyecto fuera de ella.',
+  'Tell the panel where it is': 'Dile al panel dónde está',
+  'Only where the file is gets saved. What it has inside never leaves your Mac.': 'Solo se guarda dónde está el archivo. Lo que tiene dentro nunca sale de tu Mac.',
+  'Create a key for the panel': 'Crea una llave para el panel',
+  'It opens in “Users and Access”, “Integrations”, “App Store Connect API”. In “Team Keys”, press “Generate API Key”, or the + if there is one already. Give it a name that you recognize, choose “App Manager” in “Access”, and press “Generate”.': 'Se abre en «Users and Access», «Integrations», «App Store Connect API»: Apple da estos nombres en inglés, y en español están en el mismo lugar. En «Team Keys», dale a «Generate API Key», o al + si ya hay una. Ponle un nombre que reconozcas, elige «App Manager» en «Access» y dale a «Generate».',
+  'If it says “Request Access”, whoever owns the account has to ask for it there first. All of this takes the Apple Developer Program, which costs 99 dollars a year.': 'Si dice «Request Access», el dueño de la cuenta tiene que pedirlo ahí primero. Para todo esto hace falta el Apple Developer Program, que cuesta 99 dólares al año.',
+  'Download it': 'Descárgala',
+  'Press “Download API Key”, next to the new one. Apple lets you do it only once: take it out of Downloads to a folder where it stays, like ~/keys, and keep a copy in your password manager.': 'Dale a «Download API Key», al lado de la nueva. Apple solo te deja una vez: sácala de Descargas a una carpeta donde se quede, como ~/llaves, y guarda una copia en tu gestor de contraseñas.',
+  'The Issuer ID is at the top of that same page, with “Copy” next to it. The Team ID is in “Membership details”, in your developer account.': 'El Issuer ID está arriba en esa misma página, con «Copy» al lado. El Team ID está en «Membership details», en tu cuenta de desarrollador.',
+  'What signs the app is your Apple account, and it has to be open in Xcode → Settings → Accounts.': 'Quien firma la app es tu cuenta de Apple, y tiene que estar abierta en Xcode → Settings → Accounts.',
+  'Build its AAB here': 'Compila su AAB aquí',
+  'It is the file that Google Play takes, signed with your key.': 'Es el archivo que recibe Google Play, firmado con tu llave.',
+  'Create the app in Play Console': 'Crea la app en Play Console',
+  'Press “Create app” and answer what it asks: its name, its language, whether it is an app or a game, and whether it is free. Its package name has to be the one of your project.': 'Dale a «Crear app» y contesta lo que pregunta: su nombre, su idioma, si es una app o un juego, y si es gratis. El nombre de paquete tiene que ser el de tu proyecto.',
+  'If it is your first time there, Google asks you for a developer account, which costs 25 dollars once.': 'Si es tu primera vez ahí, Google te pide una cuenta de desarrollador, que cuesta 25 dólares una sola vez.',
+  'Upload it to internal testing': 'Súbelo a la prueba interna',
+  "In the app, open “Test and release”, “Testing”, “Internal testing”, and press “Create new release”. Drop the AAB there, press “Next”, and confirm it on the last page. Saved as a draft it doesn't count.": 'En la app, abre «Prueba y lanza», «Pruebas», «Prueba interna», y dale a «Crear una versión nueva». Suelta ahí el AAB, dale a «Siguiente» y confírmala en la última página. Guardada como borrador no cuenta.',
+  'Choose your testers': 'Elige a tus testers',
+  'In that same page, open the “Testers” tab, create a list with their emails, and send them the link that you copy from there. They open it on their phone and install the app. The first time, that link can take a few hours to work.': 'En esa misma página, abre la pestaña «Verificadores», crea una lista con sus correos y mándales el enlace que copias de ahí. Lo abren en su teléfono e instalan la app. La primera vez, ese enlace puede tardar unas horas en funcionar.',
+  'Choose your testers in TestFlight': 'Elige a tus testers en TestFlight',
+  'In the app, open the “TestFlight” tab, press the + next to “Internal Testing” and create a group. With “Enable automatic distribution” each version gets to them on its own. They have to be users of your App Store Connect.': 'En la app, abre la pestaña «TestFlight», dale al + que está junto a «Internal Testing» y crea un grupo. Con «Enable automatic distribution», cada versión les llega sola. Tienen que ser usuarios de tu App Store Connect.',
+  'I only have the .jks or the .keystore': 'Solo tengo el .jks o el .keystore',
+  'Write these four lines in a file called key.properties, next to your key, and choose it here. The passwords are the ones of when the key was made.': 'Escribe estas cuatro líneas en un archivo que se llame key.properties, al lado de tu llave, y elígelo aquí. Las contraseñas son las de cuando se creó la llave.',
+  'EAS built it': 'La compilaba EAS',
+  'Then your key is in your Expo account. In the folder of the app run this, choose “credentials.json” and then “Download credentials from EAS to credentials.json”. It leaves your key, and in credentials.json the values for the four lines of a key.properties.': 'Entonces tu llave está en tu cuenta de Expo. En la carpeta de la app corre esto, elige «credentials.json» y después «Download credentials from EAS to credentials.json». Te deja tu llave, y en credentials.json los valores para las cuatro líneas de un key.properties.',
+  'I lost it': 'La perdí',
+  'Google can change your upload key for a new one, if it is Google who signs what people install. It is asked for in Play Console, and until then nothing can go out.': 'Google puede cambiar tu llave de subida por una nueva, si es Google quien firma lo que la gente instala. Se pide en Play Console, y hasta entonces no puede salir nada.',
+  "Google doesn't take that key": 'Google no acepta esa llave',
+  'It was deleted in Google Cloud, or its account was. Download another one there, and add it here as another account.': 'La borraron en Google Cloud, o borraron su cuenta. Descarga otra ahí, y agrégala aquí como otra cuenta.',
+  'The API of Google Play is off in the project of that account': 'La API de Google Play está apagada en el proyecto de esa cuenta',
+  'Open it, press “Enable”, and check it again after a few minutes.': 'Ábrela, dale a «Habilitar» y compruébalo otra vez en unos minutos.',
+  "Google Play doesn't let it into {0}": 'Google Play no la deja entrar a {0}',
+  "Press “Invite new users” and paste the email of that account. In “App permissions”, add only this app and mark “Release apps to testing tracks”: with that one it can't publish to everyone. At the end, “Invite user”.": 'Dale a «Invitar a usuarios nuevos» y pega el correo de esa cuenta. En «Permisos de la app», agrega solo esta app y marca «Lanzar apps a los segmentos de pruebas»: con ese no puede publicar para todos. Al final, «Invitar a un usuario».',
+  'If you just did, Google can take a while to count it: up to 48h.': 'Si acabas de hacerlo, Google puede tardar en contarlo: hasta 48h.',
+  "Google Play doesn't know {0} yet": 'Google Play todavía no conoce {0}',
+  'Its first version goes up by hand, in Play Console. From the second one on, it goes out from here.': 'Su primera versión se sube a mano, en Play Console. De la segunda en adelante, sale desde aquí.',
+  'If it is there already, it is under another package name: look at it in Play Console.': 'Si ya está ahí, está con otro nombre de paquete: míralo en Play Console.',
+  '{0} is in Play Console, but none of its versions went out': '{0} está en Play Console, pero no ha salido ninguna de sus versiones',
+  'Finish the first one there, up to its last page. Until then Google only takes drafts from the panel.': 'Termina ahí la primera, hasta su última página. Hasta entonces Google solo le acepta borradores al panel.',
+  'Something of this app is being published': 'Se está publicando algo de esta app',
+  'Check it when it ends.': 'Compruébalo cuando termine.',
+  "Apple doesn't take that key": 'Apple no acepta esa llave',
+  "The file, the Key ID and the Issuer ID have to be of the same key, and the key can't be revoked. Look at them there, and add it here as another account.": 'El archivo, el Key ID y el Issuer ID tienen que ser de la misma llave, y no puede estar revocada. Míralos ahí, y agrégala aquí como otra cuenta.',
+  'There is an agreement to accept': 'Hay un acuerdo por aceptar',
+  'Whoever owns the account has to do it, in “Business” of App Store Connect or in their developer account.': 'Lo tiene que aceptar el dueño de la cuenta, en «Business» de App Store Connect o en su cuenta de desarrollador.',
+  "That key isn't allowed to do this": 'Esa llave no tiene permiso para esto',
+  "Its role has to be “App Manager” or “Admin”. The role of a key can't be changed: create another one there, and add it here as another account.": 'Su rol tiene que ser «App Manager» o «Admin». El rol de una llave no se puede cambiar: crea otra ahí, y agrégala aquí como otra cuenta.',
+  "App Store Connect doesn't have {0} yet": 'App Store Connect todavía no tiene {0}',
+  'In “Apps”, press the + and “New App”. Choose iOS, its name, its language and the bundle ID of your project. The SKU is a text of yours, that nobody else sees.': 'En «Apps», dale al + y a «New App». Elige iOS, su nombre, su idioma y el bundle ID de tu proyecto. El SKU es un texto tuyo, que nadie más ve.',
+  "If its bundle ID isn't there to choose, register it first in “Identifiers”, in your developer account.": 'Si su bundle ID no sale para elegirlo, regístralo primero en «Identifiers», en tu cuenta de desarrollador.',
+  'That key.properties has no {0}': 'A ese key.properties le falta {0}',
+  "It needs storeFile, storePassword and keyAlias, each one in its line. And keyPassword, when it isn't the same as storePassword.": 'Necesita storeFile, storePassword y keyAlias, cada uno en su línea. Y keyPassword, cuando no es igual a storePassword.',
+  "The key that it names isn't there": 'La llave que nombra no está ahí',
+  'Its storeFile has to say where the .jks, the .keystore or the .p12 is, with the whole path.': 'Su storeFile tiene que decir dónde está el .jks, el .keystore o el .p12, con la ruta completa.',
+  'It has everything, and its key is there': 'Lo tiene todo, y su llave está en su sitio',
+  '{0} lets it into {1}': '{0} la deja entrar a {1}',
+  'Its file is no longer on your Mac': 'Su archivo ya no está en tu Mac',
+  'Put it back in its place, or choose another one.': 'Vuelve a ponerlo en su lugar, o elige otro.',
+  "Couldn't ask {0}": 'No pude preguntarle a {0}',
+  'Is your Mac connected to the Internet? Check it again in a while.': '¿Tu Mac está conectada a Internet? Compruébalo otra vez en un rato.',
+  '{0} said no': '{0} dijo que no',
+  'This is what it answers:': 'Esto es lo que responde:',
+  "That isn't one of the files of a key": 'Ese no es uno de los archivos de una llave',
+  'Say of which app, with its identifier in the store': 'Di de qué app, con el identificador que tiene en la tienda',
+  'Choose the JSON key that you downloaded from Google Cloud': 'Elige la llave JSON que descargaste de Google Cloud',
+  'Choose the .p8 key that you downloaded from App Store Connect': 'Elige la llave .p8 que descargaste de App Store Connect',
+  'Choose the key.properties of the app': 'Elige el key.properties de la app',
+  'This machine has no window to choose it: write where the file is': 'Esta máquina no tiene ventana para elegirlo: escribe dónde está el archivo',
+  'It has to be a .{0} file': 'Tiene que ser un archivo .{0}',
+  "That isn't a file": 'Eso no es un archivo',
+  'install.sh failed: what it wrote says why': 'install.sh falló: lo que escribió dice por qué',
+  'Say its address, like --host 192.168.1.20 or --host releases.example.com': 'Di su dirección, como --host 192.168.1.20 o --host publicaciones.ejemplo.com',
+  'A person has to do this, in a terminal: fastlane-gui phone': 'Esto lo tiene que hacer una persona, en una terminal: fastlane-gui phone',
+  "It's open, but it isn't on any network now. When it is, this says its address": 'Está abierto, pero ahora no está en ninguna red. Cuando lo esté, aquí sale su dirección',
+  "It's open, but from inside of its container it can't see the address of the server. Say it once: fastlane-gui phone --host <address of the server>": 'Está abierto, pero desde dentro de su contenedor no ve la dirección del server. Dila una vez: fastlane-gui phone --host <dirección del server>',
+  '“{0}” is unknown: fastlane-gui phone, or fastlane-gui phone off': 'No conozco «{0}»: es fastlane-gui phone, o fastlane-gui phone off',
+  'Closed to the network. It is still at {0}, by the proxy that you put in front': 'Cerrado a la red. Sigue en {0}, por el proxy que le pusiste delante',
+  'Closed: only your Mac gets in. The password stays, for the next time.': 'Cerrado: solo entra tu Mac. La contraseña se queda, para la próxima vez.',
+  'To open it from your phone': 'Para abrirlo desde el teléfono',
+  'It answers to other devices': 'Le responde a otros aparatos',
+  'For now it only answers to your Mac': 'Por ahora solo le responde a tu Mac',
+  'It has a password': 'Tiene contraseña',
+  "It doesn't have a password yet": 'Todavía no tiene contraseña',
+  "If a proxy of yours already lets people in by {0}, open it there: from here it can't be seen.": 'Si un proxy tuyo ya deja entrar por {0}, ábrelo ahí: desde aquí no se puede ver.',
+  'Opened, any device of your network can see the page where you sign in, and nobody gets further without the password. It goes without encryption: do it at home, and not on a wifi that you share with strangers.': 'Abierto, cualquier aparato de tu red ve la página de entrada, y sin la contraseña nadie pasa de ahí. Va sin cifrar: hazlo en tu casa, y no en un wifi que compartes con desconocidos.',
+  'Open it to your network?': '¿Lo abro a tu red?',
+  'It stays closed': 'Se queda cerrado',
+  "From inside of its container the panel can't see the address of the server. It is {0}, and it answers there: I tell it.": 'Desde dentro de su contenedor, el panel no ve la dirección del server. Es {0}, y ahí responde: se la digo.',
+  'Now, a password for whoever comes from another device.': 'Ahora, una contraseña para quien entre desde otro aparato.',
+  'Point the camera of your phone here:': 'Apunta aquí con la cámara del teléfono:',
+  'Also at': 'También en',
+  "It asks for the password, and it has to be on the same network. Without HTTPS, the browser of a phone doesn't let a page tell you anything with the screen off.": 'Pide la contraseña, y tiene que estar en la misma red. Sin HTTPS, el navegador de un teléfono no deja que una página te avise con la pantalla apagada.',
+  'It asks for the password.': 'Pide la contraseña.',
+  "I couldn't check that address from here. If your phone doesn't open it either, look at the firewall of that computer": 'No pude comprobar esa dirección desde aquí. Si tu teléfono tampoco la abre, mira el firewall de esa computadora',
+  "I couldn't check that address from here. If your phone doesn't open it either, look at System Settings → Network → Firewall: it has to let node in": 'No pude comprobar esa dirección desde aquí. Si tu teléfono tampoco la abre, mira Configuración del Sistema → Red → Firewall: tiene que dejar entrar a node',
+  'To close it': 'Para cerrarlo',
+  'Password saved': 'Contraseña guardada',
+  'To know whether it gets into one of your apps': 'Para saber si entra a una de tus apps',
+  '“{0}” is unknown: add, remove, check or steps': 'No conozco «{0}»: es add, remove, check o steps',
+  'The panel only answers to your Mac for now. To open it from your phone: fastlane-gui phone': 'Por ahora el panel solo le responde a tu Mac. Para abrirlo desde el teléfono: fastlane-gui phone',
+  'An account for the panel, which all your apps use': 'Una cuenta para el panel, que usan todas tus apps',
+  'Let that account into the app': 'Deja entrar a esa cuenta en la app',
+  'Create the app in App Store Connect': 'Crea la app en App Store Connect',
+  "If the app isn't on Google Play yet, its first version goes up by hand": 'Si la app todavía no está en Google Play, su primera versión se sube a mano',
+  'For each app': 'Para cada app',
+  "If the app isn't on Google Play yet, a new key is made for it": 'Si la app todavía no está en Google Play, se le crea una llave nueva',
+  'Keep a copy of it in your password manager: every version has to be signed with this same key.': 'Guarda una copia en tu gestor de contraseñas: todas las versiones tienen que ir firmadas con esta misma llave.',
+  'If it is there already, it has to be the same key as always': 'Si ya está ahí, tiene que ser la misma llave de siempre',
+  'Say where its key.properties is': 'Di dónde está su key.properties',
+  'It is the file that says which key it is, and its passwords.': 'Es el archivo que dice cuál es la llave, y sus contraseñas.',
+  'Which ones? fastlane-gui accounts steps google|apple|signing': '¿Cuáles? fastlane-gui accounts steps google|apple|signing',
+  '{0} has nothing to check yet. To know what each store takes: fastlane-gui accounts steps google|apple': '{0} no tiene nada que comprobar todavía. Para saber qué pide cada tienda: fastlane-gui accounts steps google|apple',
+  'What do you want first?': '¿Qué quieres primero?',
+  'Say first whether it is on Google Play already: the key that signs it depends on that.': 'Di primero si ya está en Google Play: de eso depende la llave que la firma.',
+  '{0} is in the panel now, without its key: {1}': '{0} ya está en el panel, sin su llave: {1}',
+  'After adding the app come the steps to connect it, one by one.': 'Después de agregar la app vienen los pasos para conectarla, uno por uno.',
+  'Google Play and TestFlight': 'Google Play y TestFlight',
+  'Without its key it can be added, but not built: its page asks you for it.': 'Sin su llave se puede agregar, pero no compilar: su página te la va a pedir.',
+  'Then come the steps to connect {0}. Meanwhile you can already build its file.': 'Después vienen los pasos para conectar {0}. Mientras tanto ya puedes compilar su archivo.',
+  'Then comes its first version, which Google Play only takes by hand. The steps are in its page.': 'Después viene su primera versión, que Google Play solo recibe a mano. Los pasos están en su página.',
+  'Then you press “Publish” in its page.': 'Después le das a «Publicar» en su página.',
+  'Then you press “Build” in its page. The first time takes longer, and at the end the file is there.': 'Después le das a «Compilar» en su página. La primera vez tarda más, y al terminar ahí está el archivo.',
+  'A file, to try it on a phone': 'Un archivo, para probarla en un teléfono',
+  'An APK for Android, and the app for the simulator of iPhone. It takes no account in any store.': 'Un APK para Android, y la app para el simulador de iPhone. No hace falta cuenta en ninguna tienda.',
+  'An APK signed with your key: you install it, or send it to whoever you want. It takes no account in any store.': 'Un APK firmado con tu llave: lo instalas, o se lo mandas a quien quieras. No hace falta cuenta en ninguna tienda.',
+  'A file, to try it on an iPhone': 'Un archivo, para probarla en un iPhone',
+  'An IPA signed with your team, for the devices that you registered.': 'Un IPA firmado con tu equipo, para los aparatos que registraste.',
+  'The app, to try it in the simulator': 'La app, para probarla en el simulador',
+  'It opens in the simulator of iPhone of your Mac, and takes no account. For a real iPhone, Apple asks for a paid one.': 'Se abre en el simulador de iPhone de tu Mac, y no hace falta cuenta. Para un iPhone de verdad, Apple pide una de pago.',
+  'A version for your testers': 'Una versión para tus testers',
+  'They get it from {0}, with the account that is already connected.': 'Les llega por {0}, con la cuenta que ya está conectada.',
+  'They get it from {0}, on their own phones. It takes an account there: the steps to connect it come after adding the app.': 'Les llega a su teléfono por {0}. Hace falta una cuenta ahí: los pasos para conectarla vienen después de agregar la app.',
+  'The rest comes from its folder.': 'Lo demás sale de su carpeta.',
+  'Choose its actions one by one': 'Elegir sus acciones una por una',
+  'What your project already knows how to do is added in “Configure”, with “Add more actions”.': 'Lo que tu proyecto ya sabe hacer se agrega en «Configurar», con «Agregar más acciones».',
+  '{0} is one of its actions now': '{0} ya es una de sus acciones',
+  'Below it says whether the store lets it in already.': 'Abajo dice si la tienda ya la deja entrar.',
+  'Go to the app': 'Ir a la app',
+  'Connecting {0}': 'Conectando {0}',
+  'What it takes is below, in order. With all of it there it becomes one of the actions of the app, and until then nothing changes in it.': 'Lo que hace falta está abajo, en orden. Cuando esté todo, pasa a ser una de las acciones de la app, y hasta entonces nada cambia en ella.',
+  'Not now': 'Ahora no',
+  'Do you want other people to try it?': '¿Quieres que otros la prueben?',
+  'Through its store, your testers get each version on their phone. The steps to connect it are here.': 'Por su tienda, a tus testers les llega cada versión al teléfono. Aquí están los pasos para conectarla.',
+  'Connect Google Play': 'Conectar Google Play',
+  'Connect App Store': 'Conectar App Store',
+  'Add the signature': 'Agregar la firma',
+  'Connect TestFlight': 'Conectar TestFlight',
+  'You were connecting {0}.': 'Estabas conectando {0}.',
+  'Go on': 'Seguir',
+  'There is no password yet. Create it on your Mac, with this command in its Terminal:': 'Todavía no hay contraseña. Créala en tu Mac, con este comando en su Terminal:',
+  "It's in Downloads: the day that you clean that folder, the panel can't read it. Move it to one where it stays, like ~/keys, and choose it there.": 'Está en Descargas: el día que limpies esa carpeta, el panel no la podrá leer. Pásala a una donde se quede, como ~/llaves, y elígela ahí.',
+  'Choose…': 'Elegir…',
+  'Choose it in its window': 'Elígelo en su ventana',
+  'If you open this page on your Mac, you can choose it in a window there.': 'Si abres esta página en tu Mac, ahí puedes elegirlo en una ventana.',
+  'The JSON key, on your Mac': 'La llave JSON, en tu Mac',
+  'The .p8 key, on your Mac': 'La llave .p8, en tu Mac',
+  'I already have it': 'Ya la tengo',
+  'It is done once, and all your apps use it. You can leave it half way: this browser remembers which step you were at. ': 'Se hace una vez y sirve para todas tus apps. Puedes dejarlo a medias: este navegador recuerda en qué paso ibas. ',
+  'Asking Google Play': 'Preguntándole a Google Play',
+  'Asking App Store Connect': 'Preguntándole a App Store Connect',
+  'Looking at the file': 'Mirando el archivo',
+  'Google Play only lets in the accounts that you invite, and only to apps that it knows. This asks it whether yours gets in, and changes nothing.': 'Google Play solo deja entrar a las cuentas que invitas, y solo a apps que conoce. Esto le pregunta si la tuya entra, y no cambia nada.',
+  'App Store Connect has to have the app before its first version goes up. This asks it whether it does, and changes nothing.': 'App Store Connect tiene que tener la app antes de que suba su primera versión. Esto le pregunta si la tiene, y no cambia nada.',
+  'This looks at whether it has everything. It never says what is inside.': 'Esto mira si lo tiene todo. Nunca dice lo que hay dentro.',
+  'Check it': 'Comprobarlo',
+  'Check it again': 'Comprobarlo otra vez',
+  'See the steps': 'Ver los pasos',
+  'It was made here. Keep a copy of that folder in your password manager: every version has to be signed with this same key.': 'Se creó aquí. Guarda una copia de esa carpeta en tu gestor de contraseñas: todas las versiones tienen que ir firmadas con esta misma llave.',
+  'It was in the project.': 'Estaba en el proyecto.',
+  'It is the one that you chose.': 'Es la que elegiste.',
+  'Use another one': 'Usar otra',
+  'Is it on Google Play already?': '¿Ya está en Google Play?',
+  'Not yet': 'Todavía no',
+  'A new key is made for it here.': 'Se le crea una llave nueva aquí mismo.',
+  'Yes, it is there': 'Sí, ya está',
+  'It has to be the same key as always: Google turns down any other one.': 'Tiene que ser la misma llave de siempre: Google rechaza cualquier otra.',
+  'Android only installs what is signed. Which key signs it depends on one thing.': 'Android solo instala lo que va firmado. Con qué llave depende de una cosa.',
+  'A new one is made with the app, and it stays on your Mac.': 'Se crea una nueva al agregar la app, y se queda en tu Mac.',
+  'A new one is made here, and it stays on your Mac.': 'Se crea una nueva aquí, y se queda en tu Mac.',
+  'The one that it was always signed with.': 'La misma con la que siempre se ha firmado.',
+  'Leave the one that it has': 'Dejar la que tiene',
+  "It is made with Java, which your Mac doesn't have yet. Its page will say so, with the button that installs it.": 'Se crea con Java, y tu Mac todavía no lo tiene. Su página te lo dirá, con el botón que lo instala.',
+  'Install Java': 'Instalar Java',
+  'The key is made with Java, and your Mac needs it to build Android too.': 'La llave se crea con Java, y tu Mac también lo necesita para compilar Android.',
+  'Its key.properties, on your Mac': 'Su key.properties, en tu Mac',
+  'It is the file that says which key it is, and its passwords. It is usually in the project.': 'Es el archivo que dice cuál es la llave, y sus contraseñas. Suele estar en el proyecto.',
+  'The first version': 'La primera versión',
+  'by hand': 'a mano',
+  'It is up. From the next one on, they go out from here.': 'Ya está arriba. De la próxima en adelante, salen desde aquí.',
+  'Google Play lets the panel in after one that you upload yourself. Your testers can already use that one.': 'Google Play deja entrar al panel después de una que subes tú. Tus testers ya pueden usar esa.',
+  'Opening it': 'Abriéndolo',
+  'First, its key.': 'Primero, su llave.',
+  'Build another one': 'Compilar otro',
+  'Build the AAB': 'Compilar el AAB',
+  'With it, each version goes out from here.': 'Con ella, cada versión sale desde aquí.',
+  'With it, each version goes up to TestFlight from here.': 'Con ella, cada versión sube a TestFlight desde aquí.',
+  'Password created: you can sign in from your phone now': 'Contraseña creada: ya puedes entrar desde el teléfono',
+  'Password created. Now, open the panel to your network': 'Contraseña creada. Ahora, abre el panel a tu red',
+  "It asks for the password, and the phone has to be on the same network. Without HTTPS, its browser doesn't let this page tell you anything with the screen off: to know how a build went, open it.": 'Pide la contraseña, y el teléfono tiene que estar en la misma red. Sin HTTPS, su navegador no deja que esta página te avise con la pantalla apagada: para saber cómo salió algo, ábrela.',
+  'Change the password': 'Cambiar la contraseña',
+  'The address of the panel, for the camera of a phone': 'La dirección del panel, para la cámara de un teléfono',
+  'Point the camera of your phone at the code, or open this address in it': 'Apunta al código con la cámara del teléfono, o abre ahí esta dirección',
+  'Address copied': 'Dirección copiada',
+  'Also at ': 'También en ',
+  "If your phone doesn't open it": 'Si tu teléfono no la abre',
+  'It has to be on the wifi of your home, and not on mobile data. A wifi for guests usually keeps its devices apart.': 'Tiene que estar en el wifi de tu casa, y no con datos móviles. Un wifi de invitados casi siempre separa a sus aparatos.',
+  'If macOS asks whether node can take connections from the network, say yes. If you said no, it is in System Settings → Network → Firewall → Options.': 'Si macOS pregunta si node puede recibir conexiones de la red, dile que sí. Si dijiste que no, está en Configuración del Sistema → Red → Firewall → Opciones.',
+  'The address can change when your router gives another one. The one that is here is always the good one.': 'La dirección puede cambiar cuando tu router reparte otra. La que sale aquí es siempre la buena.',
+  'Close it, or get in from outside': 'Cerrarlo, o entrar desde fuera',
+  'To close it, on your Mac:': 'Para cerrarlo, en tu Mac:',
+  'To get in from somewhere else, and with HTTPS, put a name of your own or a VPN in front of it. Never open it to the whole Internet: behind it there is a computer that signs your apps.': 'Para entrar desde otro sitio, y con HTTPS, ponle delante un nombre tuyo o una VPN. Nunca lo abras a todo Internet: detrás hay una computadora que firma tus apps.',
+  'See the guide': 'Ver la guía',
+  'You are already in from this device': 'Ya estás dentro desde este aparato',
+  "It works while it is on the same network. Without HTTPS, its browser doesn't let this page tell you anything with the screen off: to know how a build went, open it.": 'Funciona mientras esté en la misma red. Sin HTTPS, su navegador no deja que esta página te avise con la pantalla apagada: para saber cómo salió algo, ábrela.',
+  'Open it on another one': 'Abrirlo en otro',
+  'Create a password': 'Crea una contraseña',
+  'It is what your phone signs in with. Your Mac gets in by itself.': 'Con ella entra tu teléfono. Tu Mac entra sola.',
+  'It answers to your network': 'Le responde a tu red',
+  'Open it to your network': 'Ábrelo a tu red',
+  "For now it only answers to your Mac, and this page can't change that. Run this on your Mac, in its Terminal:": 'Por ahora solo le responde a tu Mac, y esta página no puede cambiar eso. Corre esto en tu Mac, en su Terminal:',
+  "It asks you before opening it. This step checks itself when it's done.": 'Te pregunta antes de abrirlo. Este paso se marca solo cuando esté.',
+  "It asks you before opening it, and for the password too if you haven't created it. This step checks itself when it's done.": 'Te pregunta antes de abrirlo, y también te pide la contraseña si no la has creado. Este paso se marca solo cuando esté.',
+  'Open it on your phone': 'Ábrelo en tu teléfono',
+  'A code for its camera will be here, with the address.': 'Aquí va a salir un código para su cámara, con la dirección.',
+  "The panel is in a container, and from in there it can't see the address of its server. Say it once, on your Mac:": 'El panel está en un contenedor, y desde ahí dentro no ve la dirección de su server. Dila una vez, en tu Mac:',
+  'With the address of your server in the place of that one, or a name of yours.': 'Con la dirección de tu server en el lugar de esa, o un nombre tuyo.',
+  "Your Mac isn't on any network now. When it is, its address will be here.": 'Tu Mac no está ahora en ninguna red. Cuando lo esté, aquí va a salir su dirección.',
+  'From your phone': 'Desde el teléfono',
+  'It is in already: ': 'Ya entró: ',
+  'Done, next': 'Listo, el siguiente',
+  ', done': ', hecho',
 };

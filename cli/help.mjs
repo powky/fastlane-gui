@@ -63,12 +63,17 @@ Set up
         accounts add google --name <name> --key <file.json>
         accounts add apple --name <name> --team <id> --key-id <id> --issuer-id <id> --key <file.p8>
         accounts remove google|apple <id>
+        accounts steps google|apple|signing   how to get each one, step by step, with its links
+        accounts check <app>              whether what it publishes with gets into its stores; it changes nothing
   fastlane-gui iphones                  the iPhones and iPads that this Mac knows, with the UDID to register each one
   fastlane-gui allow                    answer from here what it asks on this machine
   fastlane-gui language [en|es]         the language of this command and of the output
 
 The page
   fastlane-gui open                     open it in the browser, already signed in
+  fastlane-gui phone                    open it from a phone: it opens it to your network, asks for a password, and shows a code
+        phone off                         only this machine gets in again
+        --host <address>                  its address, when it can't be found out: a server with Docker, or a name of yours
   fastlane-gui password                 the password to sign in from other devices; reset-password removes it
   fastlane-gui devices [close <id>|all] who is signed in
 
@@ -144,12 +149,17 @@ Preparar
         accounts add google --name <nombre> --key <archivo.json>
         accounts add apple --name <nombre> --team <id> --key-id <id> --issuer-id <id> --key <archivo.p8>
         accounts remove google|apple <id>
+        accounts steps google|apple|signing   cómo conseguir cada una, paso a paso, con sus enlaces
+        accounts check <app>              si con lo que publica entra a sus tiendas; no cambia nada
   fastlane-gui iphones                  los iPhone y iPad que conoce esta Mac, con el UDID para registrar cada uno
   fastlane-gui allow                    contesta desde aquí lo que pregunta en esta máquina
   fastlane-gui language [en|es]         el idioma de este comando y de la salida
 
 La página
   fastlane-gui open                     la abre en el navegador, ya con tu sesión
+  fastlane-gui phone                    abrirla desde el teléfono: la abre a tu red, pide una contraseña y enseña un código
+        phone off                         vuelve a entrar solo esta máquina
+        --host <dirección>                su dirección, cuando no se puede saber: un server con Docker, o un nombre tuyo
   fastlane-gui password                 la contraseña para entrar desde otros aparatos; reset-password la quita
   fastlane-gui devices [close <id>|all] quién está dentro
 

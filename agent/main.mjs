@@ -14,6 +14,7 @@ import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { changesOf, listOf } from './changes.mjs';
+import { checkApple, checkGoogle, checkSigning } from './check.mjs';
 import { Client } from './client.mjs';
 import { BASE, expand, HOME, readConfig, terminalEnv, tilde, writeFile } from './config.mjs';
 import { asker, parseCommand, shown, shownName } from './confirm.mjs';
@@ -23,6 +24,7 @@ import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.
 import { sha256File } from './files.mjs';
 import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
 import { commitOf, commitsBetween } from './history.mjs';
+import { chosenFile, KEY_FILES, pickFile } from './pick.mjs';
 import { planRun, shell } from './plan.mjs';
 import { requestFor } from './prompt.mjs';
 import { Reader } from './reader.mjs';
@@ -68,6 +70,7 @@ export class Agent {
     this.env = env;
     this.confirm = confirm;
     this.pick = pickFolder;
+    this.pickFile = pickFile;
     this.client = new Client(config);
     this.apps = new Apps(path.join(base, 'apps'), log);
     this.accounts = new Accounts(path.join(base, 'accounts.json'));
@@ -367,12 +370,14 @@ export class Agent {
         scan: () => this.projects(),
         inspect: () => this.inspect(folder, ends),
         'choose-folder': () => this.chooseFolder(),
+        'choose-file': () => this.chooseFile(file ?? {}),
         add: () => this.add(app ?? {}, ends),
         edit: () => this.edit(app, changes ?? {}, ends),
         remove: () => this.remove(app),
         'add-account': () => this.addAccount(account),
         'remove-account': () => this.removeAccount(account),
-        'create-signing': () => createSigning(this.base, signing ?? {}, this.env),
+        'check-account': () => this.checkAccount(account ?? {}),
+        'create-signing': () => createSigning(this.base, signing ?? {}, this.withJava()),
         reveal: () => this.reveal(file),
         branches: () => this.branches(app, ends),
         branch: () => this.branch(app, branch),
@@ -634,25 +639,39 @@ export class Agent {
     return real;
   }
 
-  /** The window of macOS to choose a folder, on the screen of this Mac. Picking one there is also saying yes to it. */
-  async chooseFolder() {
+  /** A window of macOS to choose something, on the screen of this Mac and one at a time. What was picked, or null. */
+  async window(open) {
     if (this.asking) throw new DefinitionError('Your Mac already has a question on screen: answer that one first');
     if (Date.now() - (this.refusedAt ?? 0) < AFTER_A_NO) throw new DefinitionError('Somebody just said no on your Mac: wait a little to ask again');
     this.asking = true;
     try {
-      const picked = await this.pick(t('Choose the folder of the app'));
-      if (!picked) {
-        // Closing it isn't saying no to anything, but nobody opens windows on this Mac without a break.
-        this.refusedAt = Date.now() - AFTER_A_NO + 3000;
-        return { folder: null };
-      }
-      const real = fs.realpathSync(picked);
-      if (!this.isYours(real)) throw new DefinitionError('The folder has to be inside your home folder');
-      this.allowed = real;
-      return { folder: tilde(real) };
+      const picked = await open();
+      // Closing it isn't saying no to anything, but nobody opens windows on this Mac without a break.
+      if (!picked) this.refusedAt = Date.now() - AFTER_A_NO + 3000;
+      return picked;
     } finally {
       this.asking = false;
     }
+  }
+
+  /** The one of a folder. Picking it there is also saying yes to it. */
+  async chooseFolder() {
+    const picked = await this.window(() => this.pick(t('Choose the folder of the app')));
+    if (!picked) return { folder: null };
+    const real = fs.realpathSync(picked);
+    if (!this.isYours(real)) throw new DefinitionError('The folder has to be inside your home folder');
+    this.allowed = real;
+    return { folder: tilde(real) };
+  }
+
+  /** The one of the file of a key. Only where it is goes to the panel, never what it has inside. */
+  async chooseFile({ what, app }) {
+    if (typeof what !== 'string' || !Object.hasOwn(KEY_FILES, what)) throw new DefinitionError("That isn't one of the files of a key");
+    // It opens where that file usually is: what was just downloaded, or the project.
+    const folder = what === 'signing' ? this.apps.get(app)?.folder ?? this.allowed : '~/Downloads';
+    const from = folder && fs.existsSync(expand(folder)) ? expand(folder) : null;
+    const picked = await this.window(() => this.pickFile({ ...KEY_FILES[what], says: t(KEY_FILES[what].says), from }));
+    return picked ? chosenFile(what, picked) : { file: null };
   }
 
   /** What is known of a project before adding it, besides what its files say: how it looks, and what this Mac has for it. */
@@ -804,6 +823,32 @@ export class Agent {
     const { type, id } = this.accounts.add(account);
     await this.sync();
     return { type, id };
+  }
+
+  /**
+   * Whether an account gets to an app in its store, by the identifier that it has there, or a key.properties has what it
+   * takes. See check.mjs.
+   */
+  async checkAccount({ type, id, app, file, folder }) {
+    if (type === 'signing') {
+      const known = this.apps.list().some((one) => one.folder === folder) || (this.allowed && tilde(this.allowed) === folder);
+      return checkSigning(expand(String(file ?? '')), known ? expand(folder) : null);
+    }
+    const account = this.accounts.get(type, id);
+    if (!account) throw new DefinitionError('That account is gone');
+    if (!/^[\w.-]{1,155}$/.test(app ?? '')) throw new DefinitionError('Say of which app, with its identifier in the store');
+    const key = expand(account.key);
+    if (!fs.existsSync(key)) return { ok: false, why: 'gone' };
+    if (type === 'apple') return checkApple(app, { ...account, key });
+    // Asking Google Play opens a draft, and the one of a release that is going would be lost.
+    if ([...this.runs.values()].some((run) => this.apps.get(run.info?.app)?.packages.android === app)) return { ok: false, why: 'busy' };
+    return checkGoogle(app, key);
+  }
+
+  /** The environment with the Java of this Mac first: macOS doesn't find by itself the one that Homebrew installs. */
+  withJava() {
+    const home = this.toolbox?.known?.javas?.[0]?.home;
+    return home ? { ...this.env, JAVA_HOME: home, PATH: [path.join(home, 'bin'), this.env.PATH].join(':') } : this.env;
   }
 
   async removeAccount({ type, id }) {

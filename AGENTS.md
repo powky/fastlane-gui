@@ -57,7 +57,7 @@ Four things are for the person, in a terminal of theirs. Ask for them, and wait:
 | Taking a command written by hand, a folder outside of `~/dev`, or the branches of the server | `fastlane-gui allow`, in the next 2 minutes. On a Mac the question also shows up on the screen |
 | Publishing something that reaches everyone | `fastlane-gui approve <id>` |
 | The licenses of the Android SDK | `fastlane-gui doctor --fix` |
-| The password to open the page from another device | `fastlane-gui password` |
+| Opening the page to a phone: the network and its password | `fastlane-gui phone` |
 
 ## Setting it up
 
@@ -153,8 +153,8 @@ it wait for the person.
 
 ### 5. The store accounts
 
-Only for `google-play`, `testflight` and `ios-build`. The person has to make the keys, because it takes their session in
-each store. Walk them through [the steps in the README](README.md#the-secrets-it-needs), one at a time, and then
+Only for the actions that need one in the table above. The person has to make the keys, because it takes their session in
+each store. Walk them through `fastlane-gui accounts steps google`, `apple` or `signing`, one step at a time, and then
 register the files:
 
 ```bash
@@ -163,8 +163,9 @@ fastlane-gui accounts add apple --name "My Apple account" --team AB12CD34EF --ke
 ```
 
 The first prints the email that they have to invite in Play Console, only to this app and only with “Release apps to
-testing tracks”. Check it with `fastlane-gui run <app> google-play-status`. The first version of a new app is uploaded
-by hand in Play Console: until then Google's API doesn't know the app.
+testing tracks”. Check it with `fastlane-gui accounts check my-app --json`: it changes nothing, exits with 1 when an
+account doesn't get in, and `why` says what is missing. The first version of a new app is uploaded by hand in Play
+Console: until then Google's API doesn't know the app.
 
 ### 6. Make the first build
 
@@ -198,8 +199,9 @@ no session, they open it in a terminal of theirs. You can also write them yourse
 
 ### 9. If they wanted the page
 
-`fastlane-gui open` opens it in their browser with their session. To get in from a phone they need two things: opening
-the panel to their network with `./install.sh --lan`, and a password that **they** write with `fastlane-gui password`.
+`fastlane-gui open` opens it in their browser with their session. To get in from a phone, the person runs `fastlane-gui
+phone` in a terminal of theirs. `fastlane-gui phone --json` tells you how it is, and in `next` what is left. In Docker,
+`--host <address>` says the address of the server.
 
 ## What's new in a version
 
@@ -283,6 +285,8 @@ test/      the tests, and a demo with made-up apps
 
 - `npm test` runs everything, and `npm run demo` opens the panel with made-up apps at http://localhost:4971. With
   `DEMO_BIG=1` there is one more, with sixty actions: look at every page with it too, also at the width of a phone.
+  `DEMO_FIRST=1` is the first day, with one app and no accounts. `DEMO_LAN=0` is a panel closed to the network, and
+  `DEMO_LAN=container` one in Docker.
 - **Every text people read is written in English in the code and has its Spanish in `shared/es.mjs`.** A test fails when
   one is missing; `node test/texts.mjs` lists them. The lanes say both with `say(english, spanish)`.
 - Commands, options, files and folders are named in English.

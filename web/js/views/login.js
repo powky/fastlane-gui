@@ -2,6 +2,7 @@
 
 import { api, setSession } from '../api.js';
 import { h, icon, secretInput, swap, write } from '../dom.js';
+import { isLocal } from '../here.js';
 
 export async function loginView(onEnter, message = null) {
   const box = h('div', { class: 'card door' });
@@ -15,7 +16,7 @@ export async function loginView(onEnter, message = null) {
     return el;
   }
   if (!hasPassword) {
-    swap(box, h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', {}, 'Releases'), h('p', { class: 'sub' }, message ?? 'There is no password yet. Sign in from your Mac first with this command and create it in “Settings”.'), h('code', { class: 'mono command' }, 'fastlane-gui open'));
+    swap(box, h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', {}, 'Releases'), h('p', { class: 'sub' }, message ?? (isLocal() ? 'There is no password yet. Sign in from your Mac first with this command and create it in “Settings”.' : 'There is no password yet. Create it on your Mac, with this command in its Terminal:')), h('code', { class: 'mono command' }, isLocal() ? 'fastlane-gui open' : 'fastlane-gui phone'));
     return el;
   }
   const problem = h('p', { class: 'problem', role: 'alert' }, message);

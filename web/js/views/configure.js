@@ -8,14 +8,17 @@ import { api } from '../api.js';
 import { button, h, icon, raw, swap, toast, write } from '../dom.js';
 import { appIcon, groupLine, LONG, platformTag, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
-import { appOf, S } from '../state.js';
+import { appOf, arrives, S } from '../state.js';
 import { appTop, inTabs } from './app-tabs.js';
-import { busy, commandList, field, foundCard, input, KINDS, needRows, recipePicker, taskPicker } from './form.js';
+import { halfWay, platformsOf, setHalfWay, storesLeft, TO_TESTERS } from './connect.js';
+import { busy, commandList, field, foundCard, input, KINDS, recipePicker, taskPicker } from './form.js';
+import { needRows } from './needs.js';
 
-export function configureView([id]) {
+/** `place` is what somebody came to solve: a store to connect (google-play, testflight), or what an action lacks. */
+export function configureView([id, place]) {
   const tabs = inTabs();
   const el = h('div', { class: tabs ? 'page' : 'page narrow' });
-  const app = appOf(id);
+  let app = appOf(id);
   if (!app) {
     el.append(h('h1', {}, "That app isn't in the panel"));
     return { el, title: 'Configure', update() {} };
@@ -27,8 +30,12 @@ export function configureView([id]) {
   const tasks = new Map();
   const commands = [];
   const addons = {};
-  const platforms = ['android', 'ios'].filter((platform) => app.packages[platform] || app.actions.some((action) => [platform, 'both'].includes(action.platform)));
-  const draft = { name: app.name, platforms, packages: { ...app.packages }, version: app.versions.version, git: app.git, setup: { ...app.setup }, options: app.options ?? {}, edited: true, found: {} };
+  const platforms = platformsOf(app);
+  const draft = {
+    id, name: app.name, folder: app.folder, kind: app.kind, platforms, packages: { ...app.packages }, version: app.versions.version, git: app.git, setup: { ...app.setup }, options: app.options ?? {}, edited: true, found: {},
+    // What went out to Google Play from here is there for sure: nobody has to say it.
+    out: app.actions.some((action) => action.recipe === 'google-play' && (action.last?.status === 'ok' || action.estimateMs)),
+  };
   const problem = h('p', { class: 'problem', role: 'alert' });
 
   // Nothing here is being changed until somebody does: the bar to save only shows up then.
@@ -48,16 +55,74 @@ export function configureView([id]) {
     ? h('section', { class: 'part' }, h('div', { class: 'part-about' }, label && h('h2', {}, label), about && h('p', { class: 'sub' }, about)), h('div', { class: 'section steps' }, ...content))
     : h('section', { class: 'section steps' }, h('h2', {}, label), ...content));
 
-  const needs = needRows(draft, touched, { later: false });
-  const needsSection = part("What it's published with", 'The accounts of the stores and its signature.', needs.el);
+  const connect = h('div', { class: 'card row connect' });
+  const needs = needRows(draft, touched, { keep });
+  const needsSection = part("What it's published with", 'The accounts of the stores and its signature.', connect, needs.el);
   const drawNeeds = () => {
     needs.update(new Set([...app.actions.filter((action) => action.recipe && !removed.has(action.id)).map((action) => action.recipe), ...recipes]));
-    needsSection.hidden = needs.empty;
+    needsSection.hidden = needs.empty && connect.hidden;
     // What was chosen by itself can be saved, and nobody loses anything by leaving it.
-    if (needs.guessed) bar.hidden = false;
+    if (needs.guessed && !store) bar.hidden = false;
   };
 
-  const long = app.actions.length > LONG;
+  /** The store that is being connected, and the one that just was. */
+  let store = null;
+  let done = null;
+  /**
+   * Saves what a press solved. With nothing missing, the store that was being connected becomes one of the actions of the
+   * app: until then the app stays as it is, with what already worked in it.
+   */
+  async function keep(setup, more = []) {
+    const ready = store && !needs.lacking;
+    const added = [...more, ...(ready ? store.with : [])].filter((recipe) => !app.actions.some((action) => action.recipe === recipe));
+    // An app that has only lanes of its own has no place for this yet: it goes when the store does.
+    if (!added.length && !app.actions.some((action) => action.recipe)) return;
+    await api.patch(`/api/apps/${id}`, { setup: ready ? needs.value : setup, recipes: added });
+    await arrives(() => added.every((recipe) => appOf(id)?.actions.some((action) => action.recipe === recipe)));
+    app = appOf(id) ?? app;
+    if (!ready) return;
+    for (const recipe of store.with) recipes.delete(recipe);
+    setHalfWay(id, null);
+    [store, done] = [null, store];
+    drawConnect();
+    drawNeeds();
+  }
+
+  function begin(wanted) {
+    store = wanted;
+    done = null;
+    for (const recipe of wanted.with) recipes.add(recipe);
+    setHalfWay(id, wanted.recipe);
+    drawConnect();
+    drawNeeds();
+    // With the key and the account already there, there is nothing else to ask.
+    if (!needs.lacking) keep({}).catch((error) => toast(error.message));
+  }
+  function notNow() {
+    for (const recipe of store.with) recipes.delete(recipe);
+    setHalfWay(id, null);
+    store = null;
+    drawConnect();
+    drawNeeds();
+    connect.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  function drawConnect() {
+    const left = storesLeft(app);
+    connect.hidden = !left.length && !done;
+    if (done) {
+      return swap(connect, h('div', { class: 'main' }, h('p', { class: 'said', role: 'status' }, icon('check'), h('span', { class: 'strong' }, `${done.name} is one of its actions now`)), h('p', { class: 'sub' }, 'Below it says whether the store lets it in already.')), h('a', { class: 'btn small', href: `#/app/${id}` }, 'Go to the app'));
+    }
+    if (store) {
+      return swap(connect, h('div', { class: 'main' }, h('p', { class: 'strong' }, `Connecting ${store.name}`), h('p', { class: 'sub' }, 'What it takes is below, in order. With all of it there it becomes one of the actions of the app, and until then nothing changes in it.')), button('Not now', { kind: 'ghost', small: true, onclick: notNow }));
+    }
+    swap(connect, h('div', { class: 'main' }, h('p', { class: 'strong' }, 'Do you want other people to try it?'), h('p', { class: 'sub' }, 'Through its store, your testers get each version on their phone. The steps to connect it are here.')), h('div', { class: 'buttons' }, left.map((one) => button(one.label, { small: true, onclick: () => {
+      begin(one);
+      needs.focus();
+    }, data: { key: `begin-${one.recipe}` } }))));
+  }
+
+  let long = false;
   const row = (action) => {
     // By sections, its section is already said.
     const about = [!long && GROUPS.find((g) => g.id === action.group).label, action.recipe ? long && action.description : h('code', { class: 'mono' }, raw(action.command))].filter(Boolean);
@@ -104,6 +169,7 @@ export function configureView([id]) {
 
   /** The actions as they are when they are a few. When there are many, by sections, with a way to look for one. */
   function actionList() {
+    long = app.actions.length > LONG;
     if (!app.actions.length) return h('p', { class: 'card empty' }, 'It has none yet.');
     if (!long) return h('div', { class: 'card list tasks' }, app.actions.map(row));
     const groups = GROUPS.map(({ id: group, label }) => ({ label, rows: app.actions.filter((action) => action.group === group).map((action) => ({ says: `${t(action.label)} ${action.command}`.toLowerCase(), el: row(action), label: action.label })) }))
@@ -127,6 +193,8 @@ export function configureView([id]) {
     return [search, h('div', { class: 'card list' }, groups.map((group) => group.el), none)];
   }
 
+  const list = h('div', { class: 'section steps' });
+  const drawList = () => swap(list, actionList());
   const more = h('div', { class: 'section' });
   const findMore = button('Add more actions', { icon: 'plus', kind: 'ghost', onclick: async () => {
     if (!S.agent.online) return toast('Your Mac is offline');
@@ -165,6 +233,7 @@ export function configureView([id]) {
     if (!(await send(save, commands.length ? 'Confirm it on your Mac' : 'Saving', body))) return;
     toast('Saved');
     unsaved = false;
+    if (store) setHalfWay(id, null);
     location.hash = `#/app/${id}`;
   } });
   bar.append(h('div', {}, h('span', { class: 'strong' }, 'You have changes'), problem), h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: `#/app/${id}`, onclick: () => (unsaved = false) }, 'Discard'), save));
@@ -200,8 +269,10 @@ export function configureView([id]) {
     );
   };
 
+  drawConnect();
   drawNeeds();
   drawFacts();
+  drawList();
   const top = tabs && appTop(id, 'configure');
   const where = [app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)];
   const what = tabs ? part('Your project', h('span', {}, ...where), facts) : facts;
@@ -212,7 +283,7 @@ export function configureView([id]) {
     top ? top.el : h('header', { class: 'page-head' }, appIcon(app, 64), h('div', { class: 'title' }, h('h1', {}, `Configure ${app.name}`), h('p', { class: 'sub' }, ...where))),
     ...(known ? [] : [what]),
     needsSection,
-    part(tabs ? 'Change its actions' : 'Actions', 'What each one is called, where it goes and who gets it.', actionList(), more),
+    part(tabs ? 'Change its actions' : 'Actions', 'What each one is called, where it goes and who gets it.', list, more),
     ...(app.addons.length ? [part('Build faster', 'It changes how it builds, never your project.', h('div', { class: 'card list' }, app.addons.map(({ id: one, on, missing }) =>
       h('div', { class: 'row task' }, h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked: on, onchange: (event) => {
         addons[one] = event.target.checked;
@@ -222,12 +293,28 @@ export function configureView([id]) {
     tabs ? part(null, null, leave) : h('section', { class: 'section' }, leave),
     bar,
   );
-  // A field that somebody writes in, or a list that changes: whatever it is, now there is something to save.
-  needsSection.addEventListener('input', touched);
+  // A field that somebody writes in, or a list that changes: whatever it is, now there is something to save. What it is
+  // published with says so by itself: there, answering a question or taking a step isn't a change.
   facts.addEventListener('input', touched);
   more.addEventListener('input', touched);
+
+  // Straight to what somebody came for, open.
+  const wanted = Object.values(TO_TESTERS).find((one) => one.recipe === (place ?? halfWay(id)));
+  if (wanted && storesLeft(app).includes(wanted)) begin(wanted);
+  const need = wanted ? { 'google-play': 'google', testflight: 'apple' }[place] : place;
+  const line = !store && ['google', 'apple', 'signing', 'first'].includes(need) ? needs.show(need) : place && needsSection;
+  if (line && !needsSection.hidden) requestAnimationFrame(() => line.scrollIntoView({ block: 'nearest' }));
+
   return {
-    el, title: `Configure ${app.name}`, app: id, update: () => top && top.draw(),
+    el, title: `Configure ${app.name}`, app: id,
+    update(change) {
+      if (top) top.draw();
+      if (!['all', 'apps'].includes(change.type) || !appOf(id)) return;
+      const before = app.actions.length;
+      app = appOf(id);
+      // An action that was just added shows up in the list, unless somebody is changing the ones that are there.
+      if (app.actions.length !== before && !changes.size && !removed.size) drawList();
+    },
     get unsaved() {
       return unsaved;
     },

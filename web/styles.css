@@ -436,7 +436,7 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .app-top { display: flex; flex-direction: column; gap: 16px; }
 .app-tabs { position: relative; display: flex; margin: 0 -12px; }
 .app-tabs::before { content: ''; position: absolute; inset: auto 12px 0; height: 1px; background: var(--line-2); }
-.app-tabs a { position: relative; padding: 9px 12px 11px; border-radius: 9px 9px 0 0; color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; transition: color 120ms; }
+.app-tabs a { position: relative; padding: 10px 12px 12px; border-radius: 9px 9px 0 0; color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; transition: color 120ms; }
 .app-tabs a::after { content: ''; position: absolute; inset: auto 12px 0; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
 @media (hover: hover) { .app-tabs a:hover { color: var(--ink); } }
 .app-tabs a:active, .app-tabs [aria-current] { color: var(--ink); }

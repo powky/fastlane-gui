@@ -25,7 +25,8 @@ export async function createSigning(base, { name, android }, env) {
         'keytool',
         ['-genkeypair', '-keystore', store, '-storetype', 'PKCS12', '-alias', 'upload', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', `CN=${owner}`, '-storepass:env', 'FASTLANE_GUI_STORE_PASSWORD'],
         { env: { ...env, FASTLANE_GUI_STORE_PASSWORD: password }, timeout: 60_000 },
-        (error, stdout, stderr) => (error ? reject(error.code === 'ENOENT' ? new DefinitionError('Java is missing on your Mac: keytool comes with it') : new DefinitionError(`keytool couldn't create the key: ${(stderr || stdout).trim().split('\n')[0]}`)) : resolve()),
+        // Without Java, macOS has a keytool that only says so.
+        (error, stdout, stderr) => (error ? reject(error.code === 'ENOENT' || /unable to locate a java runtime/i.test(stderr) ? new DefinitionError('Java is missing on your Mac: keytool comes with it') : new DefinitionError(`keytool couldn't create the key: ${(stderr || stdout).trim().split('\n')[0]}`)) : resolve()),
       );
     });
     fs.chmodSync(store, 0o600);

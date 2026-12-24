@@ -284,6 +284,10 @@ You only need the ones of the store you publish to. For an APK, only the Android
 
 An account works for all your apps: it is saved once, in **Settings → Store accounts**.
 
+**Configure** takes you through these steps one by one, with the link to each page, and remembers where you were. When you
+save an account it asks the store whether it gets into that app, and says what is missing. In a terminal, `fastlane-gui
+accounts steps google` and `fastlane-gui accounts check my-app`.
+
 <details>
 <summary><b>Google Play, step by step</b></summary>
 
@@ -360,11 +364,20 @@ The `.env` files of your projects stay where they are. The agent reads them on y
 ## From your phone
 
 From it you see how a build goes and why it failed, publish, give permission to what reaches everyone and write what's
-new. At first the panel only answers to your Mac. To get in from another device:
+new. At first the panel only answers to your Mac. One command opens it:
 
-1. Open it to your network with `./install.sh --lan`. It is at `http://<address>:4970`, with the address of the server or
-   of your Mac, depending on where it lives. `--local` closes it again.
-2. Create a password in **Settings**, or with `fastlane-gui password`. Until you do, nobody else can get in.
+```bash
+fastlane-gui phone        # opens it to your network, asks for a password, and shows a code for the camera
+fastlane-gui phone off    # only your Mac gets in again
+```
+
+It asks you before opening anything. **Settings → From your phone** shows the same code, or what is still missing.
+
+- The phone has to be on the same network. To get in from outside, use a VPN or [a name of your
+  own](docs/homelab.md#your-own-domain-with-https).
+- If the panel lives in Docker and can't find out the address of its server, say it once: `fastlane-gui phone --host
+  192.168.1.20`.
+- Without HTTPS, the browser of a phone doesn't let a page tell you anything with the screen off.
 
 ## Only with commands
 
@@ -418,7 +431,8 @@ A panel that launches commands on your Mac deserves care. This is how it is made
   model that obeyed whatever a hostile commit asked: none could run a command or read a file.
 - **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
   choosing, and nobody accepts the licenses of the Android SDK for you.
-- **It starts closed to the network.** It only answers to your Mac until you install it with `--lan`.
+- **It starts closed to the network.** It only answers to your Mac until you open it with `fastlane-gui phone`, or install
+  it with `--lan`.
 - **What reaches everyone always needs a person.** An action marked for everyone and asked from a command waits for your
   yes, in the page or at the keyboard. It is a brake against slips, not against whoever already controls your Mac.
 - **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to
