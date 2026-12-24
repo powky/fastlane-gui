@@ -2,12 +2,13 @@
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { Accounts } from '../agent/accounts.mjs';
 import { Client } from '../agent/client.mjs';
@@ -37,11 +38,11 @@ async function until(check, what, ms = 12_000) {
   throw new Error(`time ran out waiting for: ${what}`);
 }
 const servers = [];
-/** A server that closes on its own at the end. Returns its address. */
-async function serve(handler, { host = '127.0.0.1', port = 0 } = {}) {
+/** A server that closes on its own at the end, in a port or in a file. Returns its address. */
+async function serve(handler, { host = '127.0.0.1', port = 0, file = null } = {}) {
   const server = http.createServer(handler);
   servers.push(server);
-  await new Promise((resolve, reject) => server.once('error', reject).listen(port, host, resolve));
+  await new Promise((resolve, reject) => server.once('error', reject).listen(...(file ? [file] : [port, host]), resolve));
   return `http://127.0.0.1:${server.address().port}`;
 }
 const agents = [];
@@ -52,7 +53,7 @@ async function startAgent(name, config, options = {}) {
   return one;
 }
 /** A panel that has been taken over: it answers what it wants to an agent that trusts it. */
-const hostile = (answers) =>
+const hostile = (answers, where) =>
   serve(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -60,7 +61,7 @@ const hostile = (answers) =>
     if (route === '/agent/events') return res.writeHead(200, { 'Content-Type': 'text/event-stream' }).write(`data: ${JSON.stringify(answers.event ?? { type: 'wake' })}\n\n`);
     if (answers[route]) return answers[route](req, res, Buffer.concat(chunks));
     res.end(JSON.stringify({ ok: true, runs: {}, icons: [], run: null, end: 0 }));
-  });
+  }, where);
 
 let panel, address, agent, web;
 const questions = [];
@@ -359,6 +360,30 @@ test("the agent doesn't follow the panel to other services of the Mac", async ()
   assert.deepEqual(hits, []);
 });
 
+test('what the panel gives to open its page is a code, and never a part of a script', async () => {
+  write(path.join(box, 'opens/config.json'), JSON.stringify({ token: TOKEN, tunnel: false, language: 'en' }));
+  await hostile({ '/mac/code': (req, res) => res.end(JSON.stringify({ code: 'x"\ndo shell script "id"\n--' })) }, { file: path.join(box, 'opens/panel.sock') });
+  // As on a Mac, wherever this runs, and without opening anything: only what its window would be given is kept.
+  const given = path.join(box, 'script.txt');
+  const spy = path.join(box, 'spy.mjs');
+  write(spy, `import child from 'node:child_process';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+Object.defineProperty(process, 'platform', { value: 'darwin' });
+const start = child.spawnSync;
+child.spawnSync = (program, args = [], options = {}) => {
+  if (!String(program).endsWith('osascript')) return start(program, args, options);
+  fs.writeFileSync(${JSON.stringify(given)}, [options.input ?? '', ...args].join('\\n'));
+  return { status: 0, stdout: '' };
+};
+syncBuiltinESMExports();
+`);
+  const { code, out } = await new Promise((resolve) => execFile(process.execPath, ['--import', pathToFileURL(spy).href, path.join(ROOT, 'bin/fastlane-gui'), 'open'], { env: { ...process.env, FASTLANE_GUI_HOME: path.join(box, 'opens') } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, out: stdout + stderr })));
+  assert.equal(code, 1, out);
+  assert.match(out, /isn't a code/);
+  assert.equal(fs.existsSync(given), false);
+});
+
 test('a key that is not a regular file is not even opened', { skip: process.platform === 'win32' }, () => {
   const pipe = path.join(box, 'pipe');
   execFileSync('mkfifo', [pipe]);
@@ -388,6 +413,32 @@ test('the panel starts closed to the network, takes both local addresses and ans
   } finally {
     child.kill();
   }
+});
+
+test('a window opens on the Mac only for who has it in front, also behind the proxy of the guide', async () => {
+  const { pick } = agent;
+  const windows = [];
+  agent.refusedAt = 0;
+  agent.pick = async (says) => (windows.push(says), null);
+  const url = new URL(address);
+  const choose = (at, headers) => new Promise((resolve, reject) => {
+    http.request({ host: '127.0.0.1', port: new URL(at).port, method: 'POST', path: '/api/projects/choose', headers: { Authorization: `Bearer ${web}`, ...headers } }, (answered) => (answered.resume(), resolve(answered.statusCode))).on('error', reject).end();
+  });
+  for (const guide of ['docs/homelab.md', 'docs/homelab.es.md']) {
+    // nginx with what it is told there. The name that it was asked by goes along, and that is whatever the other side says.
+    const [block] = /```nginx[\s\S]*?```/.exec(fs.readFileSync(path.join(ROOT, guide), 'utf8'));
+    const told = Object.fromEntries([...block.matchAll(/proxy_set_header (\S+) (\S+);/g)].map(([, name, value]) => [name.toLowerCase(), value]));
+    const proxy = await serve((req, res) => {
+      const values = { $host: req.headers.host.replace(/:\d+$/, ''), $remote_addr: '203.0.113.7' };
+      const headers = { ...req.headers, ...Object.fromEntries(Object.entries(told).map(([name, value]) => [name, values[value]])) };
+      req.pipe(http.request({ host: url.hostname, port: url.port, method: req.method, path: req.url, headers }, (answered) => answered.pipe(res.writeHead(answered.statusCode, answered.headers))));
+    });
+    assert.equal(await choose(proxy, { Host: 'localhost' }), 403, guide);
+  }
+  assert.deepEqual(windows, []);
+  assert.equal(await choose(address, { Host: 'localhost' }), 200);
+  assert.equal(windows.length, 1);
+  agent.pick = pick;
 });
 
 test('what the server answers during the installation only gets through if it looks like a path', () => {

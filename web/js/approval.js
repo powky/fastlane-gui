@@ -5,6 +5,7 @@ import { approvalOf } from '../shared/going.mjs';
 import { api } from './api.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
 import { factList, factsOfStore, phrase } from './facts.js';
+import { isInFront } from './listing.js';
 import { appOf, S } from './state.js';
 
 /** What happened in the code of each job since it was asked, for the code that it has now: it is asked to the Mac once. */
@@ -64,7 +65,7 @@ export function allowButton(run) {
   const { seen } = approvalOf(run, appOf(run.app));
   const key = `allow-${run.id}`;
   const stop = (on) => document.querySelectorAll(`[data-key="${key}"]`).forEach((one) => (one.disabled = on));
-  return button('Allow and publish', { kind: 'danger', data: { key }, disabled: saying.has(run.id), onclick: async () => {
+  return button('Allow and publish', { kind: 'danger', data: { key }, disabled: saying.has(run.id) || !isInFront(run), onclick: async () => {
     saying.add(run.id);
     stop(true);
     await api.post(`/api/runs/${run.id}/approve`, { seen }).catch((error) => toast(error.message));

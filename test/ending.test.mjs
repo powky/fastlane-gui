@@ -173,7 +173,7 @@ test('and why it stopped, which is not «nobody knows why»', async () => {
   assert.deepEqual([run.status, run.summary], ['failed', { en: `The icon is missing. Add it, not ${'*'.repeat(SECRET.length)}.`, es: 'Falta el ícono. Agrégalo.' }], 'and not what it says that it did');
   forgotten();
   const { failure } = (await cli('explain', run.id, '--json')).answer;
-  assert.deepEqual([failure.known, failure.what, failure.todo], [true, 'The icon is missing', `Add it, not ${'*'.repeat(SECRET.length)}.`]);
+  assert.deepEqual([failure.known, failure.own, failure.what, failure.todo], [true, true, 'The icon is missing', `Add it, not ${'*'.repeat(SECRET.length)}.`]);
   assert.equal(fs.existsSync(path.join(box, 'asked.json')), false, 'nobody else has to be asked');
   assert.equal(agent.last('trail').android, undefined);
 });
@@ -194,7 +194,7 @@ test('a failure that is known says what to do, and asks no AI', async () => {
   forgotten();
   const { code, answer } = await cli('follow', run.id, '--json');
   assert.equal(code, 1);
-  assert.deepEqual([answer.failure.id, answer.failure.known, answer.failure.passes], ['disk', true, false]);
+  assert.deepEqual([answer.failure.id, answer.failure.known, answer.failure.own, answer.failure.passes], ['disk', true, undefined, false]);
   assert.deepEqual(answer.failure.ways.map((way) => way.command), ['fastlane-gui clean']);
   assert.match((await cli('follow', run.id)).out, /Your (?:Mac|machine) ran out of space\n[\s\S]*fastlane-gui clean\n[\s\S]*npm error code ENOSPC/);
   const explained = await cli('explain', run.id, '--json');

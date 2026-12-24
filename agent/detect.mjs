@@ -15,6 +15,8 @@ const MAX_FOLDERS = 3000;
 export const shownTasks = (tasks) => tasks.map(({ command, ...task }) => ({ ...task, command: command.join(' ') }));
 const RELEASE_SCRIPT = /(^|[:_-])(release|publish|deploy|ship|beta|testflight|store|ota|build|bump|archive|aab|apk|ipa|check|lint|typecheck|test)([:_-]|$)/i;
 const HOOK = /^(pre|post)(.+)$/;
+/** What a command runs, whatever it is started with and given: a lane is the same one with a Gemfile, or with its text of what's new. */
+export const whatRuns = (command) => command.filter((part) => !/\{\w+\}/.test(part)).join(' ').replace(/^bundle exec /, '');
 /** What a folder with an app has in sight. */
 const PROJECT_FILE = /^(package\.json|pubspec\.yaml|settings\.gradle(\.kts)?|project\.yml|Project\.swift|Workspace\.swift|fastlane|android|ios|iosApp|.+\.(xcodeproj|xcworkspace))$/;
 
@@ -352,7 +354,7 @@ export function customAction(choice, argv, taken) {
   const heavy = publishes || choice.group === 'build';
   return {
     id: freeId(choice.label || argv[0], taken), group: choice.group ?? 'other', label: String(choice.label || argv.join(' ')).slice(0, 60), description: choice.description || null, platform: choice.platform || null,
-    where: heavy ? 'mac' : 'mac-light', command: argv, audience: publishes ? choice.audience ?? null : null,
+    where: heavy ? 'mac' : 'mac-light', command: argv, audience: choice.audience ?? null,
   };
 }
 

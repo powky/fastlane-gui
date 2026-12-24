@@ -5,7 +5,7 @@ import { changesOf, fieldOf, inStore, isPicture, languageName, languagesSaid, li
 import { changeCount } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { api } from './api.js';
-import { h, icon, raw, swap } from './dom.js';
+import { button, h, icon, raw, swap } from './dom.js';
 import { appOf } from './state.js';
 
 const SAVE_AFTER = 700;
@@ -254,15 +254,24 @@ export function goingOut(app, action) {
 
 /** What a job takes to a store, by the job: it was set apart when somebody asked for it, so it never changes. */
 const taken = new Map();
+/** The jobs whose changes are in front of whoever looks. Nobody says yes to what couldn't be brought. */
+const shown = new Set();
+export const isInFront = (run) => !isListing(actionOf(run)) || shown.has(run.id);
 export function takenBy(run) {
   if (!isListing(actionOf(run))) return null;
   if (!taken.has(run.id)) {
     const el = h('div', { class: 'listing-taken' });
     taken.set(run.id, el);
-    api.get(`/api/runs/${run.id}/listing`).then(({ platform, changes }) => swap(el, changeList(run.app, platform, changes)), () => {
+    const bring = () => api.get(`/api/runs/${run.id}/listing`).then(({ platform, changes }) => {
+      swap(el, changeList(run.app, platform, changes));
+      shown.add(run.id);
+      document.querySelectorAll(`[data-key="allow-${run.id}"]`).forEach((one) => (one.disabled = false));
+    }, (error) => {
+      if (run.status === 'waiting') return swap(el, h('p', { class: 'problem' }, error.message), button('Try again', { small: true, onclick: bring }));
       el.hidden = true;
       taken.delete(run.id);
     });
+    bring();
   }
   return taken.get(run.id);
 }

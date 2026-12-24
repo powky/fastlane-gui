@@ -9,7 +9,7 @@ import { duration, PLATFORM, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { KINDS, NEEDS, RECIPES, recipesFor } from '../shared/recipes.mjs';
-import { choiceOf, REACH, suggested } from '../shared/tasks.mjs';
+import { choiceOf, reachOf, suggested } from '../shared/tasks.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { apps, change, client, config, link, loadState, PATIENT, saveConfig, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, isPerson, json, listOf, MARK, only, parse, say, yellow } from './text.mjs';
@@ -56,7 +56,7 @@ function commandsFrom(options) {
   }
   if (typeof options.command !== 'string' || typeof options.label !== 'string') fail('A command of your own needs --command "…" and --label "…"', 2);
   const group = options.group === undefined ? 'other' : groupIn(options.group);
-  return [{ label: options.label, command: options.command, group, audience: options.audience === undefined ? REACH[group] ?? null : audienceOf(options.audience) }];
+  return [{ label: options.label, command: options.command, group, audience: options.audience === undefined ? reachOf(group, `${options.label} ${options.command}`) : audienceOf(options.audience) }];
 }
 
 /** Where the accounts and the key come from: what was said, and if not, the only account there is. */
@@ -82,6 +82,18 @@ function pending(app) {
   if (tools.length) say(`${yellow('!')} ${t(`Missing: ${tools.join(', ')}`)}. fastlane-gui doctor --fix`);
   say(dim(`${t('What it can do')}: fastlane-gui actions ${app.id}`));
 }
+
+const REACHES = { testers: 'reaches testers', everyone: "reaches everyone: it waits for a person's yes" };
+
+/** Who gets what the lanes and commands that were just added publish. It can be a guess by their name, and only the person knows. */
+function sayReach(app, added) {
+  const own = added.filter((action) => !action.recipe && action.audience);
+  for (const action of own) say(`  ${bold(action.id)}  ${t(REACHES[action.audience])}`);
+  if (own.length) say(dim(t(`If it isn't so, say who gets it: fastlane-gui edit ${app.id} ${own[0].id} --audience nobody|testers|everyone`)));
+}
+
+/** The ones that reached everyone and still do, although they were added again: only a person says that they no longer do. */
+const sayKept = (id, kept = []) => kept.forEach((action) => say(yellow(`! ${t(`“${action}” still reaches everyone, as it did before. If it no longer does, say it in a terminal: fastlane-gui edit ${id} ${action} --audience testers`)}`)));
 
 /** The folders where projects are looked for. */
 function searchIn(what, folder) {
@@ -110,7 +122,7 @@ export const APPS = {
     say(`${bold(project.name)}  ${t(KINDS[project.kind] ?? 'Unknown kind')}  ${project.folder}${project.added ? `  ${dim(t(`already there (${project.added})`))}` : ''}`);
     for (const [platform, id] of Object.entries(project.packages)) if (id) say(`  ${PLATFORM[platform]}  ${id}`);
     if (project.preview?.version) say(`  ${t('Version')}  ${project.preview.version}`);
-    if (project.preview?.git) say(`  ${t('Code')}  ${project.preview.git.branch}  ${dim(project.preview.git.commit ?? '')}`);
+    if (project.preview?.git) say(`  ${t('Code')}  ${project.preview.git.branch}  ${dim(project.preview.git.commit?.slice(0, 7) ?? '')}`);
     if (project.setup.signing) say(`  ${t('Android signing')}  ${project.setup.signing}`);
     for (const [name, values] of Object.entries(project.options)) if (values?.length > 1) say(`  ${name}  ${values.join(', ')}`);
     if (recipes.length) say(`\n${bold(t('Ready-made actions'))}`);
@@ -136,11 +148,13 @@ export const APPS = {
     const name = options.name ?? project.name;
     const packages = { ...project.packages, ...(options.android ? { android: options.android } : {}), ...(options.ios ? { ios: options.ios } : {}) };
     const setup = await setupFor(needsOf(recipes), options, { name, packages, found: { ...project.setup, google: project.preview?.google, apple: project.preview?.apple } });
-    const { id } = await change(() => client.post('/api/apps', { folder: project.folder, name, packages, recipes, tasks, commands, setup }, PATIENT));
+    const { id, kept = [] } = await change(() => client.post('/api/apps', { folder: project.folder, name, packages, recipes, tasks, commands, setup, person: isPerson() }, PATIENT));
     await loadState();
     const app = apps.get(id);
-    if (json) return answer(app);
+    if (json) return answer({ ...app, ...(kept.length ? { kept } : {}) });
     say(`${MARK.ok} ${t(`${app.name} is in the panel now`)}: ${link(`/#/app/${id}`) ?? id}`);
+    sayReach(app, app.actions);
+    sayKept(app.id, kept);
     pending(app);
   },
 
@@ -187,11 +201,13 @@ export const APPS = {
       }
     }
     if (!Object.keys(changes).length) fail('Say what to change. See: fastlane-gui help', 2);
-    await change(() => client.request('PATCH', `/api/apps/${app.id}`, { json: changes, ...PATIENT }));
+    const { kept = [] } = await change(async () => (await client.request('PATCH', `/api/apps/${app.id}`, { json: { ...changes, person: isPerson() }, ...PATIENT })).json());
     await loadState();
     const now = apps.get(app.id);
-    if (json) return answer(now);
+    if (json) return answer({ ...now, ...(kept.length ? { kept } : {}) });
     say(`${MARK.ok} ${t('Saved')}`);
+    sayReach(now, now.actions.filter(({ id }) => !app.actions.some((one) => one.id === id)));
+    sayKept(now.id, kept);
     pending(now);
   },
 
@@ -212,7 +228,7 @@ export const APPS = {
       if (action.hidden) continue;
       const { keys, tools, maybe } = lacksOf(app, action);
       const tags = [
-        action.platform && t(PLATFORM[action.platform]), action.audience && t({ testers: 'reaches testers', everyone: "reaches everyone: it waits for a person's yes" }[action.audience]), action.estimateMs && `~${duration(action.estimateMs)}`,
+        action.platform && t(PLATFORM[action.platform]), action.audience && t(REACHES[action.audience]), action.estimateMs && `~${duration(action.estimateMs)}`,
         keys.length && t(`Missing ${missingKeys(app, keys).join(', ')}`),
       ].filter(Boolean);
       say(`${bold(action.id)}  ${t(action.label)}${tags.length ? dim(`  (${tags.join('; ')})`) : ''}`);
@@ -250,6 +266,6 @@ export const APPS = {
     const branches = options.fetch ? (await change(() => client.post(`/api/apps/${app.id}/branches`, {}, PATIENT))).branches : app.options.branches ?? [];
     if (json) return answer(branches);
     if (!branches.length) return say(t('This project has no branches to choose'));
-    for (const one of branches) say(`${bold(one.label)}  ${dim([one.commit, one.at && t(when(one.at)), one.subject].filter(Boolean).join('  '))}`);
+    for (const one of branches) say(`${bold(one.label)}  ${dim([one.commit?.slice(0, 9), one.at && t(when(one.at)), one.subject].filter(Boolean).join('  '))}`);
   },
 };
