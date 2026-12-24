@@ -92,6 +92,9 @@ function sayReach(app, added) {
   if (own.length) say(dim(t(`If it isn't so, say who gets it: fastlane-gui edit ${app.id} ${own[0].id} --audience nobody|testers|everyone`)));
 }
 
+/** The ones that reached everyone and still do, although they were added again: only a person says that they no longer do. */
+const sayKept = (id, kept = []) => kept.forEach((action) => say(yellow(`! ${t(`“${action}” still reaches everyone, as it did before. If it no longer does, say it in a terminal: fastlane-gui edit ${id} ${action} --audience testers`)}`)));
+
 /** The folders where projects are looked for. */
 function searchIn(what, folder) {
   if (!['add', 'remove'].includes(what) || !folder) fail('fastlane-gui projects add|remove <folder>', 2);
@@ -145,12 +148,13 @@ export const APPS = {
     const name = options.name ?? project.name;
     const packages = { ...project.packages, ...(options.android ? { android: options.android } : {}), ...(options.ios ? { ios: options.ios } : {}) };
     const setup = await setupFor(needsOf(recipes), options, { name, packages, found: { ...project.setup, google: project.preview?.google, apple: project.preview?.apple } });
-    const { id } = await change(() => client.post('/api/apps', { folder: project.folder, name, packages, recipes, tasks, commands, setup }, PATIENT));
+    const { id, kept = [] } = await change(() => client.post('/api/apps', { folder: project.folder, name, packages, recipes, tasks, commands, setup, person: isPerson() }, PATIENT));
     await loadState();
     const app = apps.get(id);
-    if (json) return answer(app);
+    if (json) return answer({ ...app, ...(kept.length ? { kept } : {}) });
     say(`${MARK.ok} ${t(`${app.name} is in the panel now`)}: ${link(`/#/app/${id}`) ?? id}`);
     sayReach(app, app.actions);
+    sayKept(app.id, kept);
     pending(app);
   },
 
@@ -197,12 +201,13 @@ export const APPS = {
       }
     }
     if (!Object.keys(changes).length) fail('Say what to change. See: fastlane-gui help', 2);
-    await change(() => client.request('PATCH', `/api/apps/${app.id}`, { json: changes, ...PATIENT }));
+    const { kept = [] } = await change(async () => (await client.request('PATCH', `/api/apps/${app.id}`, { json: { ...changes, person: isPerson() }, ...PATIENT })).json());
     await loadState();
     const now = apps.get(app.id);
-    if (json) return answer(now);
+    if (json) return answer({ ...now, ...(kept.length ? { kept } : {}) });
     say(`${MARK.ok} ${t('Saved')}`);
     sayReach(now, now.actions.filter(({ id }) => !app.actions.some((one) => one.id === id)));
+    sayKept(now.id, kept);
     pending(now);
   },
 

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { LANGUAGES, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
+import { reachOf } from '../shared/tasks.mjs';
 import { accountFor, cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
@@ -19,7 +20,7 @@ import { checkApple, checkGoogle, checkSigning } from './check.mjs';
 import { Client } from './client.mjs';
 import { BASE, expand, HOME, readConfig, terminalEnv, tilde, writeFile } from './config.mjs';
 import { asker, parseCommand, shown, shownName } from './confirm.mjs';
-import { actionFor, customAction, freeId, scan, shownTasks, withNotes } from './detect.mjs';
+import { actionFor, customAction, freeId, scan, shownTasks, whatRuns, withNotes } from './detect.mjs';
 import { devicesOf } from './devices.mjs';
 import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.mjs';
 import { sha256File } from './files.mjs';
@@ -58,6 +59,9 @@ const MOST_EXPLANATION = 1200;
 const MOST_MOVED = 40;
 /** After a «No», how long the panel has to wait to ask again: insisting is how somebody gets a tired yes. */
 const AFTER_A_NO = 30_000;
+/** Where state.json keeps, by folder, what reached everyone and is no longer in the panel. No app has capitals in its id. */
+const FOR_EVERYONE = 'forEveryone';
+const isForEveryone = (action) => action.audience === 'everyone' && !action.recipe;
 
 const wait = (ms, signal) =>
   new Promise((resolve) => {
@@ -226,6 +230,20 @@ export class Agent {
     writeFile(path.join(this.base, 'state.json'), `${JSON.stringify({ ...this.state(), ...changes }, null, 2)}\n`);
   }
 
+  /** The commands of a folder that reach everyone: the ones that are in the panel, and the ones that were. */
+  forEveryone(folder) {
+    const here = this.apps.list().filter((app) => expand(app.folder) === folder).flatMap((app) => app.actions);
+    return new Set([...(this.state()[FOR_EVERYONE]?.[tilde(folder)] ?? []), ...here.filter(isForEveryone).map((action) => whatRuns(action.command))]);
+  }
+
+  /** What leaves the panel is remembered. What is in it says by itself who it reaches, as a person left it. */
+  keepForEveryone(folder, before, after = []) {
+    const all = this.state()[FOR_EVERYONE] ?? {};
+    const here = new Set(after.map((action) => whatRuns(action.command)));
+    const gone = [...(all[tilde(folder)] ?? []), ...before.filter(isForEveryone).map((action) => whatRuns(action.command))].filter((command) => !here.has(command));
+    if (gone.length || all[tilde(folder)]) this.keep({ [FOR_EVERYONE]: { ...all, [tilde(folder)]: gone.length ? [...new Set(gone)] : undefined } });
+  }
+
   /** Tells the panel how the apps are, when something changed. */
   async sync() {
     if (this.syncing) {
@@ -375,7 +393,7 @@ export class Agent {
 
   // ── what the panel asks ───────────────────────────────────────────────────
 
-  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer, commit, again, failed, key, size }) {
+  async answer({ id, kind, app, changes, person, folder, account, signing, file, branch, platform, since, runs, how, language, writer, commit, again, failed, key, size }) {
     const ends = Date.now() + PATIENCE;
     let body;
     try {
@@ -384,8 +402,8 @@ export class Agent {
         inspect: () => this.inspect(folder, ends),
         'choose-folder': () => this.chooseFolder(),
         'choose-file': () => this.chooseFile(file ?? {}),
-        add: () => this.add(app ?? {}, ends),
-        edit: () => this.edit(app, changes ?? {}, ends),
+        add: () => this.add(app ?? {}, ends, person === true),
+        edit: () => this.edit(app, changes ?? {}, ends, person === true),
         remove: () => this.remove(app),
         'add-account': () => this.addAccount(account),
         'remove-account': () => this.removeAccount(account),
@@ -785,15 +803,23 @@ export class Agent {
     // Said yes once: adding it right after doesn't ask again.
     this.allowed = folder;
     const preview = project ? await this.preview(folder, project) : null;
-    return { project: { preview, ...(project ? { ...project, tasks: shownTasks(project.tasks) } : { folder: tilde(folder), name: path.basename(folder), kind: null, packages: {}, versions: {}, tasks: [], setup: {} }), added: this.apps.list().find((a) => expand(a.folder) === folder)?.id ?? null } };
+    const marked = this.forEveryone(folder);
+    return { project: { preview, ...(project ? { ...project, tasks: shownTasks(project.tasks.map((task) => (marked.has(whatRuns(task.command)) ? { ...task, audience: 'everyone' } : task))) } : { folder: tilde(folder), name: path.basename(folder), kind: null, packages: {}, versions: {}, tasks: [], setup: {} }), added: this.apps.list().find((a) => expand(a.folder) === folder)?.id ?? null } };
   }
 
-  /** The actions somebody chose: ready-made ones, lanes and scripts of the project, and commands written by hand. */
-  async actionsFrom(project, { recipes = [], tasks = [], commands = [] }, { name, folder }, taken, ends) {
+  /**
+   * The actions somebody chose: ready-made ones, lanes and scripts of the project, and commands written by hand. What
+   * reached everyone still does when it is added again, unless it is a person who says otherwise. The ones that nobody
+   * would guess by their name are `kept`.
+   */
+  async actionsFrom(project, { recipes = [], tasks = [], commands = [] }, { name, folder, person }, taken, ends) {
     const ids = [...taken];
+    const [marked, kept] = [this.forEveryone(folder), []];
     const add = (action) => {
       ids.push(action.id);
-      return action;
+      if (action.recipe || !marked.has(whatRuns(action.command)) || (person && action.audience !== 'everyone')) return action;
+      if (action.audience !== 'everyone' || reachOf(action.group, action.id) !== 'everyone') kept.push(action.id);
+      return { ...action, audience: 'everyone' };
     };
     if (commands.length > MAX_COMMANDS) throw new DefinitionError(`Add ${MAX_COMMANDS} commands at a time at most`);
     const written = commands.map((choice) => {
@@ -810,7 +836,7 @@ export class Agent {
       const about = [`${t('Folder')}: ${shown(tilde(folder), 'Folder', 300)}`, `App: ${shownName(name)}`, choice.label && `${t('In the panel it will be called')}: ${choice.label}`].filter(Boolean);
       await this.permit(`${t('Let the panel run this command on your Mac when somebody asks for it?')}\n\n${shell(argv)}\n\n${about.join('\n')}`, ends, "The command wasn't allowed on the Mac");
     }
-    return [
+    const actions = [
       ...recipes.map((recipe) => {
         if (!RECIPES[recipe]) throw new DefinitionError(`The ready-made action “${recipe}” is unknown`);
         return add({ id: freeId(recipe, ids), recipe });
@@ -822,21 +848,25 @@ export class Agent {
       }),
       ...written.map(({ choice, argv }) => add(customAction(choice, argv, ids))),
     ];
+    return { actions, kept };
   }
 
-  async add(wanted, ends) {
+  /** `person` says whether there is one asking: some things are only theirs to say. */
+  async add(wanted, ends, person) {
     const folder = this.allowed && tilde(this.allowed) === wanted.folder ? this.allowed : await this.folder(wanted.folder, ends);
     if (this.apps.list().some((app) => expand(app.folder) === folder)) throw new DefinitionError('That app is already in the panel');
     const project = await this.reader.project(folder).catch(() => null);
     const name = String(wanted.name || project?.name || path.basename(folder)).trim();
     const recipes = wanted.recipes ?? [];
+    const { actions, kept } = await this.actionsFrom(project, wanted, { name, folder, person }, [], ends);
     const app = this.apps.save({
       id: freeId(name, [SYSTEM, ...this.apps.list().map((a) => a.id)]), name, folder: tilde(folder), icon: project?.icon ?? null, packages: clean({ ...project?.packages, ...clean(wanted.packages ?? {}) }),
       versions: this.versionsFor(project, recipes), setup: recipes.length ? { kind: project?.kind, ...clean(wanted.setup ?? {}) } : null,
-      actions: await this.actionsFrom(project, wanted, { name, folder }, [], ends),
+      actions,
     });
+    this.keepForEveryone(folder, [], app.actions);
     await this.sync();
-    return { id: app.id };
+    return { id: app.id, ...(kept.length ? { kept } : {}) };
   }
 
   /** With recipes the build numbers are the ones the stores have, not the ones written in the project. */
@@ -846,32 +876,40 @@ export class Agent {
     return versions;
   }
 
-  async edit(id, changes, ends) {
+  async edit(id, changes, ends, person) {
     const app = this.apps.get(id);
     if (!app) throw new DefinitionError('That app is gone');
     const next = structuredClone(app);
+    const kept = [];
     if (changes.name !== undefined) next.name = String(changes.name).trim();
     if (changes.packages) next.packages = clean({ ...next.packages, ...changes.packages });
     if (changes.addons) next.addons = { ...next.addons, ...changes.addons };
     for (const change of changes.actions ?? []) {
       const action = next.actions.find((a) => a.id === change.id);
       if (!action) throw new DefinitionError(`The action “${change.id}” is gone`);
-      for (const field of ['label', 'description', 'group', 'audience', 'hidden']) if (change[field] !== undefined && !(action.recipe && field === 'audience')) action[field] = change[field];
+      // It is what makes it wait for a yes, so whoever takes that away has to be a person too.
+      const stays = isForEveryone(action) && ![undefined, 'everyone'].includes(change.audience) && !person;
+      if (stays) kept.push(action.id);
+      for (const field of ['label', 'description', 'group', 'audience', 'hidden']) if (change[field] !== undefined && !(field === 'audience' && (action.recipe || stays))) action[field] = change[field];
     }
     if (changes.remove) next.actions = next.actions.filter((a) => !changes.remove.includes(a.id));
     const more = { recipes: changes.recipes ?? [], tasks: changes.tasks ?? [], commands: changes.commands ?? [] };
     const project = await this.reader.project(expand(app.folder), { again: Boolean(changes.reread) }).catch(() => null);
     if (changes.reread) this.reread(next, project);
-    if (more.tasks.length || more.recipes.length || more.commands.length) next.actions.push(...(await this.actionsFrom(project, more, { name: next.name, folder: expand(app.folder) }, next.actions.map((a) => a.id), ends)));
+    if (more.tasks.length || more.recipes.length || more.commands.length) {
+      const added = await this.actionsFrom(project, more, { name: next.name, folder: expand(app.folder), person }, next.actions.map((a) => a.id), ends);
+      next.actions.push(...added.actions);
+      kept.push(...added.kept);
+    }
     const recipes = next.actions.filter((a) => a.recipe).map((a) => a.recipe);
     if (recipes.length) {
       next.setup = { kind: next.setup?.kind ?? project?.kind, ...next.setup, ...changes.setup };
       for (const [platform, source] of Object.entries(this.versionsFor(project, recipes))) if (source?.last && !next.versions[platform]) next.versions[platform] = source;
     }
     if (changes.order) next.actions.sort((a, b) => changes.order.indexOf(a.id) - changes.order.indexOf(b.id));
-    this.apps.save(next);
+    this.keepForEveryone(expand(app.folder), app.actions, this.apps.save(next).actions);
     await this.sync();
-    return { id };
+    return { id, ...(kept.length ? { kept } : {}) };
   }
 
   /** What an app is goes back to what its folder says now. How it is published stays as it was. */
@@ -892,9 +930,11 @@ export class Agent {
   }
 
   async remove(id) {
-    if (!this.apps.get(id)) throw new DefinitionError('That app is gone');
+    const app = this.apps.get(id);
+    if (!app) throw new DefinitionError('That app is gone');
     this.apps.remove(id);
     this.keep({ [id]: undefined });
+    this.keepForEveryone(expand(app.folder), app.actions);
     this.listings.forget(id);
     // The copies of its branches can weigh gigabytes. git forgets them on its own when they are gone.
     for (const folder of [id, ...Array.from({ length: 5 }, (_, i) => `${id}-${i + 2}`)]) {

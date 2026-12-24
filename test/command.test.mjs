@@ -44,6 +44,7 @@ const cli = (...args) =>
       resolve({ code: error?.code ?? 0, out: stdout + stderr, ...(args.includes('--json') ? { answer: JSON.parse(stdout) } : {}) });
     });
   });
+const call = async (method, route, json = {}, token = TOKEN) => (await fetch(`http://127.0.0.1:${port}${route}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(json) })).json();
 /** The same with a person at the keyboard, who writes `text`. */
 const HAS_TERMINAL = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0;
 const atTerminal = (args, text) =>
@@ -254,6 +255,46 @@ test('whoever adds a lane sees who it reaches, and the one that may reach everyo
   const run = await cli('run', 'kite', 'android-deploy', '--json');
   assert.deepEqual([run.code, run.answer.status], [3, 'waiting']);
   await cli('cancel', run.answer.id);
+});
+
+test('what reaches everyone still does when it is added again, until a person says otherwise', async () => {
+  const reach = () => Object.fromEntries(agent.apps.get('kite').actions.map((one) => [one.id, one.audience]));
+  // Its name says testers, and somebody who knows it says the truth.
+  assert.equal((await cli('edit', 'kite', 'android-beta', '--audience', 'everyone')).code, 0);
+  const refused = await cli('edit', 'kite', 'android-beta', '--audience', 'testers');
+  assert.equal(refused.code, 2);
+  assert.match(refused.out, /A person has to say that it no longer does/);
+  await call('PATCH', '/api/apps/kite', { actions: [{ id: 'android-beta', audience: null }] });
+  assert.equal(reach()['android-beta'], 'everyone', 'and the Mac does not take it from a program either');
+
+  // Next to itself, after it left, and with a Gemfile and a text of what's new, it is the same lane.
+  assert.deepEqual((await cli('edit', 'kite', '--add', 'beta', '--json')).answer.kept, ['android-beta-2']);
+  assert.equal(reach()['android-beta-2'], 'everyone');
+  assert.equal((await cli('edit', 'kite', '--remove', 'android-beta,android-beta-2')).code, 0);
+  write(path.join(kite, 'Gemfile'), 'gem "fastlane"\n');
+  write(path.join(kite, 'fastlane/Fastfile'), 'platform :android do\n  lane :beta do |options|\n    puts options[:notes]\n  end\n\n  lane :deploy do\n  end\nend\n');
+  assert.equal((await cli('inspect', kite, '--json')).answer.tasks.find((one) => one.name === 'beta').audience, 'everyone', 'the page shows it before adding it');
+  const back = await cli('edit', 'kite', '--add', 'beta');
+  assert.match(back.out, /“android-beta” still reaches everyone, as it did before\. If it no longer does, say it in a terminal: fastlane-gui edit kite android-beta --audience testers/);
+
+  // Whoever takes the app out and brings it back another day only has to add it.
+  assert.equal((await cli('remove', 'kite')).code, 0);
+  const again = await cli('add', kite, '--json');
+  assert.deepEqual([again.code, again.answer.kept, reach()], [0, ['android-beta'], { 'android-beta': 'everyone', 'android-deploy': 'everyone' }], again.out);
+  const run = await cli('run', 'kite', 'android-beta', '--json');
+  assert.equal(run.answer.status, 'waiting');
+  await cli('cancel', run.answer.id);
+
+  // The page is of a person, and what they say of it is what counts from then on.
+  const { token } = await call('POST', '/api/enter', { code: (await call('POST', '/mac/code')).code }, null);
+  await call('PATCH', '/api/apps/kite', { actions: [{ id: 'android-beta', audience: 'testers' }, { id: 'android-deploy', audience: 'testers' }] }, token);
+  assert.equal(reach()['android-beta'], 'testers');
+  await call('POST', '/api/logout', {}, token);
+  await cli('remove', 'kite');
+  assert.equal((await cli('add', kite, '--json')).answer.kept, undefined);
+  assert.deepEqual(reach(), { 'android-beta': 'testers', 'android-deploy': 'everyone' }, 'and then it is what its name says');
+  if (HAS_TERMINAL) await atTerminal(['edit', 'kite', 'android-deploy', '--audience', 'testers'], []);
+  assert.equal(reach()['android-deploy'], HAS_TERMINAL ? 'testers' : 'everyone', 'and so is who is at the keyboard');
 });
 
 test('who gets into the page is seen and closed from here, and the password is for people', async () => {

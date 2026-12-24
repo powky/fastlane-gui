@@ -670,6 +670,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   const APP = '([a-z0-9-]{1,40})';
   const FILE = '([^/]{1,200})';
 
+  /** The page is of a person. The command has to say that there is one at the keyboard: no script does it by accident. */
+  const isPerson = (who, said) => who.kind === 'web' || said === true;
+
   /** [method, path, who, handler]. who: anyone, user (a session or the Mac), web (a session) or mac. */
   const routes = [
     ['GET', '/api/session', 'anyone', ({ who }) => ({ ok: who !== null, hasPassword: store.setting('password') !== null })],
@@ -761,11 +764,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       send(res, 200, found.data, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Log-End': String(found.end) });
     }],
     ['POST', `/api/runs/${RUN}/cancel`, 'user', ({ params: [id] }) => ({ run: cancelRun(id) })],
-    // The page is of a person. The command has to say that one just answered at the keyboard: no script gets here by
-    // accident.
     ['POST', `/api/runs/${RUN}/approve`, 'user', async ({ req, who, params: [id] }) => {
       const { person, seen } = req.headers['content-type'] ? await readJson(req, 16 * 1024) : {};
-      if (who.kind !== 'web' && person !== true) throw new HttpError(403, 'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve');
+      if (!isPerson(who, person)) throw new HttpError(403, 'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve');
       return { run: await approveRun(id, seen) };
     }],
     ['POST', `/api/runs/${RUN}/explain`, 'user', async ({ req, params: [id] }) => ({ run: await explainRun(id, await readJson(req, 4096)) })],
@@ -799,7 +800,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['POST', '/api/accounts/check', 'user', async ({ req }) => agent.ask('check-account', { account: await readJson(req, 4096) }, SLOW)],
     ['DELETE', '/api/accounts/(google|apple)/([a-z0-9-]{1,40})', 'user', ({ params: [type, id] }) => agent.ask('remove-account', { account: { type, id } })],
     ['POST', '/api/signing', 'user', async ({ req }) => agent.ask('create-signing', { signing: await readJson(req) }, SLOW)],
-    ['POST', '/api/apps', 'user', async ({ req }) => agent.ask('add', { app: await readJson(req) }, SLOW)],
+    ['POST', '/api/apps', 'user', async ({ req, who }) => {
+      const { person, ...app } = await readJson(req);
+      return agent.ask('add', { app, person: isPerson(who, person) }, SLOW);
+    }],
     ['PUT', '/api/apps/order', 'user', async ({ req }) => {
       const { ids } = await readJson(req);
       const known = store.apps().filter((a) => !a.definition.system).map((a) => a.id);
@@ -808,7 +812,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       browsers.send({ type: 'apps', apps: store.apps().map(appView) });
       return { ok: true };
     }],
-    ['PATCH', `/api/apps/${APP}`, 'user', async ({ req, params: [id] }) => agent.ask('edit', { app: id, changes: await readJson(req) }, SLOW)],
+    ['PATCH', `/api/apps/${APP}`, 'user', async ({ req, who, params: [id] }) => {
+      const { person, ...changes } = await readJson(req);
+      return agent.ask('edit', { app: id, changes, person: isPerson(who, person) }, SLOW);
+    }],
     ['DELETE', `/api/apps/${APP}`, 'user', ({ params: [id] }) => {
       if (store.active().some((r) => r.app === id)) throw new HttpError(409, 'It has jobs going: wait for them to end or cancel them');
       return agent.ask('remove', { app: id });

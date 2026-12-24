@@ -1116,6 +1116,7 @@ export const ES = {
   'reaches testers': 'llega a testers',
   "reaches everyone: it waits for a person's yes": 'les llega a todos: espera el sí de una persona',
   "If it isn't so, say who gets it: fastlane-gui edit {0} {1} --audience nobody|testers|everyone": 'Si no es así, di a quién le llega: fastlane-gui edit {0} {1} --audience nobody|testers|everyone',
+  '“{0}” still reaches everyone, as it did before. If it no longer does, say it in a terminal: fastlane-gui edit {1} {2} --audience testers': '«{0}» sigue llegando a todos, como antes. Si ya no es así, dilo en una terminal: fastlane-gui edit {1} {2} --audience testers',
   "Can't find {0}": 'No encuentro {0}',
   'Now it looks for projects in': 'Ahora busca proyectos en',
   'already there ({0})': 'ya está ({0})',

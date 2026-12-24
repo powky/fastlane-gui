@@ -36,10 +36,10 @@ function labelOf(name) {
   return words[0].toUpperCase() + words.slice(1);
 }
 
-/** What is sent to turn one into an action. */
+/** What is sent to turn one into an action. One that a person marked as for everyone comes with it, also when it left and is back. */
 export function choiceOf(task) {
   const group = groupOf(task.name);
-  return { task: task.id, label: labelOf(task.name), group, platform: task.platform, audience: reachOf(group, task.name) };
+  return { task: task.id, label: labelOf(task.name), group, platform: task.platform, audience: task.audience ?? reachOf(group, task.name) };
 }
 
 /**

@@ -158,7 +158,9 @@ fastlane-gui edit my-app --reread      # its identifiers and its icon changed in
 
 `--audience` says who gets what an action publishes: `nobody`, `testers` or `everyone`. Say the truth: it is what makes
 it wait for the person. When nobody says it, it is a guess by the name: a release that doesn't say `beta`, `alpha`,
-`internal`, `test` or `testflight` counts as for everyone. Read what `audience` each lane got, and tell the person.
+`internal`, `test` or `testflight` counts as for everyone. Read what `audience` each lane got, and tell the person. Only
+they can say that something no longer reaches everyone, in the page or at the keyboard: taking it out and adding it again
+leaves it as it was, and the answer says so in `kept`.
 
 ### 5. The store accounts
 
