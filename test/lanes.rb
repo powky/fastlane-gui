@@ -110,6 +110,11 @@ module Supply
       @draft.map { |name, releases| AndroidPublisher::Track.new(track: name, releases: releases) }.select { |track| names.empty? || names.include?(track.track) }
     end
 
+    # Every bundle that Google has of the app, whatever track it is in.
+    def aab_version_codes
+      @draft.values.flatten.flat_map(&:version_codes).map(&:to_i)
+    end
+
     def get_edit_detail(_, edit)
       raise "forbidden" if PLAY[:private_details] || edit != @current_edit.id
       Struct.new(:default_language).new("es-419")
@@ -974,7 +979,7 @@ says("adding one takes a key of an administrator", /It takes one with the 'Admin
 
 def google_play_track_version_codes(package_name:, track:, json_key:)
   raise "forbidden" unless package_name && track && json_key
-  { "internal" => [57], "production" => [55] }.fetch(track, [])
+  { "internal" => [57], "production" => [55] }.fetch(track) { PLAY[:tracks].fetch(track, []).flat_map(&:version_codes) }
 end
 
 def build_android(_, code:)
@@ -994,6 +999,10 @@ play({})
 says("publishing to testers says it too", "2.3.0 (58) is now in closed testing on Google Play", "La 2.3.0 (58) ya está en la prueba cerrada de Google Play")
 check("next to the number for the next build", @result["android"] == 58 && @result.keys.sort == %w[android summary])
 check("and the notes go in the language of the listing, not in the first one of the alphabet", UPLOADED.last[:notes] == { "es-419/changelogs/58.txt" => "Rutas" })
+# A closed test can have a name of its own, and a number is of the whole app: https://support.google.com/googleplay/android-developer/answer/9845334
+play({ "friends" => [out(60, "2.3.0")] })
+@last = run("android google_play", { track: "internal" }, android: { "root" => "android", "module" => "app" }, folder: BOX)
+check("the next number goes after the ones of a closed test with a name of its own", @result["android"] == 61)
 play({}, rejected: true)
 @last = run("android google_play", { track: "alpha" }, android: { "root" => "android", "module" => "app" }, folder: BOX)
 check("when Google keeps it until somebody sends it to review, it doesn't say that the testers have it", !@last.include?("is now in closed testing"))
