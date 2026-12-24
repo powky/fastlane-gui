@@ -5,7 +5,7 @@ import { RECIPES } from '../../shared/recipes.mjs';
 import { h, icon, remember, remembered } from '../dom.js';
 
 /** What each action needs before it can run, as its button says it. The store goes first: the rest comes with it. */
-export const CONNECT = { google: 'Connect Google Play', apple: 'Connect App Store', signing: 'Add the signature' };
+export const CONNECT = { google: 'Connect Google Play', apple: 'Connect the App Store', signing: 'Add the signature' };
 
 /** What takes an app to its testers in each platform, and the actions that come with it. */
 export const TO_TESTERS = {

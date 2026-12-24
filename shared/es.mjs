@@ -1729,7 +1729,7 @@ export const ES = {
 
   // web/js/views/connect.js
   'Connect Google Play': 'Conectar Google Play',
-  'Connect App Store': 'Conectar la App Store',
+  'Connect the App Store': 'Conectar la App Store',
   'Add the signature': 'Agregar la firma',
   'Connect TestFlight': 'Conectar TestFlight',
   'You were connecting {0}.': 'Estabas conectando {0}.',
