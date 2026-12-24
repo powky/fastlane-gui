@@ -346,13 +346,7 @@ module Spaceship
       end
     end
 
-    Upload = Struct.new(:cf_build_short_version_string, :cf_build_version, :state, :uploaded_date)
     Models = Struct.new(:to_models)
-
-    def self.get_build_uploads(app_id:, filter:, sort:, limit:)
-      raise "of this app, the newest first" unless app_id == "app-1" && sort == "-uploadedDate" && limit
-      Models.new(APPLE[:uploads].select { |one| filter[:state].split(",").include?(one.state["state"]) })
-    end
 
     def self.post_app_store_version(app_id:, attributes:)
       raise UnexpectedResponse, "You cannot create a new version of the App in the current state" if app_id != "app-1" || APPLE[:versions].any? { |one| one.state != "READY_FOR_DISTRIBUTION" }
@@ -385,6 +379,7 @@ module Spaceship
         yield asked
         path = asked.address.delete_prefix("https://api.appstoreconnect.apple.com/v1/")
         raise "that isn't the whole address" if path == asked.address
+        return Answer.new(200, { "data" => uploads(path) }) if method == :get
         ASKED << "#{method} #{path[/\A\w+/]}"
         body = asked.body && JSON.parse(asked.body)["data"]
         kind, id = path.split("/")
@@ -399,6 +394,12 @@ module Spaceship
         end
         item.state = "READY_FOR_REVIEW" if method == :patch && body["attributes"] == { "resolved" => true }
         Answer.new(200, {})
+      end
+
+      # The ones of this app that aren't a build yet, the newest first.
+      def self.uploads(path)
+        raise "that isn't how they are asked for: #{path}" unless path.start_with?("apps/app-1/buildUploads?") && path.include?("filter[state]=PROCESSING,FAILED") && path.include?("sort=-uploadedDate")
+        APPLE[:uploads].map { |version, build, state, at, why| { "type" => "buildUploads", "attributes" => { "cfBundleShortVersionString" => version, "cfBundleVersion" => build, "uploadedDate" => at, "state" => { "state" => state, "errors" => [{ "code" => "90683", "description" => why }].select { |one| one["description"] } } } } }
       end
 
       def self.add(body)
@@ -442,18 +443,15 @@ eval(File.read(File.join(ROOT, "recipes/fastlane/Fastfile"), encoding: "UTF-8"),
 File.write(File.join(BOX, "key"), "{}")
 
 # What a lane says when it stops, or the sentence that it leaves for the panel. Both have to be there in Spanish too.
-def run(name, options = {}, **more)
+def run(name, options = {}, more = {})
   said = %w[en es].map do |language|
     result = File.join(BOX, "result.json")
     FileUtils.rm_f(result)
     UI::SAID.clear
     @result = nil
     @ios_bundle = nil
-    # In Spanish it only counts what it says: the store stays as it was left in English.
-    kept = language == "es" ? Marshal.load(@before) : nil
-    PLAY.replace(kept[0]) && APPLE.replace(kept[1]) if kept
-    @before ||= nil
-    @before = Marshal.dump([PLAY, APPLE]) if language == "en"
+    # The second time it starts from the same stores as the first one.
+    language == "en" ? @before = Marshal.dump([PLAY, APPLE]) : [PLAY, APPLE].zip(Marshal.load(@before)) { |now, before| now.replace(before) }
     @settings = { "language" => language, "result" => result, "output" => BOX, "kind" => "expo", "androidPackage" => "com.example.trail", "iosBundle" => "com.example.trail", "lastAndroid" => 57, "lastIos" => 61, "google" => { "key" => File.join(BOX, "key") }, "apple" => { "keyId" => "K", "issuerId" => "I", "key" => File.join(BOX, "key") } }.merge(more.transform_keys(&:to_s))
     text =
       begin
@@ -629,7 +627,7 @@ end
 
 def review(**options)
   kind = options.delete(:kind)
-  @last = run("ios app_store_review", { release: "auto", notes: "Offline trails" }.merge(options), **(kind ? { kind: kind } : {}))
+  @last = run("ios app_store_review", { release: "auto", notes: "Offline trails" }.merge(options), kind ? { kind: kind } : {})
 end
 
 def sent
@@ -674,14 +672,13 @@ store(builds: [B.new(62, "2.3.0", state: "PROCESSING", hours: 0.1), B.new(61, "2
 review
 says("while Apple processes the last one, it doesn't send the one before", /Apple is still processing 2\.3\.0 \(62\).+Launch this again when TestFlight has it ready/, /Apple todavía está procesando la 2\.3\.0 \(62\)/)
 check("and touches nothing", untouched?)
-U = Spaceship::ConnectAPI::Upload
-store(uploads: [U.new("2.4.0", "62", { "state" => "PROCESSING" }, ago(0.05))])
+store(uploads: [["2.4.0", "62", "PROCESSING", ago(0.05)]])
 review
 check("also when it isn't in the list of builds yet", @last.include?("still processing 2.4.0 (62)") && untouched?)
-store(uploads: [U.new("2.3.0", "62", { "state" => "FAILED", "errors" => [{ "code" => "90683", "description" => "Missing purpose string\n in Info.plist." }] }, ago(2))])
+store(uploads: [["2.3.0", "62", "FAILED", ago(2), "Missing purpose string\n in Info.plist."]])
 review
 says("one that Apple turned down says why", /Apple didn't take 2\.3\.0 \(62\) when it arrived: Missing purpose string in Info\.plist\. Fix that/, /Apple no aceptó la 2\.3\.0 \(62\) al recibirla: Missing purpose string in Info\.plist\. Arregla eso/)
-store(builds: [B.new(62, "2.3.0", state: "INVALID", hours: 80), B.new(63, "2.3.0", state: "PROCESSING", hours: 50), B.new(61, "2.3.0", hours: 100)], uploads: [U.new("2.3.0", "61", { "state" => "PROCESSING" }, ago(1))])
+store(builds: [B.new(62, "2.3.0", state: "INVALID", hours: 80), B.new(63, "2.3.0", state: "PROCESSING", hours: 50), B.new(61, "2.3.0", hours: 100)], uploads: [["2.3.0", "61", "PROCESSING", ago(1)]])
 review
 check("one of days ago that never got ready doesn't stop it, nor the one that is ready", sent&.build&.version == "61")
 
@@ -781,9 +778,10 @@ check("if the listing can't be read, it goes on: Apple reads it anyway", sent &&
   Spaceship::AccessForbiddenError => [/It takes one with the 'App Manager' role/, /Hace falta una con el rol «App Manager»/],
   Spaceship::ProgramLicenseAgreementUpdated => [/Apple has an agreement that somebody has to accept first/, /Apple tiene un acuerdo que alguien debe aceptar/],
   Spaceship::InternalServerError => [/App Store Connect isn't answering well right now/, /App Store Connect no está respondiendo bien ahora mismo/],
-  Spaceship::UnexpectedResponse => [/\Astopped: App Store Connect said no: in its own words\z/, /\Astopped: App Store Connect dijo que no: in its own words\z/]
+  Spaceship::UnexpectedResponse => [/\Astopped: App Store Connect said no: in its own words\u{fffd}\z/, /\Astopped: App Store Connect dijo que no: in its own words\u{fffd}\z/]
 }.each do |error, (english, spanish)|
-  store(no: error.new("in its\nown words."))
+  # As it can come by the wire, when it isn't even a text.
+  store(no: error.new("in its\nown\e words\xff.".b))
   review
   says("#{error} says what to do", english, spanish)
 end
@@ -850,6 +848,8 @@ check("an old one has another kind of number", APPLE[:devices].length == 1)
 register("Again", UDID, devices: [D.new("Ana's iPhone", UDID.downcase)])
 says("one that was there says so, and ends well", /\AAna's iPhone was already registered/, /\AAna's iPhone ya estaba registrado/)
 check("and isn't there twice", APPLE[:devices].length == 1)
+register("Again", UDID, devices: [D.new("Ana\u202e's\n\e[31m iPhone", UDID)])
+check("a name of the account is only a name", @last == "Ana 's [31m iPhone was already registered: the next 'Signed iOS app' can be installed on it")
 register("Again", UDID, devices: [D.new("Ana's iPhone", UDID, "DISABLED")])
 says("one that somebody turned off is turned on by a person", /is in your account, but somebody turned it off/, /está en tu cuenta, pero alguien lo desactivó/)
 ["F2LXK0ABCD12", "BEDFFEDE-4BCA-4E43-827B-C9A17672B62A", "00008140-001A2B3C4D5E6F7", "#{UDID}\n00008140", "UDID"].each do |wrong|

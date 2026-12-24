@@ -681,9 +681,10 @@ rescue StandardError => e
   end
 end
 
-# What a store wrote, to say it inside of a sentence of ours: the panel shows only the first line of a failure.
+# What others wrote, to say it inside of a sentence of ours: in one line, which is what the panel shows of a failure, and
+# without the characters that nobody sees.
 def one_line(text)
-  text.to_s.gsub(/\s+/, " ").strip.chomp(".")
+  text.to_s.dup.force_encoding("UTF-8").scrub.gsub(/[\p{C}\s]+/, " ").strip.chomp(".")
 end
 
 platform :ios do
@@ -1007,15 +1008,19 @@ def patiently(pause: 3)
   nil
 end
 
-# For what Spaceship has no words, or drops some of Apple's: of a «no» it leaves out which part of the app it is about.
-# With the whole address, because older versions of fastlane have the «v1» in the host, and the newer ones in the path.
-# Returns what Apple finds wrong: nothing, when it went well.
-def tell_apple(method, path, body = nil)
-  answer = Spaceship::ConnectAPI.client.tunes_request_client.request(method) do |request|
+# For what Spaceship has no words, only has them in its newest versions, or drops some of Apple's. With the whole address:
+# an older one has the «v1» in the host, and the newer ones in the path.
+def ask_apple(method, path, body = nil)
+  Spaceship::ConnectAPI.client.tunes_request_client.request(method) do |request|
     request.url("https://api.appstoreconnect.apple.com/v1/#{path}")
     request.headers["Content-Type"] = "application/json"
     request.body = JSON.generate(body) if body
   end
+end
+
+# Returns what Apple finds wrong: nothing, when it went well. Of a «no», Spaceship leaves out which part of the app it is about.
+def tell_apple(method, path, body = nil)
+  answer = ask_apple(method, path, body)
   return [] if (200..299).cover?(answer.status)
   errors = answer.body.is_a?(Hash) ? answer.body["errors"].to_a : []
   errors.any? ? errors : [{ "title" => "App Store Connect answered #{answer.status}" }]
@@ -1071,14 +1076,12 @@ def still_coming!(app, builds, chosen)
   )
 end
 
-# What arrived and isn't a build yet, or never will be. Only the newest versions of fastlane can ask for it.
+# What arrived and isn't a build yet, or never will be.
 def uploads_of(app)
-  return [] unless Spaceship::ConnectAPI.respond_to?(:get_build_uploads)
-  found = Spaceship::ConnectAPI.get_build_uploads(app_id: app.id, filter: { state: "PROCESSING,FAILED", platform: "IOS" }, sort: "-uploadedDate", limit: 5).to_models
-  found.map do |upload|
-    state = upload.state.is_a?(Hash) ? upload.state : { "state" => upload.state }
-    why = state["errors"].to_a.map { |error| one_line(error["description"]) }.reject(&:empty?).first
-    [upload.cf_build_short_version_string, upload.cf_build_version, state["state"], upload.uploaded_date, why]
+  found = ask_apple(:get, "apps/#{app.id}/buildUploads?filter[platform]=IOS&filter[state]=PROCESSING,FAILED&sort=-uploadedDate&limit=5").body["data"]
+  found.to_a.map do |upload|
+    version, build, state, at = upload["attributes"].values_at("cfBundleShortVersionString", "cfBundleVersion", "state", "uploadedDate")
+    [version, build, state["state"], at, state["errors"].to_a.map { |error| one_line(error["description"]) }.reject(&:empty?).first]
   end
 rescue StandardError
   [] # The list of builds already says almost all of it.
@@ -1266,7 +1269,7 @@ end
 # Whether a build can already be installed on a device. In a new membership Apple looks at some of them first, and until it
 # ends no profile has them: https://developer.apple.com/help/account/reference/device-registration-updates
 def finish_device(device, english, spanish)
-  title = [device.name, device.name]
+  title = [one_line(device.name)] * 2
   case device.status
   when nil, "ENABLED"
     title[0] += " #{english}: the next 'Signed iOS app' can be installed on it"
@@ -1401,8 +1404,8 @@ platform :ios do
       known = Spaceship::ConnectAPI::Device.all.find { |device| device.udid.to_s.casecmp?(udid) }
       if known && known.status == "DISABLED"
         stop!(
-          "#{known.name} is in your account, but somebody turned it off. Turn it on again in developer.apple.com/account → Devices.",
-          "#{known.name} está en tu cuenta, pero alguien lo desactivó. Actívalo otra vez en developer.apple.com/account → Devices."
+          "#{one_line(known.name)} is in your account, but somebody turned it off. Turn it on again in developer.apple.com/account → Devices.",
+          "#{one_line(known.name)} está en tu cuenta, pero alguien lo desactivó. Actívalo otra vez en developer.apple.com/account → Devices."
         )
       end
       next finish_device(known, "was already registered", "ya estaba registrado") if known
