@@ -415,6 +415,32 @@ test('the panel starts closed to the network, takes both local addresses and ans
   }
 });
 
+test('a window opens on the Mac only for who has it in front, also behind the proxy of the guide', async () => {
+  const { pick } = agent;
+  const windows = [];
+  agent.refusedAt = 0;
+  agent.pick = async (says) => (windows.push(says), null);
+  const url = new URL(address);
+  const choose = (at, headers) => new Promise((resolve, reject) => {
+    http.request({ host: '127.0.0.1', port: new URL(at).port, method: 'POST', path: '/api/projects/choose', headers: { Authorization: `Bearer ${web}`, ...headers } }, (answered) => (answered.resume(), resolve(answered.statusCode))).on('error', reject).end();
+  });
+  for (const guide of ['docs/homelab.md', 'docs/homelab.es.md']) {
+    // nginx with what it is told there. The name that it was asked by goes along, and that is whatever the other side says.
+    const [block] = /```nginx[\s\S]*?```/.exec(fs.readFileSync(path.join(ROOT, guide), 'utf8'));
+    const told = Object.fromEntries([...block.matchAll(/proxy_set_header (\S+) (\S+);/g)].map(([, name, value]) => [name.toLowerCase(), value]));
+    const proxy = await serve((req, res) => {
+      const values = { $host: req.headers.host.replace(/:\d+$/, ''), $remote_addr: '203.0.113.7' };
+      const headers = { ...req.headers, ...Object.fromEntries(Object.entries(told).map(([name, value]) => [name, values[value]])) };
+      req.pipe(http.request({ host: url.hostname, port: url.port, method: req.method, path: req.url, headers }, (answered) => answered.pipe(res.writeHead(answered.statusCode, answered.headers))));
+    });
+    assert.equal(await choose(proxy, { Host: 'localhost' }), 403, guide);
+  }
+  assert.deepEqual(windows, []);
+  assert.equal(await choose(address, { Host: 'localhost' }), 200);
+  assert.equal(windows.length, 1);
+  agent.pick = pick;
+});
+
 test('what the server answers during the installation only gets through if it looks like a path', () => {
   const installer = fs.readFileSync(path.join(ROOT, 'install.sh'), 'utf8');
   const [line] = /^is_path\(\) \{.+\}$/m.exec(installer);
