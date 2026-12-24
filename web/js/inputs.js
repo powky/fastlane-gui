@@ -30,7 +30,25 @@ function menu(input, value, onChange, about) {
   ];
 }
 
-function choice(input, value, onChange, about) {
+/**
+ * The answers side by side, with what the chosen one means under them: all of them are in sight, and which one is chosen
+ * too. Whatever is chosen, it takes the same room: what is under a finger doesn't move.
+ */
+function inARow(input, value, onChange, { id, ...about }) {
+  const meanings = input.options.map((option) => h('small', { data: { of: option.value } }, option.help));
+  const say = (now) => meanings.forEach((one) => one.classList.toggle('on', one.dataset.of === now));
+  say(value);
+  const el = segmented(input.options, value, (next) => (say(next), onChange(next)), input.label);
+  for (const [name, said] of Object.entries(about)) el.setAttribute(name, said);
+  return h('div', { class: 'in-a-row' }, el, h('div', { class: 'meanings' }, meanings));
+}
+
+/** When only one answer is possible there is nothing to choose: what it is, and why. */
+const settled = ({ options: [only], why }) => h('p', { class: 'only' }, h('span', { class: 'strong' }, labelOf(only)), h('span', { class: 'sub' }, why ?? only.help));
+
+function choice(input, value, onChange, about, { row }) {
+  if (input.options.length === 1) return settled(input);
+  if (row) return inARow(input, value, onChange, about);
   const tells = value === null || input.options.some((option) => option.help);
   if (tells && input.options.length <= MOST_ROWS) return rows(input, value, onChange, about);
   const short = input.options.length <= 4 && input.options.reduce((sum, option) => sum + t(option.label).length, 0) <= 46;
@@ -43,7 +61,7 @@ function text(input, value, onChange, { id, ...about }) {
 }
 
 /** Which code to build: the folder as it is, or a branch, which goes to a copy of its own. */
-function branches(input, value, onChange, about, app) {
+function branches(input, value, onChange, about, { app }) {
   const select = h('select', { ...about, onchange: (event) => onChange(event.target.value) });
   const draw = (all) => {
     input.options = all;
@@ -70,9 +88,9 @@ function branches(input, value, onChange, about, app) {
 
 /**
  * The control of an input, with its name, what it is, and room for what is wrong: { el, fail }. `why` is the reason to have
- * it in front, when nobody has answered it yet.
+ * it in front, when nobody has answered it yet, and with `row` its answers go side by side.
  */
-export function inputField(app, input, value, onChange, why = null) {
+export function inputField(app, input, value, onChange, { why = null, row = false } = {}) {
   const id = `input-${++made}`;
   const problem = h('p', { class: 'problem', id: `${id}-problem`, role: 'alert' });
   const change = (next) => {
@@ -80,11 +98,11 @@ export function inputField(app, input, value, onChange, why = null) {
     onChange(next);
   };
   const about = { id, 'aria-labelledby': `${id}-label`, 'aria-describedby': [`${id}-help`, `${id}-problem`].join(' ') };
-  const control = { choice, text, branch: branches }[input.type](input, value, change, about, app);
+  const control = { choice, text, branch: branches }[input.type](input, value, change, about, { app, row });
   // Of what is one control, pressing its name goes to it.
   const single = [control].flat().some((one) => one?.id === id);
   const name = h(single ? 'label' : 'span', { class: 'label', id: `${id}-label`, for: single ? id : null }, input.label, input.type === 'text' && !input.required && h('span', { class: 'optional' }, ' optional'));
-  const el = h('div', { class: 'field entry', data: { input: input.id } }, name, (why || input.help) && h('small', { id: `${id}-help` }, input.help, input.help && why && ' ', why && h('span', { class: 'why' }, why)), control, problem);
+  const el = h('div', { class: 'field entry', data: { input: input.id } }, name, (why || input.help) && !(input.type === 'choice' && input.options.length === 1) && h('small', { id: `${id}-help` }, input.help, input.help && why && ' ', why && h('span', { class: 'why' }, why)), control, problem);
 
   /** Says what is wrong with it, and takes whoever is there to it. Without a text, it is right again. */
   function fail(message) {

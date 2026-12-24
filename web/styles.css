@@ -25,6 +25,8 @@
   --bad-fill: light-dark(#b0241c, #c63a30);
   --wait: light-dark(#855000, #f0b654);
   --wait-tint: light-dark(#faeed8, #322611);
+  --wait-fill: #f0b654;
+  --on-wait: #14171f;
   --shadow: light-dark(0 1px 2px rgb(20 23 31 / 0.05), 0 1px 2px rgb(0 0 0 / 0.3));
   --term: #0d1015;
   --term-ink: #d8dce5;
@@ -65,6 +67,8 @@ a.row:active, .item:active, .fold > summary:active, .group > summary:active, .ro
 #main:focus { outline: none; }
 button:disabled { cursor: default; }
 small { display: block; font-size: 0.8125rem; color: var(--ink-3); }
+/* No word stays alone in the last line. */
+p, li, dd, small, .sub { text-wrap: pretty; }
 
 .strong { font-weight: 600; }
 .sub { color: var(--ink-3); font-size: 0.8125rem; }
@@ -129,6 +133,7 @@ small { display: block; font-size: 0.8125rem; color: var(--ink-3); }
 .pulse.running { animation: pulse 1.6s ease-in-out infinite; }
 .pulse.waiting { background: var(--wait); }
 .pulse.queued { background: var(--ink-3); }
+.pulse + .pulse { margin-left: -4px; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 
 .bar { display: none; }
@@ -182,6 +187,11 @@ small { display: block; font-size: 0.8125rem; color: var(--ink-3); }
 @media (hover: hover) { .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--page)); } }
 .btn.danger { background: var(--bad-fill); color: #fff; }
 @media (hover: hover) { .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--bad-fill) 88%, #000); } }
+/* The yes to what reaches everyone is amber, as everything that waits for the decision of a person. Red is for what is lost. */
+.btn.yes { background: var(--wait-fill); color: var(--on-wait); }
+@media (hover: hover) { .btn.yes:hover:not(:disabled) { background: color-mix(in srgb, var(--wait-fill) 90%, #000); } }
+.btn.yes:active:not(:disabled) { background: color-mix(in srgb, var(--wait-fill) 84%, #000); }
+.btn.yes:disabled { opacity: 1; background: var(--wait-tint); color: var(--wait); }
 .btn.ghost { background: transparent; border-color: var(--line-2); }
 @media (hover: hover) { .btn.ghost:hover:not(:disabled) { background: var(--fill); } }
 .btn.stop { background: var(--bad-tint); color: var(--bad); }
@@ -303,7 +313,10 @@ a.row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
 .going { display: contents; }
 .jobs { display: flex; flex-direction: column; gap: 12px; }
 .job { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; }
-.job.waiting { border-color: color-mix(in srgb, var(--wait) 45%, var(--line)); }
+/* What waits for a person is one line, and all of it takes to where it is read. */
+.job.waiting { position: relative; padding-block: 13px; border-color: color-mix(in srgb, var(--wait) 45%, var(--line)); }
+.job.waiting .title a::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
+.job.waiting .btn { position: relative; z-index: 1; flex: none; }
 .job header { display: flex; align-items: center; gap: 12px; }
 .job .title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .job header > .chevron, .job .now { display: none; }
@@ -412,7 +425,7 @@ a.row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
 .commits .mono { flex: none; line-height: 1.7; color: var(--ink-3); }
 
 summary::-webkit-details-marker { display: none; }
-.group + .group { border-top: 1px solid var(--line); }
+.group + .group, .row + .group { border-top: 1px solid var(--line); }
 .group .line { display: flex; align-items: baseline; gap: 8px; }
 .group .count { color: var(--ink-3); font-size: 0.8125rem; }
 .group .inside { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -733,12 +746,11 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .about .wide .wait { flex: 0 0 100%; }
   /* Of what is going on, a glance needs the step, how far it is and for how long. The rest is a tap away, on any part of it. */
   .job { padding: 14px; gap: 12px; }
-  .job:not(.waiting) { position: relative; }
-  .job:not(.waiting) .title a::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
+  .job { position: relative; }
+  .job .title a::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
   .job .phases, .job .tail, .job .actions { display: none; }
   .job header > .chevron { display: inline-flex; }
   .job .now { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .job.waiting .buttons .btn { flex: 1; }
   .run-body dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
   .run-body dl > :not(.half) { grid-column: 1 / -1; }
   .search { max-width: none; }
@@ -791,9 +803,9 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .icon-btn { width: 44px; height: 44px; }
   .how > summary { min-height: 44px; }
   /* What looks smaller than the tip of a finger is pressed around it too. */
-  .btn.small, .btn.link, .details a, .job.waiting .title a, .page-head .sub a { position: relative; }
+  .btn.small, .btn.link, .details a, .page-head .sub a { position: relative; }
   .btn.small::after, .segmented button::after { content: ''; position: absolute; inset: -4px 0; }
-  .btn.link::after, .details a::after, .job.waiting .title a::after, .page-head .sub a::after { content: ''; position: absolute; inset: -14px -10px; }
+  .btn.link::after, .details a::after, .page-head .sub a::after { content: ''; position: absolute; inset: -14px -10px; }
   input[type='text'], input[type='password'], input[type='search'], .secret input, textarea, select { min-height: 44px; font-size: 1rem; }
 }
 
