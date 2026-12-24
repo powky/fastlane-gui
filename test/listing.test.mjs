@@ -422,6 +422,24 @@ test('a picture is taken for what it has inside, with a name that the panel give
   assert.match((await put('android', { language: 'en-US', field: 'icon', value: [all[0]] })).body.error, /512×512/, 'it has to be of its kind also when it is already here');
 });
 
+test('pictures that weigh little closed do not take all the memory of the panel when they are opened', async () => {
+  // Of one color, so they weigh nothing until then. The service and the container of the panel have 500MB.
+  const atOnce = async (many, size) => {
+    const picture = png(...size, { background: '#000000', alpha: true });
+    assert.ok(picture.length < 400_000, String(picture.length));
+    let most = 0;
+    const { arrayBuffers: before } = process.memoryUsage();
+    const watch = setInterval(() => (most = Math.max(most, process.memoryUsage().arrayBuffers - before)), 2);
+    const answers = await Promise.all(Array.from({ length: many }, () => bring('android', picture, 'tenInchScreenshots')));
+    clearInterval(watch);
+    assert.ok(answers.every(({ status }) => status === 200), answers.map(({ body }) => body.error).join());
+    return Math.round(most / 1e6);
+  };
+  // One that is huge isn't opened, and the ones that any iPad makes are opened one at a time: 23MB each.
+  const most = [await atOnce(3, [7680, 5461]), await atOnce(16, [2064, 2752])];
+  assert.ok(Math.max(...most) < 120, `${most.join('MB and ')}MB`);
+});
+
 test('the pictures of a store come through the Mac, and nobody else decides from where', async () => {
   const there = await read('android');
   const [{ key }] = there.store.languages['en-US'].pictures.phoneScreenshots;
