@@ -729,9 +729,12 @@ says("another one doesn't go in the place of the one that somebody said yes to",
 check("and nothing changed", PLAY[:commits].empty? && PLAY[:drafts].zero?)
 @last = run("android google_play_production", { from: "internal", rollout: "10" }, with_goes("2.4.0", 58))
 check("the one that they had in front does", now("production").first == [58, "inProgress", 0.1])
-play({ "internal" => [out(58, nil)], "production" => [out(55, "2.2.0")] })
-@last = run("android google_play_production", { from: "internal", rollout: "10" }, with_goes("2.4.0", 58))
-check("also when Google has no version for it, which its number tells", now("production").first == [58, "inProgress", 0.1])
+[nil, "Spring 1.0"].each do |name|
+  play({ "internal" => [out(58, "2.4.0")], "production" => [out(55, "2.2.0")] })
+  PLAY[:tracks]["internal"].first.name = name
+  @last = run("android google_play_production", { from: "internal", rollout: "10" }, with_goes("2.4.0", 58))
+  check("also when somebody gave it another name in Play Console, which its number tells: #{name.inspect}", now("production").first == [58, "inProgress", 0.1])
+end
 
 # ── Google Play: the staged release ─────────────────────────────────────────────────────────────────────────────────────
 
