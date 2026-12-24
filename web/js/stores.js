@@ -7,13 +7,14 @@ import { STATUS, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
-import { compareAndroid, compareIos, FRESH, isEmpty, newsOf, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatToDo } from '../shared/stores.mjs';
+import { compareAndroid, compareIos, FRESH, isEmpty, newsOf, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { askToRun } from './ask.js';
-import { button, copyText, h, icon, raw, swap, toast } from './dom.js';
-import { appOf, listen, S } from './state.js';
+import { button, h, icon, raw, swap, toast } from './dom.js';
+import { appOf, arrives, S } from './state.js';
 import { releaseRow } from './views/app.js';
 import { busy } from './views/form.js';
+import { copyLine } from './walk.js';
 
 const PLATFORMS = ['android', 'ios'];
 const TITLE = { android: 'On Google Play', ios: 'On the App Store' };
@@ -59,23 +60,6 @@ export function keepNews() {
   return () => clearInterval(timer);
 }
 
-/** Waits for something to be in what the page knows: the panel tells it in its own way, a moment after it answers. */
-const arrives = (find) => new Promise((resolve, reject) => {
-  const look = () => {
-    const found = find();
-    if (!found) return;
-    stop();
-    clearTimeout(late);
-    resolve(found);
-  };
-  const stop = listen(look);
-  const late = setTimeout(() => {
-    stop();
-    reject(new Error("The Mac didn't answer in time"));
-  }, 8000);
-  look();
-});
-
 /** Opens the question of a step. An app that doesn't have that action yet gets it first: nobody has to go and add it. */
 async function take(id, platform, { recipe, given }, version, control) {
   const find = () => appOf(id)?.actions.find((one) => one.recipe === recipe);
@@ -83,6 +67,7 @@ async function take(id, platform, { recipe, given }, version, control) {
     if (!find()) {
       const account = accountOf(appOf(id), platform);
       await busy(control, 'Getting ready', () => api.patch(`/api/apps/${id}`, { recipes: [recipe], setup: { [ACCOUNT[platform]]: account.id } }).then(() => arrives(find)));
+      if (!find()) throw new Error("The Mac didn't answer in time");
     }
     askToRun(appOf(id), find(), given, { ask: true, version });
   } catch (error) {
@@ -95,7 +80,7 @@ function nextSteps(app, platform, stop) {
   const name = t(versionName(stop));
   const seen = new Set();
   return stop.next.map((step) => {
-    if (step.link) return h('a', { class: 'btn ghost small', href: step.link, target: '_blank', rel: 'noreferrer', data: { key: `step-${platform}-${stop.build}-${step.label}` } }, step.label, icon('link'));
+    if (step.link) return outside(step.label, step.link, `step-${platform}-${stop.build}-${step.label}`);
     const action = app.actions.find((one) => one.recipe === step.recipe);
     // Somebody took it out of sight on purpose, or there is no account to do it with.
     if (!RECIPES[step.recipe] || action?.hidden || !accountOf(app, platform)) return null;
@@ -155,12 +140,19 @@ function pathList(app, platform, said) {
 /** One line instead of a path: why there is none, or what comes first. */
 const lineOf = (tone, text, ...more) => h('div', { class: `path-none ${tone}` }, h('i', { 'aria-hidden': 'true' }, MARKS[tone] && icon(MARKS[tone])), h('div', { class: 'path-what' }, h('p', {}, text), ...more));
 
-/** What a store that said no says, and what to do about it. */
-function refusal(app, platform, said) {
-  const { text, label, link } = whatToDo(platform, said);
-  const email = platform === 'android' && said.reason === 'permission' && accountOf(app, platform)?.email;
-  const invite = email && h('div', { class: 'invite' }, h('code', { class: 'mono' }, raw(email)), button('Copy', { icon: 'copy', small: true, onclick: () => copyText(email, 'Email copied') }));
-  return lineOf(said.reason === 'missing' ? 'quiet' : 'bad', said.error, h('p', { class: 'sub' }, text), invite, link && h('div', { class: 'path-next' }, h('a', { class: 'btn ghost small', href: link, target: '_blank', rel: 'noreferrer', data: { key: `no-${platform}` } }, label, icon('link'))));
+/** Somewhere to do it by hand. */
+const outside = (label, url, key) => h('a', { class: 'btn ghost small', href: url, target: '_blank', rel: 'noreferrer', data: { key } }, label, icon('link'));
+
+/** Why there is no path, or what comes before it, with what to do as steps.mjs explains it. */
+function explained(app, platform, tone, title, { text, note, link, more, does }) {
+  const carry = { email: accountOf(app, platform)?.email, bundle: app.packages.ios }[does];
+  return lineOf(tone, title,
+    h('p', { class: 'sub' }, text),
+    carry && copyLine(carry, does === 'email' ? 'Email copied' : 'Copied'),
+    note && h('p', { class: 'sub' }, note),
+    (link || more) && h('div', { class: 'path-next' },
+      does === 'first' ? h('a', { class: 'btn quiet small', href: `#/app/${app.id}/configure/first`, data: { key: `no-${platform}` } }, 'See the steps') : link && outside(link.label, link.url, `no-${platform}`),
+      more && outside(more.label, more.url, `more-${platform}`)));
 }
 
 /**
@@ -217,8 +209,9 @@ export function storePath(id) {
     const empty = isEmpty(platform, said);
     // What it said before is still worth something, as long as it says from when it is.
     const before = said.whole === false ? 'What it shows to anybody' : ['What it said', ' ', h('span', { class: 'ago', data: { ts: said.at } }, when(said.at))];
-    if (said.error) return [refusal(app, platform, said), !empty && [h('p', { class: 'path-before sub' }, before), pathList(app, platform, said)]];
-    return empty ? lineOf('quiet', platform === 'android' ? 'Nothing on Google Play yet' : 'Nothing on the App Store yet', h('p', { class: 'sub' }, 'The first version goes to your testers.')) : pathList(app, platform, said);
+    if (said.error) return [explained(app, platform, said.reason === 'missing' ? 'quiet' : 'bad', said.error, whatToDo(platform, said)), !empty && [h('p', { class: 'path-before sub' }, before), pathList(app, platform, said)]];
+    const first = empty && whatIsFirst(platform, said);
+    return first ? explained(app, platform, 'quiet', first.title, first) : pathList(app, platform, said);
   }
 
   /** What publishes in a store goes on top of its path: it is where a version comes from. The steps, only when there is no path. */

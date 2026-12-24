@@ -3,7 +3,7 @@
 import { t } from '../shared/i18n.mjs';
 import { when } from '../shared/format.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { isEmpty, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatToDo } from '../shared/stores.mjs';
+import { isEmpty, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { apps, client, loadState, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, json, MARK, only, parse, say, yellow } from './text.mjs';
 
@@ -20,15 +20,24 @@ const nextOf = (app, platform, path) => path.flatMap((place) => place.stops).fla
   return { platform, label: t(label), action: action?.id ?? recipe, inputs: given, added: Boolean(action) };
 });
 
-function show(app, platform, said, path) {
+/** Why there is no path, or what comes before it, with what to do as `accounts check` says it. */
+function explain(mark, title, { text, note, link, more, does }, email) {
+  say(`  ${mark} ${t(title)}`);
+  for (const line of [t(text), does === 'email' && email, note && t(note), does === 'first' && 'fastlane-gui accounts steps google', link?.url, more?.url].filter(Boolean)) say(dim(`    ${line}`));
+}
+
+function show(app, platform, said, path, email) {
   say(`\n${bold(STORE[platform])}`);
   if (said.error) {
-    const { text } = whatToDo(platform, said);
-    say(`  ${said.reason === 'missing' ? MARK.queued : MARK.failed} ${t(said.error)}. ${dim(t(text))}`);
+    explain(said.reason === 'missing' ? MARK.queued : MARK.failed, said.error, whatToDo(platform, said), email);
     // What it said before is still worth something, as long as it says from when it is.
     if (isEmpty(platform, said)) return;
     say(dim(`  ${said.whole === false ? t('What it shows to anybody') : `${t('What it said')} ${t(when(said.at))}`}:`));
-  } else if (isEmpty(platform, said)) return say(`  ${MARK.queued} ${t(said.whole === false ? "It isn't for sale there. To see TestFlight and its review, it needs an Apple account: fastlane-gui accounts add apple" : 'Nothing there yet: the first version goes to your testers.')}`);
+  } else if (isEmpty(platform, said)) {
+    if (said.whole === false) return say(`  ${MARK.queued} ${t("It isn't for sale there. To see TestFlight and its review, it needs an Apple account: fastlane-gui accounts add apple")}`);
+    const first = whatIsFirst(platform, said);
+    return explain(MARK.queued, first.title, first);
+  }
   const rows = path.flatMap((place) => place.stops.map((stop) => ({ place: nameOf(place), version: stop.version || stop.build != null ? t(versionName(stop)) : '', stop })));
   const wide = (key) => Math.max(...rows.map((row) => row[key].length));
   for (const { place, version, stop } of rows) {
@@ -53,7 +62,7 @@ export const STORES = {
     const { words, options } = parse(rest, ['kept']);
     only(options, ['platform', 'kept'], 'stores');
     if (options.platform !== undefined && !PLATFORMS.includes(options.platform)) fail('Say which store: android or ios', 2);
-    await loadState();
+    const { accounts } = await loadState();
     const app = theApp(words[0]);
     let said = app.stores;
     if (!options.kept) {
@@ -74,7 +83,9 @@ export const STORES = {
 
     say(`${bold(app.name)}  ${dim(said.askedAt ? `${t('What the stores said')} ${t(when(said.askedAt))}` : t('Nobody has asked the stores yet'))}`);
     if (!platforms.length) return said.askedAt && say(t('Nobody can ask its stores: it needs an account of them. See: fastlane-gui accounts'));
-    for (const platform of platforms) show(app, platform, said[platform], paths[platform]);
+    const ofGoogle = accounts.filter((one) => one.type === 'google');
+    const { email } = ofGoogle.find((one) => one.id === app.setup?.google) ?? (ofGoogle.length === 1 ? ofGoogle[0] : {});
+    for (const platform of platforms) show(app, platform, said[platform], paths[platform], email);
     if (!next.length) return;
     say(`\n${bold(t('What can be done now'))}`);
     for (const id of new Set(next.filter((one) => !one.added).map((one) => one.action))) say(dim(`  fastlane-gui edit ${app.id} --add ${id}`));

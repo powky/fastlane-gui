@@ -26,7 +26,7 @@ function whyNot(store, error, no) {
   if (error.status === 429 || error.status >= 500) return { error: `${store} isn't answering well right now`, reason: 'trouble' };
   if (error.status) return no(error) ?? { error: `${store} said no: ${error.message}`, reason: 'other' };
   // Its file isn't there, or isn't a key. Anything else is an answer that this doesn't know how to read.
-  if (error.code || error instanceof SyntaxError) return { error: "The key of that account can't be read on your Mac", reason: 'key' };
+  if (error.code || error instanceof SyntaxError) return { error: "The key of that account can't be read on your Mac", reason: 'gone' };
   return { error: `${store} answered something that I don't understand`, reason: 'other' };
 }
 

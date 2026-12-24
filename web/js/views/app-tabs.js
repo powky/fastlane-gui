@@ -131,7 +131,8 @@ function publishTab(id) {
     rows.hidden = !rows.childNodes.length;
     swap(people, way?.group === 'build' && peopleLine(app));
     people.hidden = !people.childNodes.length;
-    swap(invite, way?.group === 'ota' || path.answered('android') ? [] : inviteCard(app));
+    // A store that already said something of the app doesn't have to be checked.
+    swap(invite, way?.group === 'ota' ? [] : inviteCard(app, { known: path.answered }));
     invite.hidden = !invite.childNodes.length;
     news.draw(app);
     newsOf.hidden = way?.group === 'ota';

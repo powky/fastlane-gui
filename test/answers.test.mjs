@@ -425,7 +425,10 @@ test('a store that said no is seen in the command too, with what to do', async (
   said = { android: google({}, { id: 'com.example.new', error: "Google Play doesn't know com.example.new yet", reason: 'missing' }), ios: null };
   const { code, out } = await cli('stores', 'shop');
   assert.equal(code, 1);
-  assert.match(out, /○ Google Play doesn't know com\.example\.new yet\. The first version is uploaded by hand in Play Console\./);
+  assert.match(out, /○ Google Play doesn't know com\.example\.new yet\n {4}Its first version goes up by hand[^\n]*\n[\s\S]*accounts steps google\n {4}https:\/\/play\.google\.com\/console\n/);
+  // An account that isn't invited, with the email to invite.
+  said = { android: google({}, { id: 'com.example.new', error: "Google Play doesn't let that account into com.example.new", reason: 'permission' }), ios: null };
+  assert.match((await cli('stores', 'shop')).out, /✗ Google Play doesn't let that account into com\.example\.new\n {4}Press “Invite new users”[^\n]*\n {4}robot@example\.com\n/);
   said = good;
 });
 

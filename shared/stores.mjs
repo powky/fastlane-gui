@@ -12,6 +12,7 @@
 // here there are few, and the ones that wait for a person are apart.
 
 import { locale } from './i18n.mjs';
+import { explain } from './steps.mjs';
 
 const DAY = 86_400e3;
 /** For how long what the stores said is good. */
@@ -25,7 +26,7 @@ export const STEPS = { android: ['google-play-production', 'google-play-rollout'
 const STATUS = ['completed', 'inProgress', 'halted', 'draft'];
 const BUILD = ['processing', 'ready', 'missing-compliance', 'failed', 'expired'];
 const VERSION = ['preparing', 'waiting', 'review', 'export', 'held', 'approved', 'releasing', 'live', 'rejected', 'invalid', 'withdrawn'];
-const REASONS = ['permission', 'missing', 'key', 'disabled', 'agreement', 'connection', 'trouble', 'other'];
+const REASONS = ['permission', 'missing', 'key', 'gone', 'disabled', 'agreement', 'connection', 'trouble', 'other'];
 
 // ── numbers and times ────────────────────────────────────────────────────────
 
@@ -354,24 +355,26 @@ export function newsOf(stores) {
 
 // ── when a store says no, and before doing something ─────────────────────────
 
-/** What comes first in a store that doesn't have the app yet. */
-export const FIRST = {
-  android: 'The first version is uploaded by hand in Play Console. From the second on, it goes out from here.',
-  ios: 'Create it in App Store Connect with that bundle ID, and its first build goes to TestFlight from here.',
+/** Each reason, as the check of an account calls it: what to do about it is said once, in steps.mjs. */
+const CHECKED = {
+  android: { permission: 'invite', missing: 'first', nothing: 'draft', key: 'key', gone: 'gone', disabled: 'api', connection: 'offline' },
+  ios: { permission: 'role', missing: 'first', key: 'key', gone: 'gone', agreement: 'agreement', connection: 'offline' },
 };
 
-/** What a person can do about a store that said no: a sentence, and maybe where to go. */
-export function whatToDo(platform, { reason, app = null }) {
-  const console = platform === 'android' ? PLAY_CONSOLE : appStoreConnect(app);
-  return {
-    permission: { text: platform === 'android' ? 'Invite its email in Play Console → Users and permissions, only to this app.' : 'Its key needs the “App Manager” role, in App Store Connect → Users and Access → Integrations.', ...console },
-    missing: { text: FIRST[platform], ...console },
-    key: { text: 'Make another one, and add it as a new account from “Configure”.' },
-    disabled: { text: 'Enable the “Google Play Android Developer API” in Google Cloud, and ask again in a few minutes.', label: 'Open Google Cloud', link: 'https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com' },
-    agreement: { text: 'The owner of the account has to accept it in App Store Connect → Business.', ...console },
-    connection: { text: 'Look at the connection of your Mac, and ask again.' },
-    trouble: { text: 'Ask again in a while.' },
-  }[reason] ?? { text: 'Ask again and, if it goes on, look at it there.', ...console };
+/** What a person can do about a store that said no: { text, note, link, more, does }. See `explain` in steps.mjs. */
+export function whatToDo(platform, { reason, id = null, app = null }) {
+  const why = CHECKED[platform][reason];
+  if (why) return explain(platform === 'android' ? 'google' : 'apple', { ok: false, why }, id ?? '');
+  if (reason === 'trouble') return { text: 'Ask again in a while.' };
+  const { label, link } = platform === 'android' ? PLAY_CONSOLE : appStoreConnect(app);
+  return { text: 'Ask again and, if it goes on, look at it there.', link: { label, url: link } };
+}
+
+/** What comes first in a store that knows the app and has nothing of it: { title, text, note, link, does }. */
+export function whatIsFirst(platform, { id = null }) {
+  // Until its first version went out by hand, Google only takes drafts from anybody else.
+  if (platform === 'android') return { ...whatToDo('android', { reason: 'nothing', id }), title: 'Nothing on Google Play yet' };
+  return { title: 'Nothing on the App Store yet', text: 'The first version goes to your testers.' };
 }
 
 /** Where a version is, inside of a sentence, and since when. */

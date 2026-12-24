@@ -143,9 +143,9 @@ test('when Google Play says no, it says why, and nothing of the key comes out', 
   for (const [name, text] of [['broken.json', 'very-secret-words that are not JSON'], ['odd.json', JSON.stringify({ client_email: 'x', private_key: 'very-secret-words' })], ['none.json', '{}']]) {
     let said;
     await instead(GOOGLE, async () => (said = await inGooglePlay('com.example.app', write(name, text))));
-    assert.deepEqual([said.reason, /can't be read/.test(said.error), JSON.stringify(said).includes('secret')], ['key', true, false], name);
+    assert.deepEqual([said.reason, /can't be read/.test(said.error), JSON.stringify(said).includes('secret')], ['gone', true, false], name);
   }
-  assert.equal((await inGooglePlay('com.example.app', path.join(box, 'not-there.json'))).reason, 'key');
+  assert.equal((await inGooglePlay('com.example.app', path.join(box, 'not-there.json'))).reason, 'gone');
 });
 
 /** What App Store Connect would answer with these builds and versions, each one in the words of Apple. */
@@ -276,7 +276,7 @@ test('when App Store Connect says no, it says why, and what anybody can see is s
   }
   for (const key of [write('odd.p8', 'very-secret-words'), path.join(box, 'nothing.p8')]) {
     const { said } = await inStore({}, { ...apple, key });
-    assert.deepEqual([said.reason, JSON.stringify(said).includes('secret')], ['key', false]);
+    assert.deepEqual([said.reason, JSON.stringify(said).includes('secret')], ['gone', false]);
   }
   const { said } = await inStore({ builds: [['2.3.0', '61', {}, 'IN_BETA_TESTING']], more: [[/appStoreVersions/, { data: [null, {}, 'x', { id: 'v', attributes: {} }] }]] });
   assert.deepEqual([said.testflight.length, said.versions.map((one) => [one.version, one.state])], [1, [[null, 'unknown']]], 'what can be read is read');

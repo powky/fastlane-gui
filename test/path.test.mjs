@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { setLanguage, t } from '../shared/i18n.mjs';
-import { buildOf, cleanStores, compareAndroid, compareIos, isEmpty, isMoving, newsOf, pathOf, peopleHave, sinceWhen, stepFacts, versionName, whatToDo } from '../shared/stores.mjs';
+import { buildOf, cleanStores, compareAndroid, compareIos, isEmpty, isMoving, newsOf, pathOf, peopleHave, sinceWhen, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 
 const NOW = new Date(2026, 11, 24, 15, 0).getTime();
 const DAY = 86_400e3;
@@ -292,13 +292,23 @@ test('nothing that arrives can break who shows it: it is only what is known, and
 
 test('when a store says no there is always something to do, in both languages', () => {
   for (const platform of ['android', 'ios']) {
-    for (const reason of ['permission', 'missing', 'key', 'disabled', 'agreement', 'connection', 'trouble', 'other']) {
-      const { text, link, label } = whatToDo(platform, { reason });
-      assert.ok(text.endsWith('.') && Boolean(link) === Boolean(label), reason);
-      if (link) assert.match(link, /^https:\/\/(play\.google\.com|console\.cloud\.google\.com|appstoreconnect\.apple\.com)\//);
+    for (const reason of ['permission', 'missing', 'key', 'gone', 'disabled', 'agreement', 'connection', 'trouble', 'other', null]) {
+      const { text, link } = whatToDo(platform, { reason, id: 'com.example.app' });
+      assert.ok(text.endsWith('.') && !text.includes('undefined'), `${platform} ${reason}: ${text}`);
+      if (link) assert.match(link.url, /^https:\/\/(play\.google\.com|console\.cloud\.google\.com|appstoreconnect\.apple\.com)(\/|$)/);
       setLanguage('es');
-      assert.notEqual(t(text), text, `${platform} ${reason}`);
+      for (const said of [text, link?.label].filter(Boolean)) assert.notEqual(t(said), said, `${platform} ${reason}`);
       setLanguage('en');
     }
   }
+  // It is said with the words of the check of an account: what to take there, and where its steps are.
+  assert.deepEqual([whatToDo('android', { reason: 'permission' }).does, whatToDo('android', { reason: 'missing' }).does, whatToDo('ios', { reason: 'missing' }).does], ['email', 'first', 'bundle']);
+});
+
+test('a store that has nothing yet says what comes first', () => {
+  // Google knows the app, but until its first version goes out by hand it only takes drafts.
+  const google = whatIsFirst('android', { id: 'com.example.app' });
+  assert.deepEqual([google.title, google.does], ['Nothing on Google Play yet', 'first']);
+  assert.match(google.text, /Until then Google only takes drafts/);
+  assert.deepEqual(whatIsFirst('ios', {}), { title: 'Nothing on the App Store yet', text: 'The first version goes to your testers.' });
 });
