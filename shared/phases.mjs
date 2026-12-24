@@ -1,6 +1,8 @@
 // The steps an action goes through, read from its output: a line that matches a step starts it and closes the
 // ones before. The first step starts with the run.
 
+import { goesAway, tellingLines } from './troubles.mjs';
+
 // Some steps are only for some projects ({ kinds }) or for a run of another branch ({ branch }).
 const JS = { kinds: ['expo', 'react-native'] };
 const GENERATED = { kinds: ['expo', 'capacitor'] };
@@ -123,22 +125,61 @@ export function noteOf(line, queue) {
   return queue.running && new RegExp(queue.running).test(line) ? null : undefined;
 }
 
-const TROUBLE = /\[!\]|✖|\berror:|^Error\b|\bERROR\b|FAILURE:|FAILED|npm ERR!|What went wrong|Exception\b/;
-const NOISE = /0 errors?\b|error_reporter|--stacktrace|--info or --debug|help\.gradle\.org|Get more help|^\* Try|BUILD FAILED in/;
+const TROUBLE = /\[!\]|✖|❌|\berror:|\bfatal:|^Error\b|Error: |\bERROR\b|\berror TS\d|^e: |FAILURE:|FAILED|^FAIL\b|npm (?:ERR!|error)|\bERR_PNPM_|\bYN0028\b|What went wrong|Exception\b/;
+const NOISE = /0 errors?\b|error_reporter|--stacktrace|--info or --debug|help\.gradle\.org|Get more help|^\* Try|BUILD FAILED in|A complete log of this run|^npm (?:ERR!|error)(?: network)?$/;
+/** How much of the end of an output is looked at: for what stands out, and for what is known, which can be further up. */
+const [NEAR, FAR] = [500, 2000];
+/** What a heading announces is on the lines after it: Gradle has one cause inside of another, and fastlane is brief. */
+const HEADINGS = [[/What went wrong/, 14], [/\[!\] .*:$/, 3]];
 
-/** The lines that say why a run failed, from the end of its output. */
+/**
+ * The lines of an output, without its colors or anything else that a terminal obeys instead of showing: the output is of
+ * others, and these lines are shown in terminals and given to paste.
+ */
+const shownLines = (text) => plain(text).split(/\r\n|\r|\n/).map((line) => line.replaceAll('\t', '  ').replace(/[\p{Cc}\p{Cf}]+/gu, ''));
+/** And without what fastlane puts in front of each one. */
+const linesOf = (text) => shownLines(text).map((line) => line.replace(/^(?:[A-Z]+ )?\[[\d:. -]{8,24}\]: /, '').replace(/^▸\s*/, '').trim()).filter(Boolean);
+
+/** The last thing that an output says. */
+export const lastLineOf = (text) => linesOf(text.slice(-4000)).at(-1) ?? '';
+
+/** The lines that say why a run failed, from the end of its output. The ones that tell what it was are always there. */
 export function troubleIn(text, max = 8) {
-  const lines = plain(text)
-    .split(/\r\n|\r|\n/)
-    .slice(-500)
-    .map((line) => line.replace(/^\[\d\d:\d\d:\d\d\]: /, '').replace(/^▸\s*/, '').trim())
-    .filter(Boolean);
-  const found = [];
-  lines.forEach((line, i) => {
-    if (!TROUBLE.test(line) || NOISE.test(line)) return;
-    // Gradle says what went wrong on the lines after the heading.
-    const taken = /What went wrong/.test(line) ? lines.slice(i + 1, i + 4).filter((next) => !NOISE.test(next)) : [line];
-    for (const one of taken) if (!found.includes(one)) found.push(one);
-  });
-  return (found.length ? found : lines.slice(-3)).slice(-max).map((line) => line.slice(0, 400)).join('\n');
+  const lines = linesOf(text).slice(-FAR);
+  const found = new Set();
+  for (let i = Math.max(0, lines.length - NEAR); i < lines.length; i++) {
+    if (!TROUBLE.test(lines[i]) || NOISE.test(lines[i])) continue;
+    const [, after] = HEADINGS.find(([heading]) => heading.test(lines[i])) ?? [null, 0];
+    // The one of Gradle says nothing on its own.
+    if (!/What went wrong/.test(lines[i])) found.add(i);
+    for (let j = i + 1; j < lines.length && j <= i + after && !/^\* |^BUILD FAILED/.test(lines[j]); j++) if (!NOISE.test(lines[j])) found.add(j);
+  }
+  // What goes away on its own, like a cut of the network, may have been solved before something else went wrong.
+  const failure = lines.findLastIndex((line) => /^FAILURE:/.test(line));
+  const last = failure < 0 ? lines.length - 80 : failure - 60;
+  const telling = tellingLines(lines, (i) => found.has(i) && i >= last);
+  const once = (list) => [...new Map(list.map((i) => [lines[i], i])).values()];
+  const rest = once([...found].filter((i) => !telling.includes(i) && (i >= last || !goesAway(lines[i]))));
+  const picked = telling.length || rest.length ? [...telling, ...rest.slice(-Math.max(1, max - telling.length))] : lines.map((_, i) => i).slice(-3);
+  return once(picked.sort((a, b) => a - b)).map((i) => lines[i].slice(0, 500)).join('\n');
+}
+
+/**
+ * The part of an output that is worth reading to know why it failed: from a bit before what `error` says to the end.
+ * When that is too much, what is around it and how it ended.
+ */
+export function relevantPart(text, error = '', { most = 160, size = 16_000 } = {}) {
+  const lines = shownLines(text).map((line) => line.trimEnd().slice(0, 1000)).filter((line) => line.trim() && !/> Task \S+ (?:UP-TO-DATE|NO-SOURCE|FROM-CACHE|SKIPPED)$/.test(line)).slice(-FAR);
+  const [first] = (error ?? '').split('\n');
+  const at = first ? lines.findIndex((line) => line.includes(first)) : -1;
+  const from = at < 0 ? lines.length - most : Math.max(0, at - 30);
+  const part = lines.length - from <= most ? lines.slice(Math.max(0, from)) : [...lines.slice(from, from + most - 41), '…', ...lines.slice(-40)];
+  let left = size;
+  const kept = [];
+  // What comes last says how it ended: if something doesn't fit, it is what was before.
+  for (const line of part.reverse()) {
+    if ((left -= line.length + 1) < 0) break;
+    kept.unshift(line);
+  }
+  return kept.join('\n');
 }

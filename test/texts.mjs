@@ -145,6 +145,8 @@ const SAME = new Set([
   'Android', 'Android {0}', 'App Store', 'App Store Connect', 'App: {0}', 'Apps', 'Bun', 'Bundler', 'Capacitor', 'Carthage', 'Cartfile', 'Chrome', 'Debug', 'Edge', 'Expo', 'Firefox', 'Flavor', 'Flutter', 'Gemfile',
   'Google Play', 'Homebrew', 'Issuer ID', 'Java', 'Key ID', 'Kotlin Multiplatform', 'Linux', 'Mac', 'No', 'Node', 'Podfile', 'Pods', 'React Native', 'Release', 'Safari', 'Scheme', 'Team ID', 'Testers', 'Tuist', 'Windows', 'Xcode', 'Yarn',
   'Claude Code', 'Codex', 'Gemini CLI', 'claude auth login', 'codex login', 'Notification', 'fastlane-gui open', 'fastlane-gui reset-password', 'fastlane ios screenshots', 'iOS {0}', '\nPanel: {0}', 'closed {0}',
+  // Commands, to run as they are.
+  'npm install', 'pnpm install', 'yarn install', 'bun install', 'pod install', 'pod repo update', 'brew install openjdk@{0}', 'sudo xcodebuild -license', 'sudo xcode-select -s /Applications/Xcode.app', 'xcodebuild -downloadPlatform iOS',
 ]);
 
 /** What is still only in English: [text, files]. */
