@@ -13,7 +13,7 @@ import { keepRun, S } from './state.js';
 
 /** The answers to one question: side by side when they fit, or in a list. */
 function choice(input, value, onChange) {
-  const few = input.options.length <= 4 && input.options.reduce((sum, option) => sum + t(option.label).length, 0) <= 46;
+  const few = input.options.length <= 4 && input.options.reduce((sum, option) => sum + t(option.label).length, 0) <= 36;
   const control = few
     ? segmented(input.options, value, onChange, input.label)
     : h('select', { 'aria-label': input.label, onchange: (event) => onChange(event.target.value) }, input.options.map((option) => h('option', { value: option.value, selected: option.value === value }, option.label)));

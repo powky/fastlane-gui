@@ -26,16 +26,17 @@ const PRODUCTION_FROM = {
     { value: 'beta', label: 'Open testing', help: 'The newest version that anybody can already try from Google Play.' },
   ],
 };
-/** What a release in stages is, said with its number: whoever comes here for the first time doesn't have to know it. */
-const partOf = (n) => `Google gives it to ${n} of every 100 people who have the app, and the rest wait. You raise it when you see that it goes well.`;
+/** How many people each part of a release in stages is. */
+const PARTS = { 5: '5 of every 100 people who have the app.', 10: '10 of every 100 people who have the app.', 25: '1 of every 4 people who have the app.', 50: 'Half of the people who have the app.' };
+const parts = (...all) => all.map((n) => ({ value: String(n), label: `${n}%`, help: PARTS[n] }));
 const ROLLOUT = {
-  id: 'rollout', type: 'choice', label: 'Who gets it', default: '10', help: 'If the version before is still going out little by little, this one takes its place.',
-  options: [...[5, 10, 25, 50].map((n) => ({ value: String(n), label: `${n}%`, help: partOf(n) })), { value: '100', label: 'Everyone', help: 'All of them at once. If something is wrong with it, everyone has it.' }],
+  id: 'rollout', type: 'choice', label: 'Who gets it', default: '10', options: [...parts(5, 10, 25, 50), { value: '100', label: 'Everyone', help: 'All of them at once.' }],
+  help: 'With a percentage, the rest wait until you give it to more: if something is wrong with it, few people have it. When the version before is still going out like that, this one takes its place.',
 };
 const ROLLOUT_TO = {
-  id: 'to', type: 'choice', label: 'Who gets it', default: '50', help: 'It can only grow: whoever already got it keeps it. One that was stopped goes on from here too.',
+  id: 'to', type: 'choice', label: 'Who gets it', default: '50', help: 'It can only grow: whoever already has it keeps it, and the rest wait. One that was stopped goes on from here too.',
   options: [
-    ...[10, 25, 50].map((n) => ({ value: String(n), label: `${n}%`, help: partOf(n) })), { value: '100', label: 'Everyone', help: 'It ends here: everyone who has the app gets it.' },
+    ...parts(10, 25, 50), { value: '100', label: 'Everyone', help: 'It ends here: all the people who have the app get it.' },
     { value: 'halt', label: 'Nobody else', help: 'It stops. Whoever has it keeps it, nobody else gets it, and you can go on with it another day.' },
   ],
 };
@@ -100,7 +101,7 @@ export const RECIPES = {
   // The rest of the way, for a version that testers already have. They only talk to the stores: nothing is built.
   'google-play-production': {
     lane: ['android', 'google_play_production'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Release it', label: 'Google Play production',
-    description: 'Takes a version from your testers to everyone, without building it again. It can go out little by little: first to a part of the people, and then to more.', needs: ['google'], bumps: [], phases: 'google-production', files: [],
+    description: 'Takes a version from your testers to everyone, or to a part of the people first, without building it again. Google reviews it before it goes out: it usually takes hours, and sometimes days.', needs: ['google'], bumps: [], phases: 'google-production', files: [],
     inputs: [PRODUCTION_FROM, ROLLOUT, { id: 'notes', type: 'text', label: "What's new", help: 'Leave it empty and it goes out with what it already says to your testers.', max: NOTES_LIMIT.android }], asks: [], inside: false, later: true,
   },
   'google-play-rollout': {
