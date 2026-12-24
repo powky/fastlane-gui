@@ -84,6 +84,8 @@ const MIGRATIONS = [
     PRIMARY KEY (app, version, platform)
   );
   `,
+  // What was known of a job when it was asked: its versions, its code, and what was missing on the Mac.
+  'ALTER TABLE runs ADD COLUMN asked TEXT;',
 ];
 
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -95,14 +97,14 @@ const KEEP_NOTES = 100;
 
 const RUN_COLUMNS =
   'id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, approved_at, started_at, ended_at, ' +
-  'exit_code, cancel_requested, command, phases, note, bumps, before, after, git, estimate_ms, error, log_size';
+  'exit_code, cancel_requested, command, phases, note, bumps, before, after, git, estimate_ms, error, log_size, asked';
 
 /** Fields a run can change, by their name outside the database. */
 const RUN_FIELDS = {
   status: 'status', approvedAt: 'approved_at', startedAt: 'started_at', endedAt: 'ended_at', exitCode: 'exit_code', cancelRequested: 'cancel_requested',
-  command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error',
+  command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error', asked: 'asked',
 };
-const RUN_JSON = new Set(['phases', 'before', 'after', 'git']);
+const RUN_JSON = new Set(['phases', 'before', 'after', 'git', 'asked']);
 
 export class Store {
   constructor(file, { now = Date.now } = {}) {
@@ -289,11 +291,11 @@ export class Store {
 
   addRun(run) {
     this.sql(
-      `INSERT INTO runs (id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, bumps, estimate_ms)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO runs (id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, bumps, estimate_ms, asked)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       run.id, run.app, run.action, run.label, run.group, run.platform, run.audience, run.place, JSON.stringify(run.inputs), run.status, run.requestedBy,
-      run.requestedAt, JSON.stringify(run.bumps), this.estimate(run.app, run.action),
+      run.requestedAt, JSON.stringify(run.bumps), this.estimate(run.app, run.action), run.asked ? JSON.stringify(run.asked) : null,
     );
     return this.run(run.id);
   }
@@ -350,6 +352,16 @@ export class Store {
        WHERE id IN (SELECT max(id) FROM runs WHERE app = ? AND status NOT IN ('waiting', 'queued', 'running', 'expired') GROUP BY action)`,
     ).all(app);
     return Object.fromEntries(rows.map((r) => [r.action, { id: r.id, status: r.status, at: r.at }]));
+  }
+
+  /**
+   * What each action of an app was asked with the last time, from wherever it was: { 'google-play': { track: 'internal' } }.
+   * The next one starts from there, on any device.
+   */
+  answers(app) {
+    const rows = this.sql('SELECT action, inputs, asked FROM runs WHERE id IN (SELECT max(id) FROM runs WHERE app = ? GROUP BY action)').all(app);
+    // Before jobs kept what was known of them, «without a profile» was only what nobody had changed: it isn't an answer.
+    return Object.fromEntries(rows.map((row) => [row.action, Object.fromEntries(Object.entries(parse(row.inputs, {})).filter(([, value]) => value !== '' || row.asked !== null))]));
   }
 
   /** The mean of the last three times an action ended well. */
@@ -460,5 +472,6 @@ function readRun(row) {
     estimateMs: row.estimate_ms,
     error: row.error,
     logSize: row.log_size,
+    asked: parse(row.asked),
   };
 }

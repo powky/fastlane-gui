@@ -7,10 +7,12 @@
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
 //   DEMO_ASLEEP=1      the Mac goes to sleep once everything is there, to see the pages without it
+//   DEMO_MOVED=1       somebody goes on working after asking for the update that waits for a yes
 //   DEMO_FIRST=1       the first day: one app that only gets built, and no account in any store
 //   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
 //   DEMO_LAN=container as one in Docker, which is open to the network and doesn't know its own address
 //
+// Roast is made with Flutter, which this Mac doesn't have: installing it from the page is part of the demo.
 // The account of Roast doesn't get into Google Play any more: «Check it», in its Configure, says so.
 
 import { execFileSync } from 'node:child_process';
@@ -172,7 +174,7 @@ if (BIG) {
     links: [{ label: 'Play Console', url: 'https://play.google.com/console' }, { label: 'App Store Connect', url: 'https://appstoreconnect.apple.com' }, { label: say('OTA panel', 'Panel de OTA'), url: 'https://example.com/ota' }],
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: last, ios: last },
     actions: [
-      action('release-android', 'release', 'Android → Play', say('Builds the AAB on this Mac and uploads it to the internal track of Google Play.', 'Compila el AAB en esta Mac y lo sube a la pista interna de Google Play.'), { ...release, platform: 'android', bumps: ['android'] }),
+      action('release-android', 'release', 'Android → Play', say('Builds the AAB on this Mac and uploads it to internal testing on Google Play.', 'Compila el AAB en esta Mac y lo sube a la prueba interna de Google Play.'), { ...release, platform: 'android', bumps: ['android'] }),
       action('release-ios', 'release', 'iOS → TestFlight', say('Raises the build number, regenerates ios/, archives it and uploads it to TestFlight.', 'Sube el número de build, regenera ios/, archiva y sube a TestFlight.'), { ...release, platform: 'ios', bumps: ['ios'] }),
       action('release-both', 'release', say('Both stores', 'Las dos tiendas'), say('Android first, which takes minutes, and then iOS.', 'Android primero, que tarda minutos, y después iOS.'), { ...release, platform: 'both', bumps: ['android', 'ios'] }),
       action('build-android', 'build', say('AAB for the store', 'AAB de tienda'), say('Builds and signs harbor.aab without uploading it anywhere.', 'Compila y firma harbor.aab sin subirlo a ningún lado.'), { platform: 'android' }),
@@ -421,8 +423,8 @@ past(9 * 24 + 1, 'roast', 'google-play', 'failed', 3.4, { version: '1.8.0', andr
 past(9 * 24, 'roast', 'google-play', 'ok', 5.2, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, files: [['roast-cafe-1.8.0-40.aab', 'aab', 24118920]] });
 past(25 * 24, 'trail', 'google-play-production', 'ok', 0.3, { version: '2.2.0', android: 55, inputs: { from: 'internal', rollout: '100' } });
 past(50, 'trail', 'testflight', 'ok', 12.4, { version: '2.3.0', ios: 61, files: [['trail-2.3.0-61.ipa', 'ipa', 41250113]] });
-past(49, 'trail', 'google-play', 'ok', 6.6, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, files: [['trail-2.3.0-57.aab', 'aab', 38412907]] });
-past(28, 'trail', 'android-build', 'ok', 4.1, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all' }, branch: 'develop', files: [['trail-2.3.0-57.apk', 'apk', 61240118]] });
+past(49, 'trail', 'google-play', 'ok', 6.6, { version: '2.3.0', android: 57, inputs: { track: 'internal', profile: 'production' }, files: [['trail-2.3.0-57.aab', 'aab', 38412907]] });
+past(28, 'trail', 'android-build', 'ok', 4.1, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all', profile: 'staging' }, branch: 'develop', files: [['trail-2.3.0-57.apk', 'apk', 61240118]] });
 for (let i = 0; BIG && i < 26; i++) {
   const [id, bump] = [['release-both', 'both'], ['release-android', 'android'], ['release-ios', 'ios']][i % 3];
   past(300 - i * 9, 'harbor', id, i % 7 === 3 ? 'failed' : 'ok', 6 + (i % 5) * 2.3, { version: i < 14 ? '2.3.1' : '2.4.0', ...(bump === 'ios' ? {} : { android: 9 + i }), ...(bump === 'android' ? {} : { ios: 4 + i }), ...(i % 7 === 3 ? { error: "error: the argument '--skip-on-conflict' cannot be used multiple times\nFAILURE: Build failed with an exception.\nExecution failed for task ':app:uploadNativeSymbolsRelease'." } : { files: [[`harbor-${i}.aab`, 'aab', 64040000 + i * 12345]] }) });
@@ -442,6 +444,14 @@ if (!asks) {
 await agent.start();
 while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50));
 panel.store.orderApps(['trail', 'roast', ...(BIG ? ['harbor'] : [])]);
+// Something for everybody, asked from a terminal, with two files that are in no commit: it waits for whoever opens the page.
+await fetch(`http://127.0.0.1:${PORT}/api/runs`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'trail', action: 'ota' }) });
+if (process.env.DEMO_MOVED) {
+  write('dev/trail/map.txt', 'x');
+  for (const args of [['add', 'map.txt'], ['commit', '-q', '-m', say('fix(map): wrong names in two parks', 'fix(mapa): nombres mal puestos en dos parques')]]) execFileSync('git', ['-C', path.join(box, 'dev/trail'), '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args]);
+  write('dev/trail/change-2.txt', '');
+  await agent.sync();
+}
 // Somebody already looked at each app, so the list knows what is going on in the stores.
 await Promise.all(definitions.map(({ id }) => fetch(`http://127.0.0.1:${PORT}/api/apps/${id}/stores`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })));
 if (process.env.DEMO_ASLEEP) {

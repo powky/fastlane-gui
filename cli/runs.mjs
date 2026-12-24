@@ -4,13 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { askedWith, bytes, duration, isActive, notesOf as textOf, STATUS, versionOf, when } from '../shared/format.mjs';
-import { t } from '../shared/i18n.mjs';
+import { approvalOf, NO_NOTES, sentenceOf } from '../shared/going.mjs';
+import { t, written } from '../shared/i18n.mjs';
+import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
+import { writtenElsewhere } from '../shared/notes.mjs';
 import { plain } from '../shared/phases.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
 import { storeFactsOf } from './stores.mjs';
-import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yes } from './text.mjs';
+import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yellow, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
 const STILL_GOING = 4;
@@ -106,40 +109,109 @@ function report(run) {
   for (const file of run.artifacts) say(`  ${file.name}, ${bytes(file.size)}`);
 }
 
-/** The text that goes out with it, which nobody may have read yet. */
+/** The text that goes out with it, which nobody may have read yet, or that there is none. */
 function showNotes(run) {
-  const text = textOf(apps.get(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
+  const action = apps.get(run.app)?.actions.find((a) => a.id === run.action);
+  const text = textOf(action, run.inputs);
   if (text) say(`${dim(`${t("What's new")}:`)}\n${text.split('\n').map((one) => `  ${one}`).join('\n')}`);
+  else if (action?.inputs.some((input) => input.type === 'notes')) say(yellow(`${t("What's new")}: ${t(NO_NOTES)}`));
+}
+
+const LOOK = { strong: bold, sub: dim, wait: yellow };
+/** Facts in two columns, with the words of the page. */
+function showFacts(facts) {
+  const wide = Math.max(0, ...facts.map(({ label }) => t(label).length));
+  for (const { label, lines } of facts) {
+    const all = lines.flatMap((line) => written(line).split('\n').map(LOOK[line.kind] ?? String));
+    all.forEach((one, i) => say(`  ${(i ? '' : t(label)).padEnd(wide)}  ${one}`));
+  }
+}
+
+/** What a person has to know to say yes to a run, as the page shows it: { facts, moved, ahead, seen, online }. */
+async function approvalNow(run) {
+  // The folder can have changed a moment ago, and what goes out is how it is now.
+  await client.post('/api/refresh').catch(() => {});
+  const { agent, active } = await loadState();
+  const about = approvalOf(run, apps.get(run.app), { active, nameOf });
+  const ofStore = (await storeFactsOf(run)).map(([label, text], i) => ({ id: `store-${i}`, label, lines: [{ text }] }));
+  return { ...about, facts: [...about.facts, ...ofStore], online: agent.online };
+}
+
+/** In what the code is no longer the one that was asked for, with the commits that came and the ones that are gone. */
+async function showMoved(run, moved) {
+  if (!moved.length) return;
+  say(yellow(`! ${t('It is no longer as it was when it was asked. What goes out is how it is now.')}`));
+  for (const one of moved) say(`  ${written(one)}`);
+  const { came = [], gone = [] } = await client.get(`/api/runs/${run.id}/moved`).catch(() => ({}));
+  for (const one of came) say(`  ${dim(`+ ${one.commit.slice(0, 7)}`)}  ${one.subject}`);
+  for (const one of gone) say(`  ${dim(`- ${one.commit.slice(0, 7)}`)}  ${one.subject}`);
 }
 
 /** What reaches everyone needs a person's yes. It is asked at the keyboard, so no program gives it by accident. */
 async function permit(run) {
-  const about = [inputsOf(run), versionOf(run)].filter(Boolean).join(', ');
-  say(`${bold(nameOf(run.app))}: ${t(run.label)}${about ? ` (${about})` : ''}`);
-  for (const [label, text] of await storeFactsOf(run)) say(`${dim(`${t(label)}:`)} ${t(text)}`);
-  showNotes(run);
-  if (!(await yes('This reaches everyone. Publish it?', false))) return false;
-  ({ run } = await client.post(`/api/runs/${run.id}/approve`, { person: true }));
-  return run;
+  for (;;) {
+    const { facts, moved, ahead, seen, online } = await approvalNow(run);
+    say(`${bold(nameOf(run.app))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(`${run.id}, ${t(when(run.requestedAt))}`)}`);
+    showFacts(facts);
+    await showMoved(run, moved);
+    if (!online) say(yellow(`! ${t('Your Mac is offline: this is what it said last.')}`));
+    else if (ahead) say(dim(written(ahead)));
+    if (!(await yes('This reaches everyone. Publish it?', false))) return false;
+    try {
+      return (await client.post(`/api/runs/${run.id}/approve`, { person: true, seen })).run;
+    } catch (error) {
+      if (!error.body?.changed) throw error;
+      say(`\n${yellow(`! ${t(error.message)}`)}`);
+    }
+  }
 }
 
 /** The text that a branch goes out with is the one of its version. The one of the folder, the panel already knows. */
 async function withNotes(app, action, inputs) {
   const box = action.inputs.find((input) => input.type === 'notes');
   if (!box || !inputs.branch || inputs[box.id] !== undefined) return inputs;
-  const { version } = await versionOfBranch(app, inputs.branch);
-  const text = (await notesOf(app, version))[action.platform ?? 'both']?.text;
-  return text ? { ...inputs, [box.id]: text } : inputs;
+  const { ref, version } = await versionOfBranch(app, inputs.branch);
+  const platform = action.platform ?? 'both';
+  const { notes, writing = [] } = await notesOf(app, version);
+  if (writing.some((one) => one.platform === platform)) beingWritten(app, box);
+  const note = notes[platform];
+  if (!note?.text) return inputs;
+  const elsewhere = writtenElsewhere(note, { here: app.options.branches.find((one) => one.value === ref)?.label, version, shared: version === (app.versions.version ?? '') });
+  if (elsewhere) console.error(yellow(`! ${written(elsewhere)}`));
+  return { ...inputs, [box.id]: note.text };
+}
+
+const beingWritten = (app, box) => fail(`What's new is being written now. Wait and read it with: fastlane-gui notes ${app.id}. To publish without it, add --${box?.id ?? 'notes'} ""`, 1, { writing: true });
+
+/** Why it didn't start, with the way out. */
+function explain(error, app, action) {
+  const { run, input: id, missing, install, writing } = error.body ?? {};
+  if (writing) beingWritten(app, action.inputs.find((input) => input.type === 'notes'));
+  if (missing) {
+    const [{ how, link: page }] = missing.filter((one) => one.how || one.link).concat({});
+    fail(install ? `${error.message}. Install it with: ${install}` : [`${t(error.message)}.`, t(how), page].filter(Boolean).join(' '), 1, { missing: missing.map((one) => one.id), install });
+  }
+  const input = action.inputs.find((one) => one.id === id);
+  if (error.status === 400 && input?.type === 'choice') {
+    const options = input.options.map(({ value, help }) => ({ value: value || 'none', help: help ? t(help) : null }));
+    if (json) fail(error.message, 2, { input: id, options });
+    console.error(t(error.message));
+    for (const { value, help } of options) console.error(`  --${id} ${value}${help ? `  ${dim(help)}` : ''}`);
+    process.exit(2);
+  }
+  if (run && !json) console.error(t(`To follow it: fastlane-gui follow ${run}`));
+  fail(error.message, error.status === 400 ? 2 : 1, { ...(run ? { run } : {}), ...(id ? { input: id } : {}) });
 }
 
 async function launch(app, action, given, { detach, log, limit }) {
   const inputs = await withNotes(app, action, given);
+  const { maybe } = lacksOf(app, action);
+  if (maybe.length && !json) console.error(yellow(`! ${t(`${reasonOf(maybe)}, and this may need it`)}${installOf(maybe) ? `: ${installOf(maybe)}` : ''}`));
   let run;
   try {
     ({ run } = await client.post('/api/runs', { app: app.id, action: action.id, inputs }));
   } catch (error) {
-    if (error.body?.run && !json) console.error(t(`To follow it: fastlane-gui follow ${error.body.run}`));
-    fail(error.message, error.status === 400 ? 2 : 1, error.body?.run ? { run: error.body.run } : {});
+    explain(error, app, action);
   }
   if (detach) {
     process.exitCode = run.status === 'waiting' ? EXIT.waiting : 0;
@@ -155,6 +227,7 @@ async function launch(app, action, given, { detach, log, limit }) {
     run = allowed;
   } else if (!json) {
     say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
+    say(written(sentenceOf(app, action, run.inputs, { code: run.asked?.git, versions: run.asked?.versions })));
     showNotes(run);
   }
   return followRun(run, { log, limit });
@@ -212,7 +285,11 @@ export const RUNS = {
     await loadState();
     const run = await theRun(id, (state) => state.active.find((one) => one.status === 'waiting'));
     if (run.status !== 'waiting') fail('It no longer waits for permission');
-    if (!isPerson()) fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting);
+    if (!isPerson()) {
+      // Whoever can't say yes can still tell the person what it is about.
+      const { facts, moved } = await approvalNow(run);
+      fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting, { run: run.id, facts: facts.map(({ id, label, lines }) => ({ id, label: t(label), text: lines.map(written).join('\n') })), moved: moved.map(written) });
+    }
     const allowed = await permit(run);
     if (!allowed) return say(t(`It goes on waiting. To take it out: fastlane-gui cancel ${run.id}`));
     return followRun(allowed);

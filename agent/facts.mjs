@@ -132,6 +132,15 @@ function platformsOf(app, project) {
   return used.length ? used : project.platforms;
 }
 
+/** The programs that an app needs, each one with whether it is there and which platform asks for it. */
+export function toolsOf(app, project, toolbox) {
+  if (!project || !toolbox?.known) return [];
+  const bundled = app.actions.some((action) => action.command[0] === 'bundle');
+  // The ready-made actions go with the fastlane of this Mac, also in a project that brings its own.
+  const own = bundled && app.actions.some((action) => action.recipe) ? { fastlane: {} } : {};
+  return toolbox.report({ ...own, ...needsOf({ ...project, bundled }, platformsOf(app, project)) }, project.kind);
+}
+
 /** How a project is read when nobody says otherwise. The agent does it in a thread apart: see reader.mjs. */
 const HERE = {
   project: projectIn, branches: async (folder) => branchesFromFiles(folder), head: async (folder) => headFromFiles(folder),
@@ -152,10 +161,9 @@ export async function factsOf(app, { accounts = [], last = {}, toolbox = null, r
   const [project, git, branches, versions] = await Promise.all([
     reader.project(folder).catch((error) => ((problem = `Couldn't read that project: ${error.message}`), null)), ask ? gitOf(folder) : reader.head?.(folder).catch(() => null), branchesNow, versionsNow(app, last, reader),
   ]);
-  const bundled = app.actions.some((action) => action.command[0] === 'bundle');
   return {
     // A lane of ours that doesn't know the flavors would build whatever came first.
     ...(problem && depends(app) ? { problem } : {}), versions, git: git ?? null, keys: keysOf(app, accounts), iconHash: iconHash(app), kind: project?.kind ?? null, options: { ...project?.options, branches },
-    tools: project && toolbox?.known ? toolbox.report(needsOf({ ...project, bundled }, platformsOf(app, project))) : [], addons: addonsOf(app, project, toolbox?.known),
+    tools: toolsOf(app, project, toolbox), addons: addonsOf(app, project, toolbox?.known),
   };
 }

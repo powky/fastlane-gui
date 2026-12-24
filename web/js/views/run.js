@@ -3,6 +3,7 @@
 import { bytes, duration, isActive, notesOf, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
+import { approvalFacts } from '../approval.js';
 import { askToRun } from '../ask.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
 import { terminal, textOf, watch } from '../log.js';
@@ -102,6 +103,7 @@ export function runView([id]) {
       aside,
       h('div', { class: 'state' }, badge(run.status), h('div', {}, h('span', { class: 'strong' }, STATUS[run.status]), (run.note || run.endedAt) && time)),
       run.status === 'waiting' && h('p', { class: 'note' }, askedFor(run)),
+      approvalFacts(run),
       run.status === 'running' && !run.note && far.el,
       run.status === 'queued' && h('p', { class: 'note' }, waitingFor(run)),
       run.status === 'running' && (run.note || !S.agent.online) && h('p', { class: 'note' }, S.agent.online ? run.note : "Your Mac went offline. The job goes on there, and this catches up when it's back."),

@@ -15,6 +15,7 @@ import { checkDefinition as check, trimDefinition } from '../shared/definition.m
 import { PRESETS } from '../shared/phases.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
+import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -123,7 +124,8 @@ mkdir -p out; echo "$code" > out/shop.aab
   ({ port } = server.address());
   socket = http.createServer(panel.handle).on('connection', (connection) => (connection.fromSocket = true));
   await new Promise((resolve) => socket.listen(path.join(base, 'panel.sock'), resolve));
-  agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, ...GIT, PATH: `${tools}:${process.env.PATH}` }, confirm: async (title, text) => (asked.push(text), allow), log: () => {} });
+  const programs = programsIn(path.join(box, 'programs'));
+  agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...programs, ...GIT, PATH: `${tools}:${programs.PATH}` }, confirm: async (title, text) => (asked.push(text), allow), log: () => {} });
   await agent.start();
   await until(() => agent.connected, 'the agent');
   const { code } = await (await fetch(`http://127.0.0.1:${port}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json();
@@ -408,7 +410,8 @@ test('the command of the terminal does it all too', async () => {
   write(path.join(base, 'config.json'), { token: TOKEN, tunnel: false, language: 'en', source: ROOT });
   const cli = (...args) => new Promise((resolve) => execFile(process.execPath, [path.join(ROOT, 'bin/fastlane-gui'), ...args], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1' } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, out: stdout + stderr })));
   assert.match((await cli('branches', 'shop')).out, /feat\/pay {2}[0-9a-f]{9} {2}/);
-  const built = await cli('run', 'shop', 'signed', '--branch', 'feat/pay', '--flavor', 'dev', '--format', 'apk');
+  // What it doesn't say is as the last time, which was for recent phones and with a profile.
+  const built = await cli('run', 'shop', 'signed', '--branch', 'feat/pay', '--flavor', 'dev', '--format', 'apk', '--phones', 'all', '--profile', 'none');
   assert.equal(built.code, 0, built.out);
   assert.match(built.out, /Signed Android app \(dev, feat\/pay\)/);
   assert.match((await cli('projects')).out, /Shop {2}expo {2}.*already there \(shop\)/);

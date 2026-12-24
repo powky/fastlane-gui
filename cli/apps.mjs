@@ -7,6 +7,7 @@ import { ADDONS } from '../shared/addons.mjs';
 import { GROUPS } from '../shared/definition.mjs';
 import { duration, PLATFORM, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
+import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { KINDS, NEEDS, RECIPES, recipesFor } from '../shared/recipes.mjs';
 import { choiceOf, REACH, suggested } from '../shared/tasks.mjs';
 import { expand, tilde } from '../agent/config.mjs';
@@ -204,20 +205,26 @@ export const APPS = {
   async actions([id]) {
     await loadState();
     const app = theApp(id);
-    if (json) return answer(app.actions);
+    /** What stops an action, and what it may lack: { keys, tools, maybe }, by their ids. */
+    const lacking = (action) => Object.fromEntries(Object.entries(lacksOf(app, action)).map(([name, list]) => [name, list.map(({ id: one }) => one)]));
+    if (json) return answer(app.actions.map((action) => ({ ...action, missing: lacking(action) })));
     for (const action of app.actions) {
       if (action.hidden) continue;
-      const missing = missingKeys(app, app.keys.filter((key) => action.keys.includes(key.id)));
+      const { keys, tools, maybe } = lacksOf(app, action);
       const tags = [
         action.platform && t(PLATFORM[action.platform]), action.audience && t({ testers: 'reaches testers', everyone: "reaches everyone: it waits for a person's yes" }[action.audience]), action.estimateMs && `~${duration(action.estimateMs)}`,
-        missing.length && t(`Missing ${missing.join(', ')}`),
+        keys.length && t(`Missing ${missingKeys(app, keys).join(', ')}`),
       ].filter(Boolean);
       say(`${bold(action.id)}  ${t(action.label)}${tags.length ? dim(`  (${tags.join('; ')})`) : ''}`);
       if (action.description) say(`    ${t(action.description)}`);
+      if (tools.length) say(`    ${yellow('!')} ${t(reasonOf(tools))}${installOf(tools) ? `: ${installOf(tools)}` : ''}`);
+      if (maybe.length) say(`    ${dim(t(`${reasonOf(maybe)}, and this may need it`))}`);
       for (const input of action.inputs) {
         if (input.type === 'branch') say(`    --branch ${dim(t(`one of ${input.options.length}: fastlane-gui branches ${app.id}`))}`);
-        else if (input.type === 'choice') say(`    --${input.id} ${input.options.map((o) => o.value || '""').join('|')} ${dim(t(`(default ${input.default || '""'})`))}`);
-        else say(`    --${input.id} "${t(input.label)}"${input.required ? '' : dim(` (${t('optional')})`)}`);
+        else if (input.type === 'choice') {
+          const start = input.default || 'none';
+          say(`    --${input.id} ${input.options.map((o) => o.value || 'none').join('|')} ${dim(t(input.default === null ? '(say one: nobody has chosen it yet)' : input.default === input.usual ? `(default ${start})` : `(the last time, ${start})`))}`);
+        } else say(`    --${input.id} "${t(input.label)}"${input.required ? '' : dim(` (${t('optional')})`)}`);
       }
     }
   },

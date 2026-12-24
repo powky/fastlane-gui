@@ -8,12 +8,13 @@ See and run
   fastlane-gui actions <app>            what an app can do, and the inputs of each thing
   fastlane-gui run <app> <action>       run it and follow it to the end; its inputs go as options:
                                           fastlane-gui run my-app android-build --format apk --flavor staging --branch main
+                                          what you don't say is as the last time, and the code is your folder as it is
         --for <seconds>                   follow it only for that long; it goes on, and this ends with 4
         --detach                          run it and come back right away
         --log                             show all the output, not only the steps
   fastlane-gui follow <id> [--for <seconds>]   follow one that is already going
   fastlane-gui again <id>               run it again as it was asked; what you add changes only that
-  fastlane-gui approve <id>             say yes to one that reaches everyone
+  fastlane-gui approve <id>             read what goes out in one that reaches everyone, and say yes to it
   fastlane-gui cancel <id>              cancel it, or take it out of the queue
   fastlane-gui logs <id> [lines]        the end of its output (80 lines)
   fastlane-gui files <id> [folder]      download the APK, the AAB or the IPA it left
@@ -98,12 +99,13 @@ Ver y correr
   fastlane-gui actions <app>            lo que puede hacer una app y los datos que lleva cada cosa
   fastlane-gui run <app> <acción>       lo lanza y lo sigue hasta que termina; sus datos van como opciones:
                                           fastlane-gui run mi-app android-build --format apk --flavor staging --branch main
+                                          lo que no digas va como la última vez, y el código es tu carpeta como está
         --for <segundos>                  lo sigue solo ese rato; él continúa, y esto termina con 4
         --detach                          lo lanza y vuelve enseguida
         --log                             enseña toda la salida, no solo los pasos
   fastlane-gui follow <id> [--for <segundos>]   sigue uno que ya está en marcha
   fastlane-gui again <id>               lo corre otra vez como se pidió; lo que agregues cambia solo eso
-  fastlane-gui approve <id>             da el sí a uno que le llega a todo el mundo
+  fastlane-gui approve <id>             lee qué sale en uno que les llega a todos, y le da el sí
   fastlane-gui cancel <id>              lo cancela o lo saca de la cola
   fastlane-gui logs <id> [líneas]       el final de su salida (80 líneas)
   fastlane-gui files <id> [carpeta]     baja el APK, el AAB o el IPA que dejó
