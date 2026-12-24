@@ -121,7 +121,7 @@ const WHY = {
     }),
     invite: (app) => ({
       title: `Google Play doesn't let it into ${app}`,
-      text: "Press “Invite new users” and paste the email of that account. In “App permissions”, add only this app and mark “Release apps to testing tracks”: with that one it can't publish to everyone. At the end, “Invite user”.",
+      text: "Press “Invite new users” and paste the email of that account. In “App permissions”, add only this app and mark “Release apps to testing tracks”: with that one it can't publish to everyone. To do that from here too there is “Release to production, exclude devices, and use Play App Signing”, and to change its page in the store, “Manage store presence”. At the end, “Invite user”.",
       note: 'If you just did, Google can take a while to count it: up to 48h.', link: LINKS.users, does: 'email',
     }),
     first: (app) => ({ title: `Google Play doesn't know ${app} yet`, text: 'Its first version goes up by hand, in Play Console. From the second one on, it goes out from here.', note: 'If it is there already, it is under another package name: look at it in Play Console.', link: LINKS.play, does: 'first' }),

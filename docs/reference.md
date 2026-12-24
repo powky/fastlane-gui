@@ -38,7 +38,7 @@ save it, and if it has a mistake, the panel says which one without losing the ap
 
 With **`recipe`** it is one of the ready-made ones: `google-play`, `testflight`, `android-build`, `ios-build`,
 `ios-simulator`, `google-play-status`, `google-play-production`, `google-play-rollout`, `app-store-review`,
-`app-store-release` or `apple-device`. Only `label`, `description`, `group` and `hidden` can be changed in them. The rest
+`app-store-release`, `apple-device`, `google-play-listing` or `app-store-listing`. Only `label`, `description`, `group` and `hidden` can be changed in them. The rest
 are yours:
 
 | Field | What it is |
@@ -155,7 +155,8 @@ while as building.
 ## Data and backups
 
 - **The panel** keeps its database, the files of the last 4 jobs of each app that left any, and 14 daily backups. On a
-  server they are in `~/.local/share/fastlane-gui`; on a Mac, in `~/.fastlane-gui/panel`.
+  server they are in `~/.local/share/fastlane-gui`; on a Mac, in `~/.fastlane-gui/panel`. The pictures that wait to be
+  published are in `pictures/`, next to the database, and aren't in the backups.
 - **The machine that builds** keeps in `~/.fastlane-gui` your apps, your accounts, the token, where each program is, the
   copies of other branches, the files of the last 12 jobs and 7 backups of the database.
 

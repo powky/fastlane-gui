@@ -92,6 +92,8 @@ cd fastlane-gui
   tienda. El siguiente paso es [un botón en su lugar](#de-tus-testers-a-todo-el-mundo).
 - **Redacta las novedades** de cada versión [con tus commits](#las-novedades-salen-de-tus-commits) y la IA que ya usas, y
   tú tienes la última palabra.
+- **Cambia su ficha en cada tienda**: [los textos y las capturas](#su-ficha-en-cada-tienda) que ve la gente, en cada
+  idioma. Allí no llega nada hasta que lo publicas.
 - **Se llena solo.** Elige la carpeta de una app: su icono, sus identificadores, su versión, su rama y su firma salen de
   ahí.
 - **Saca archivos firmados sin subirlos**: un APK para un teléfono, un AAB, los dos, un IPA, o la app para el simulador.
@@ -262,6 +264,24 @@ El texto es de la versión, así que el próximo build lo encuentra escrito. Va 
 con la versión cuando la mandas a la App Store. Una lane tuya que lea `options[:notes]` u `options[:changelog]` [también
 lo recibe](docs/reference.es.md#los-datos-que-pide).
 
+## Su ficha en cada tienda
+
+El nombre, las descripciones, las palabras clave y las capturas de tu app, en cada idioma y para las dos tiendas, en un
+solo sitio: **Ficha de la tienda**, en la página de la app. El panel trae lo que tiene cada tienda y lo cambias ahí,
+también desde el teléfono. Cuenta los caracteres, avisa de lo que suele hacer que rechacen una ficha, y lleva cada captura
+de la App Store al dispositivo de su tamaño.
+
+Nada llega a la tienda hasta que le das a **Publicar la ficha** y dices que sí a la lista de lo que cambia, con el antes y
+el después. Solo se toca eso, y lo que alguien cambió allí mientras tanto no se pisa. En la App Store los textos van con
+una versión: cuando no hay ninguna que editar, dice qué se puede cambiar ya, que es el texto promocional, y guarda lo
+demás para la próxima.
+
+```bash
+fastlane-gui listing mi-app --export ./listing   # en las carpetas de fastlane, para ti o para tu IA
+fastlane-gui listing mi-app --import ./listing   # toma lo que cambió en ellas
+fastlane-gui run mi-app google-play-listing      # la publica, cuando una persona dice que sí
+```
+
 ## En tu homelab
 
 El panel puede vivir en un server que siempre está encendido, y la Mac se conecta sola a él. Si la Mac duerme, lo que
@@ -311,7 +331,7 @@ y `fastlane-gui accounts check mi-app`.
    de la cuenta de servicio, que el panel te enseña con un botón para copiarlo. Dale solo las apps que va a publicar, y
    solo el permiso **Lanzar apps a los segmentos de pruebas**: con ese no puede publicar en producción. Para llevar
    versiones ahí desde el panel, también necesita **Lanzar a producción, excluir dispositivos y usar la firma de apps de
-   Play**.
+   Play**, y para cambiar su ficha en la tienda, **Gestionar la presencia en Play Store**.
 5. **La primera versión de una app nueva se sube a mano** en Play Console. Hasta entonces la API no la conoce.
 
 Para comprobarlo, corre **Qué hay en Google Play** en la app: no cambia nada.
@@ -406,6 +426,7 @@ fastlane-gui notes mi-app --collect            # las novedades desde la versión
 fastlane-gui run mi-app android-build --format apk --flavor staging --branch main
 fastlane-gui run mi-app google-play --track internal
 fastlane-gui stores mi-app                     # dónde está cada versión, y qué sigue
+fastlane-gui listing mi-app                    # su ficha en cada tienda, y lo que está sin publicar
 fastlane-gui files last ~/Desktop              # baja el archivo que dejó
 fastlane-gui help
 ```
@@ -511,6 +532,8 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
 
 - **Google Play**, con una app de Expo de verdad: se compiló, se firmó y se subió, y Google Play la aceptó en su modo de
   validación, que revisa todo sin publicar.
+- **La ficha de una app en cada tienda**, con el fastlane de verdad contra tiendas inventadas: textos, capturas, un idioma
+  nuevo y las formas en que una tienda dice que no.
 - **La instalación** en macOS, en un server con systemd, en un server con Docker y sin Node, y todo en un solo Linux, que
   además compiló y firmó una app de Android.
 - **Solo con comandos**, como lo haría una IA: en un contenedor sin systemd se instaló, se agregó la app con una llave
@@ -526,8 +549,8 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
 - Una IA redactando el texto de principio a fin. Claude Code, Codex y Gemini CLI aceptan la petición tal como se les
   manda, pero donde se probó ninguno tenía sesión abierta.
 - TestFlight y el IPA firmado, que piden una cuenta de Apple de pago.
-- Llevar una versión a todo el mundo, y dónde está cada una en las tiendas. El fastlane de verdad corrió contra tiendas
-  imitadas con la documentación de Google y de Apple.
+- Llevar una versión a todo el mundo, cambiar su ficha en la tienda, y dónde está cada versión. El fastlane de verdad
+  corrió contra tiendas imitadas con la documentación de Google y de Apple.
 - Una IA explicando un fallo, y el código de un APK con un teléfono de verdad.
 - Kotlin Multiplatform, Tuist y Carthage, que sí reconoce.
 - Instalar el SDK de Android con `doctor --fix`.

@@ -51,7 +51,8 @@ on top of it, for all the apps of a person: they pick one, press **Publish** and
 
 - Expo, React Native, Flutter, Capacitor, Kotlin, Swift and Kotlin Multiplatform. For anything else, a command of their
   own.
-- It publishes to the testing tracks of Google Play and to TestFlight, and takes a version from there to everyone.
+- It publishes to the testing tracks of Google Play and to TestFlight, and takes a version from there to everyone. It also
+  changes the texts and the screenshots of its page in each store.
 - **What reaches everyone waits for the yes of a person.** Nothing gives it for them.
 - **Passwords and keys are never asked for in the page or in a chat, nor shown.** It only knows where their files are.
 - **The panel can't send a command to the Mac**, only the name of an action that is already there.
