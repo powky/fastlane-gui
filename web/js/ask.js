@@ -4,6 +4,7 @@ import { duration } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { api } from './api.js';
+import { devicePicker } from './devices.js';
 import { $, button, h, raw, remember, remembered, swap, toast, write } from './dom.js';
 import { notesBox } from './notes.js';
 import { appIcon, nextVersion, segmented } from './parts.js';
@@ -12,7 +13,7 @@ import { keepRun, S } from './state.js';
 
 /** The answers to one question: side by side when they fit, or in a list. */
 function choice(input, value, onChange) {
-  const few = input.options.length <= 4 && input.options.reduce((sum, option) => sum + t(option.label).length, 0) <= 46;
+  const few = input.options.length <= 4 && input.options.reduce((sum, option) => sum + t(option.label).length, 0) <= 36;
   const control = few
     ? segmented(input.options, value, onChange, input.label)
     : h('select', { 'aria-label': input.label, onchange: (event) => onChange(event.target.value) }, input.options.map((option) => h('option', { value: option.value, selected: option.value === value }, option.label)));
@@ -55,7 +56,7 @@ export const asksFirst = (action) => ['release', 'ota', 'build'].includes(action
  *  run was asked with, and `version` the one it was of: its notes say nothing about a different one. */
 export function askToRun(app, action, given = null, { ask = false, version = null } = {}) {
   // Yesterday's answer is a good first one, except for the branch: that one always starts at your folder.
-  const last = given ? null : JSON.parse(remembered(`last:${app.id}:${action.id}`, '{}'));
+  const last = given || RECIPES[action.recipe]?.fresh ? null : JSON.parse(remembered(`last:${app.id}:${action.id}`, '{}'));
   const values = Object.fromEntries(action.inputs.map((input) => {
     const said = given?.[input.id] ?? (input.type === 'choice' ? last?.[input.id] : undefined);
     const good = said !== undefined && (input.type === 'notes' ? version === app.versions.version : input.type === 'text' || said === '' || input.options.some((option) => option.value === said));
@@ -63,6 +64,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   }));
   const everyone = action.audience === 'everyone';
   const verb = verbOf(action);
+  /** One with a verb of its own is about something else than the app: its name says it. */
+  const own = Boolean(RECIPES[action.recipe]?.verb);
   const needsQuestion = ask || asksFirst(action);
   /** The text of the version that goes out, which is the same one as in the page of the app. */
   const notes = new Map(action.inputs.filter((input) => input.type === 'notes').map((input) => [input.id, notesBox(app, { platform: action.platform ?? 'both', given: values[input.id], max: input.max, required: input.required })]));
@@ -99,13 +102,14 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     // A number that already went out is never repeated, even when the branch is behind.
     const versions = branch?.versions ? { ...branch.versions, ...Object.fromEntries(action.bumps.map((one) => [one, Math.max(branch.versions[one] ?? 0, app.versions[one] ?? 0) || null])) } : app.versions;
     const version = nextVersion({ versions }, action);
-    const git = branch ? { branch: branch.label, commit: branch.commit, subject: branch.subject, changes: 0 } : app.git;
+    // One that only talks to a store takes nothing from the folder.
+    const git = RECIPES[action.recipe]?.inside === false ? null : branch ? { branch: branch.label, commit: branch.commit, subject: branch.subject, changes: 0 } : app.git;
     const commit = git && [h('span', { class: 'mono' }, raw([!code && git.branch, git.commit?.slice(0, 7)].filter(Boolean).join(' · '))), (branch || code) && git.subject && h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)];
     if (code) swap(code, commit);
     swap(
       facts,
       version && fact('Version', h('span', { class: 'num strong' }, raw(version))),
-      action.audience && fact('Who gets it', h('span', { class: everyone ? 'bad strong' : '' }, everyone ? 'Everyone' : 'Your testers')),
+      action.audience && !action.inputs.some((input) => input.label === 'Who gets it') && fact('Who gets it', h('span', { class: everyone ? 'bad strong' : '' }, everyone ? 'Everyone' : 'Your testers')),
       git && !code && fact('Code', ...commit.filter(Boolean)),
       action.estimateMs && fact('Usually takes', duration(action.estimateMs)),
     );
@@ -134,8 +138,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
       ? choice(input, values[input.id], (value) => (values[input.id] = value))
       : input.type === 'branch'
       ? branchChoice(app, input, values.branch, (value) => pickBranch(input, value), code)
-      : h('label', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')),
-          h('textarea', { rows: 3, maxlength: input.max, required: input.required, value: values[input.id], oninput: (event) => (values[input.id] = event.target.value) }), input.help && h('small', {}, input.help));
+      : h('label', { class: 'field', data: { input: input.id } }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')),
+          h(input.max > 200 ? 'textarea' : 'input', { ...(input.max > 200 ? { rows: 3 } : { type: 'text', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }), maxlength: input.max, required: input.required, value: values[input.id], oninput: (event) => (values[input.id] = event.target.value) }), input.help && h('small', {}, input.help));
   const text = (input) => h('div', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')), notes.get(input.id).el, input.help && h('small', {}, input.help));
   const [texts, asks] = [action.inputs.filter((input) => notes.has(input.id)), action.inputs.filter((input) => !notes.has(input.id))];
   openDialog(
@@ -148,12 +152,12 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
           start();
         },
       },
-      h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system ? action.label : [verb === 'Run' ? 'Run in' : verb, ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, action.label))),
+      h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system || own ? action.label : [verb === 'Run' ? 'Run in' : verb, ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, own ? raw(app.name) : action.label))),
       h('div', { class: 'ask-body' },
-        h('div', { class: 'ask-side' }, asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
+        h('div', { class: 'ask-side' }, action.recipe === 'apple-device' && devicePicker(), asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
         texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text))),
       h('p', { class: 'problem', role: 'alert' }),
-      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : app.system ? 'Install' : verb)),
+      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone && !own ? 'Publish to everyone' : app.system ? 'Install' : verb)),
     ),
     () => notes.forEach((box) => box.save()),
   );

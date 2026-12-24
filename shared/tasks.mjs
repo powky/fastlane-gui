@@ -36,7 +36,7 @@ export function choiceOf(task) {
 export function suggested(project, has) {
   const lanes = (project.tasks ?? []).filter((task) => task.kind === 'lane').map(choiceOf).filter(({ group }) => ['release', 'build', 'ota'].includes(group));
   if (lanes.some(({ group }) => group === 'release')) return { recipes: [], tasks: lanes };
-  // The simulator is for whoever can't sign an app for a phone yet.
-  const recipes = recipesFor(project.platforms ?? []).filter((id) => RECIPES[id].needs.every((need) => has.has(need)) && (id !== 'ios-simulator' || !has.has('apple')));
+  // The simulator is for whoever can't sign an app for a phone yet. And what takes a version to everyone is added when there is one.
+  const recipes = recipesFor(project.platforms ?? []).filter((id) => !RECIPES[id].later && RECIPES[id].needs.every((need) => has.has(need)) && (id !== 'ios-simulator' || !has.has('apple')));
   return { recipes, tasks: lanes };
 }

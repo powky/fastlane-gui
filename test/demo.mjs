@@ -140,7 +140,7 @@ const definitions = [
     links: [{ label: 'Play Console', url: 'https://play.google.com/console' }, { label: 'App Store Connect', url: 'https://appstoreconnect.apple.com' }],
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: last, ios: last },
     actions: [
-      ...['google-play', 'testflight', 'android-build', 'ios-build', 'ios-simulator', 'google-play-status'].map((id) => ({ id, recipe: id })),
+      ...['google-play', 'testflight', 'android-build', 'ios-build', 'ios-simulator', 'google-play-status', 'google-play-production', 'google-play-rollout', 'app-store-review', 'app-store-release', 'apple-device'].map((id) => ({ id, recipe: id })),
       { id: 'ota', group: 'ota', label: say('OTA update to production', 'OTA a producción'), description: say('Everyone gets it the next time they open the app.', 'Les llega a todos la próxima vez que abran la app.'), platform: 'both', audience: 'everyone', where: 'auto', command: ['true'] },
       { id: 'lint', group: 'checks', label: 'Lint', where: 'auto', command: ['true'] },
       { id: 'typecheck', group: 'checks', label: say('Types', 'Tipos'), where: 'auto', command: ['true'] },
@@ -193,7 +193,27 @@ const LINES = {
   'android signed_build': ["Driving the lane 'android signed_build' 🚀", '$ npx expo prebuild --platform android --clean', ...ANDROID, say('Signed with your key: 5F2A9C0E71B4…', 'Firmado con tu llave: 5F2A9C0E71B4…')],
   'ios signed_build': ["Driving the lane 'ios signed_build' 🚀", '$ npx expo prebuild --platform ios --clean', 'Installing CocoaPods', '--- Step: build_app ---', '▸ Compiling Trail', 'Successfully exported and signed the ipa file'],
   simulator_build: ["Driving the lane 'ios simulator_build' 🚀", 'Installing CocoaPods', '── Building for the simulator', '▸ Compiling Trail', '── Packing'],
+  google_play_production: ["Driving the lane 'android google_play_production' 🚀", say('── Checking Google Play', '── Revisando Google Play'), say('2.3.0 (57) is in internal testing, and production has 2.2.0 (55)', 'La 2.3.0 (57) está en la prueba interna, y producción tiene la 2.2.0 (55)'), say('── Sending it to production', '── Mandándola a producción')],
+  google_play_rollout: ["Driving the lane 'android google_play_rollout' 🚀", say('── Checking Google Play', '── Revisando Google Play'), say('── Changing who gets it', '── Cambiando a quién le llega')],
+  app_store_review: ["Driving the lane 'ios app_store_review' 🚀", '--- Step: app_store_connect_api_key ---', say('── Checking App Store Connect', '── Revisando App Store Connect'), say('2.3.0 (61) is ready in TestFlight, and it is the one that goes', 'La 2.3.0 (61) está lista en TestFlight, y es la que va'),
+    say('── Preparing the version', '── Preparando la versión'), say("What's new is in en-US, es-MX", 'Las novedades están en en-US, es-MX'), say('── Reading the listing', '── Leyendo la ficha'), '--- Step: check_app_store_metadata ---', '✅  Passed: No placeholder text', say('── Sending it to review', '── Mandándola a revisión')],
+  app_store_release: ["Driving the lane 'ios app_store_release' 🚀", '--- Step: app_store_connect_api_key ---', say('── Checking App Store Connect', '── Revisando App Store Connect'), say('── Changing who gets it', '── Cambiando a quién le llega')],
+  apple_device: ["Driving the lane 'ios apple_device' 🚀", '--- Step: app_store_connect_api_key ---', say('── Checking your Apple account', '── Revisando tu cuenta de Apple'), say('── Registering it', '── Registrándolo'), say("Apple allows 100 of each kind a year, and one can't be taken out until the membership is renewed. In a new membership, from the 11th on it takes up to 3 days to process each one", 'Apple permite 100 de cada tipo al año, y no se puede quitar ninguno hasta que se renueva la membresía. En una membresía nueva, del 11 en adelante tarda hasta 3 días en procesar cada uno')],
 };
+/** What each lane leaves said when it goes well, [English, Spanish], as the real ones do. It goes whole in the stand-in. */
+const summaryOf = (lane, code, asked, device) => ({
+  google_play: () => (asked.track === 'alpha' ? [`2.3.0 (${code}) is now in closed testing on Google Play`, `La 2.3.0 (${code}) ya está en la prueba cerrada de Google Play`] : [`2.3.0 (${code}) is now in internal testing on Google Play`, `La 2.3.0 (${code}) ya está en la prueba interna de Google Play`]),
+  testflight_beta: () => [`2.3.0 (${code}) is on its way to TestFlight: Apple takes a few minutes to process it`, `La 2.3.0 (${code}) va camino a TestFlight: Apple tarda unos minutos en procesarla`],
+  google_play_production: () => (asked.rollout === '100' ? ['2.3.0 (57) goes out to everyone on Google Play, as soon as Google reviews it', 'La 2.3.0 (57) les llega a todos en Google Play en cuanto Google la revise']
+    : [`2.3.0 (57) goes out to ${asked.rollout}% of the people who have the app, as soon as Google reviews it`, `La 2.3.0 (57) le llega al ${asked.rollout}% de la gente que tiene la app en cuanto Google la revise`]),
+  google_play_rollout: () => ({ halt: ['2.3.0 (57) is stopped at 10%: nobody else gets it, and whoever has it keeps it', 'La 2.3.0 (57) quedó detenida en el 10%: no le llega a nadie más, y quien la tiene la conserva'], 100: ['2.3.0 (57) now reaches everyone who has the app', 'La 2.3.0 (57) ya les llega a todos los que tienen la app'] })[asked.to]
+    ?? [`2.3.0 (57) now reaches ${asked.to}% of the people who have the app`, `La 2.3.0 (57) ya le llega al ${asked.to}% de la gente que tiene la app`],
+  app_store_review: () => ({ manual: ["2.3.0 (61) is waiting for Apple's review, and then waits for you to release it", 'La 2.3.0 (61) espera la revisión de Apple, y después espera a que la lances'], phased: ["2.3.0 (61) is waiting for Apple's review, and then goes out little by little, in 7 days", 'La 2.3.0 (61) espera la revisión de Apple, y después sale poco a poco, en 7 días'] })[asked.release]
+    ?? ["2.3.0 (61) is waiting for Apple's review, and reaches everyone as soon as they approve it", 'La 2.3.0 (61) espera la revisión de Apple, y les llega a todos en cuanto la aprueben'],
+  app_store_release: () => ({ pause: ['2.3.0 (61) is paused at 5%: no other phone updates to it by itself', 'La 2.3.0 (61) está pausada en el 5%: ningún otro teléfono se actualiza solo a ella'], resume: ['2.3.0 (61) goes on little by little, and today it reaches 5% of the phones', 'La 2.3.0 (61) sigue saliendo poco a poco, y hoy le llega al 5% de los teléfonos'],
+    everyone: ['2.3.0 (61) now reaches everyone, without waiting for the 7 days', 'La 2.3.0 (61) ya les llega a todos, sin esperar los 7 días'] })[asked.what] ?? ['2.3.0 (61) is on its way to everyone in the App Store, where it can take some hours to show up', 'La 2.3.0 (61) va camino a todos en la App Store, donde puede tardar unas horas en aparecer'],
+  apple_device: () => [`${device?.name} is registered: the next 'Signed iOS app' can be installed on it`, `${device?.name} quedó registrado: la próxima «App firmada de iOS» se puede instalar en él`],
+})[lane]?.();
 const TALK = `const time = () => new Date().toTimeString().slice(0, 8);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function talk(lines, pause) {
@@ -207,18 +227,29 @@ write('tools/fastlane', `#!/usr/bin/env node
 const fs = require('node:fs');
 ${TALK}
 const lines = ${JSON.stringify(LINES)};
-const [platform, lane, settings] = process.argv.slice(2);
+const summaryOf = ${summaryOf};
+const [platform, lane, settings, ...rest] = process.argv.slice(2);
 const s = JSON.parse(fs.readFileSync(settings.slice(9), 'utf8'));
+const asked = Object.fromEntries(rest.map((one) => [one.slice(0, one.indexOf(':')), one.slice(one.indexOf(':') + 1)]));
 (async () => {
-  await talk(lines[lane] ?? lines[platform + ' ' + lane] ?? ['${say('Done', 'Listo')}'], ${PAUSE});
   const code = (platform === 'android' ? s.lastAndroid : s.lastIos) + 1;
-  const kinds = lane === 'google_play_status' ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
+  const summary = summaryOf(lane, code, asked, s.device);
+  await talk([...lines[lane] ?? lines[platform + ' ' + lane] ?? ['${say('Done', 'Listo')}'], ...(summary ? [summary[s.language === 'es' ? 1 : 0]] : [])], ${PAUSE});
+  const builds = /play$|_beta$|_build$/.test(lane);
+  const kinds = !builds ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
   const size = { aab: 38412907, apk: 61240118, ipa: 41250113, zip: 52117420 };
   for (const kind of kinds) fs.writeFileSync(s.output + '/' + [s.app, s.flavor, '2.3.0', code].filter(Boolean).join('-') + '.' + kind, Buffer.alloc(size[kind], 1));
-  if (/play$|testflight/.test(lane)) fs.writeFileSync(s.result, JSON.stringify({ [platform]: code }));
+  if (summary) fs.writeFileSync(s.result, JSON.stringify({ ...(builds ? { [platform]: code } : {}), summary: { en: summary[0], es: summary[1] } }));
 })();
 `, 0o755);
 write('tools/npm', '#!/bin/sh\nmkdir -p node_modules\necho "added 1284 packages in 9s"\n', 0o755);
+// The one of Xcode that knows the iPhones: one on the table, and two that are somewhere else.
+const phone = (name, deviceType, marketingName, udid, state) => ({ hardwareProperties: { deviceType, marketingName, udid }, connectionProperties: { tunnelState: state }, deviceProperties: { name } });
+write('tools/devices.json', { result: { devices: [
+  phone(say('Ana’s iPhone', 'iPhone de Ana'), 'iPhone', 'iPhone 17 Pro', '00008150-000D4C8E2E47801C', 'connected'), phone(say('Studio iPad', 'iPad del estudio'), 'iPad', 'iPad mini (A17 Pro)', '00008130-001C396A0A81401E', 'unavailable'),
+  phone(say('Old iPhone', 'iPhone viejo'), 'iPhone', 'iPhone 8', 'a3c1f09b7d5e2468ace013579bdf2468ace01357', 'unavailable'),
+] } });
+write('tools/xcrun', `#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = --json-output ] && sleep ${PAUSE / 2000} && cp "$(dirname "$0")/devices.json" "$2"; shift; done\n`, 0o755);
 // The AI: it doesn't read anything, but takes its time as if it did.
 write('tools/claude', `#!/usr/bin/env node
 if (process.argv.includes('--help')) console.log('--tools --strict-mcp-config');
@@ -284,6 +315,7 @@ const past = (hours, appId, actionId, status, minutes, { version, android, ios, 
 past(26 * 24, 'trail', 'google-play', 'ok', 6.9, { version: '2.2.0', android: 55, commit: published, inputs: { track: 'internal' }, files: [['trail-2.2.0-55.aab', 'aab', 38102331]] });
 past(9 * 24 + 1, 'roast', 'google-play', 'failed', 3.4, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, error: "Execution failed for task ':app:mergeReleaseResources'.\n> No space left on device\n[!] Error building the application" });
 past(9 * 24, 'roast', 'google-play', 'ok', 5.2, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, files: [['roast-cafe-1.8.0-40.aab', 'aab', 24118920]] });
+past(25 * 24, 'trail', 'google-play-production', 'ok', 0.3, { version: '2.2.0', android: 55, inputs: { from: 'internal', rollout: '100' } });
 past(50, 'trail', 'testflight', 'ok', 12.4, { version: '2.3.0', ios: 61, files: [['trail-2.3.0-61.ipa', 'ipa', 41250113]] });
 past(49, 'trail', 'google-play', 'ok', 6.6, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, files: [['trail-2.3.0-57.aab', 'aab', 38412907]] });
 past(28, 'trail', 'android-build', 'ok', 4.1, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all' }, branch: 'develop', files: [['trail-2.3.0-57.apk', 'apk', 61240118]] });

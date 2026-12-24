@@ -671,6 +671,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }],
     ['POST', '/api/ai', 'user', async ({ req }) => agent.ask('ai', { writer: String((await readJson(req)).id ?? '').slice(0, 40) })],
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
+    ['GET', '/api/devices', 'user', () => agent.ask('devices')],
 
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
     ['POST', '/mac/password', 'mac', async ({ req }) => {

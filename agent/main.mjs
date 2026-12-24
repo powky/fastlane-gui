@@ -18,6 +18,7 @@ import { Client } from './client.mjs';
 import { BASE, expand, HOME, readConfig, terminalEnv, tilde, writeFile } from './config.mjs';
 import { asker, parseCommand, shown, shownName } from './confirm.mjs';
 import { actionFor, customAction, freeId, scan, shownTasks, withNotes } from './detect.mjs';
+import { devicesOf } from './devices.mjs';
 import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.mjs';
 import { sha256File } from './files.mjs';
 import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
@@ -373,6 +374,7 @@ export class Agent {
         changes: () => this.inTurn(() => this.changes(app, { platform, branch, since, runs })).then(brief),
         write: () => this.write(app, { platform, branch, since, runs, how, language }),
         ai: () => this.chooseAi(writer),
+        devices: () => this.devices(),
         look: () => this.look().then(() => ({ ok: true })),
         sync: () => this.sync().then(() => ({ ok: true })),
       }[kind];
@@ -786,6 +788,12 @@ export class Agent {
     this.accounts.remove(type, id);
     await this.sync();
     return { ok: true };
+  }
+
+  /** The iPhones and iPads that this Mac knows, to register one. Only Xcode has that list: `xcode` says whether it is here. */
+  async devices() {
+    const [xcode] = this.toolbox?.known?.xcodes ?? [];
+    return { xcode: Boolean(xcode), devices: xcode ? await devicesOf({ env: this.env, developer: xcode.developer }) : [] };
   }
 
   /** Shows in Finder a file that a run left: where the build put it if it is still the same one, or the copy kept here. */
