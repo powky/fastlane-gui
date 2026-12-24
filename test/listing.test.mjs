@@ -243,7 +243,7 @@ test('what the App Store turns down in any text is said before anything goes out
   // A flag, a number in its box, and a sign that only what goes after it makes an emoji.
   for (const text of ['🇩🇴', 'Step 1️⃣', 'Trail ©️']) assert.equal(stops(text).length, 1, text);
   // Some signs go well and others don't, and nobody knows which: that is said, and it isn't stopped.
-  assert.match(says(textProblems('ios', 'description', 'Map → walk')), /^warns: “→”: the App Store turns down some signs/);
+  for (const sign of ['→', '★', '✕', '⌥', 'ʻ']) assert.match(says(textProblems('ios', 'description', `Map ${sign} walk`)), new RegExp(`^warns: “${sign}”: the App Store turns down some signs`));
   for (const text of ['• Maps — «far», 100% yours™ ©2026', 'Senderos: ¿cuál? ¡Todos!', '登山の地図', 'خرائط']) assert.deepEqual(textProblems('ios', 'description', text), [], text);
   assert.deepEqual(textProblems('android', 'full_description', 'Walk far 🥾 → home'), [], 'Google takes them');
   // The same with an accent that came apart from its letter: https://github.com/fastlane/fastlane/pull/30904

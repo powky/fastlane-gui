@@ -230,6 +230,9 @@ test('the notes of the last version are the model of the new ones, with their li
   assert.match(ask().rules, /No title and no version number/);
   assert.match(ask({ version: '2.0.0' }).rules, /a new build of 2\.0\.0/);
   assert.match(ask({ language: 'es-419' }).rules, /Latin American Spanish/);
+  // The App Store takes none, and the ones of before could have some for TestFlight.
+  assert.match(ask({ sample: 'New ✨' }).rules, /No emojis/);
+  assert.doesNotMatch(ask({ platform: 'android' }).rules, /No emojis/);
   assert.match(ask().data, /x{200}…\n/);
 });
 

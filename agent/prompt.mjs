@@ -47,6 +47,8 @@ export function requestFor({ name, platform, version: said, base: from, first, l
     'Leave out everything internal: code, files, tests, dependencies, servers, tools, and the names of people and of modules.',
     'Those people never saw the builds in between. If something new was fixed or changed later in the same list, tell only how it ended up. If something was added and then taken out, say nothing about it.',
     'Use plain and short sentences. Group what goes together. No greeting, no promises, and nothing that is not in the commits.',
+    // It says so also when the notes of the last version, which it follows, had some.
+    ...(platform === 'ios' ? ['No emojis and no drawn signs: the App Store turns them down.'] : []),
     ...(sample
       ? ['', `This is how the notes of the last version were written. Follow its tone and how it is laid out, not its content. If it has a title with its version, yours says ${version ?? 'the new one'}:`, '---', severalLines(sample, 900), '---']
       : ['No title and no version number.']),

@@ -242,8 +242,11 @@ export function emojisIn(text) {
   // What only goes with one of them can't be seen on its own.
   return found && [...new Set(found.filter((one) => !/[\u{FE0F}\u{20E3}\u{E0020}-\u{E007F}]/u.test(one)))].join(' ');
 }
-/** Signs drawn like them. It has turned down some of these (→, ✕, ★) and nobody knows the whole list. */
-const SIGN = /[\u2190-\u21FF\u2600-\u27BF\u2B00-\u2BFF`]/;
+/**
+ * Signs drawn like them, and two that look like an apostrophe. It has turned down →, ★, ✕, ⌥ and ʻ for somebody, and nobody
+ * knows the whole list, so with these it only warns.
+ */
+const SIGN = /[\u02BB\u02BC\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF]/;
 
 const PRICE = /(?:[$€£¥]|\b(?:usd|eur|us\$|rd\$))\s?\d(?:[\d.,]*\d)?|\d(?:[\d.,]*\d)?\s?(?:[$€£¥]|(?:usd|eur|euros?|dollars?|d[oó]lares|pesos)\b)/i;
 const EXAMPLE = /lorem ipsum|\bplaceholder\b|\btext here\b|texto de (?:ejemplo|relleno|prueba)|(?:tu|escribe) (?:texto|descripci[oó]n) aqu[ií]/i;
