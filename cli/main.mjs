@@ -52,6 +52,8 @@ const COMMANDS = {
   async open() {
     if (!link()) fail('This was installed without the page. To have it: ./install.sh --page', 2);
     const { code } = await client.post('/mac/code');
+    // It goes in a script. The panel can be on another machine, and what this one runs doesn't come from there.
+    if (!/^[\w-]{1,100}$/.test(code)) fail("What the panel gave isn't a code");
     const address = link(`/#/enter/${code}`);
     if (process.platform !== 'darwin') {
       if (!isPerson()) fail('This opens a session: run it in a terminal of yours', 2);

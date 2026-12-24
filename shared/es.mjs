@@ -1203,6 +1203,7 @@ export const ES = {
   'None yet. Add the first one with: fastlane-gui add ~/dev/my-app': 'Todavía ninguna. Agrega la primera con: fastlane-gui add ~/dev/mi-app',
   'Latest': 'Lo último',
   'This was installed without the page. To have it: ./install.sh --page': 'Esto se instaló sin la página. Para tenerla: ./install.sh --page',
+  "What the panel gave isn't a code": 'Lo que dio el panel no es un código',
   'This opens a session: run it in a terminal of yours': 'Esto abre una sesión: córrelo en una terminal tuya',
   'Open this address in the next 2 minutes, from this machine:': 'Abre esta dirección en los próximos 2 minutos, desde esta máquina:',
   "Couldn't open the browser": 'No pude abrir el navegador',
