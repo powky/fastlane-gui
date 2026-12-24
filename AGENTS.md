@@ -238,6 +238,7 @@ fastlane-gui notes my-app --json                                    # what there
 | Build it again after a fix | `fastlane-gui again <id>` |
 | See what's new since what people have | `fastlane-gui notes my-app --changes` |
 | Publish to testers | `fastlane-gui run my-app google-play --track internal`, which takes the notes of that version |
+| Know what testers have, what is in review and what people have | `fastlane-gui stores my-app --json`. `next` has what can be done from there: the `action` and its `inputs`. With `added: false`, first `fastlane-gui edit my-app --add <action>` |
 | Take to production what testers have | `fastlane-gui run my-app google-play-production --from internal --rollout 10`, and the person approves it |
 | Give it to more people, or stop it | `fastlane-gui run my-app google-play-rollout --to 50`, or `--to halt` |
 | Send it to the App Store | `fastlane-gui run my-app app-store-review`, with the notes of that version |
@@ -270,6 +271,7 @@ folder.
 | `Google Play doesn't know … yet` | The first version has to be uploaded by hand in Play Console |
 | `Google Play doesn't let that account into …` | Its email isn't invited, or doesn't have the permission for testing tracks |
 | `Google Play doesn't let that account release to production` | The person turns on that permission in Play Console. The message says which one and where |
+| `Something of this app is running: the stores are asked when it ends` | Wait for the job, or read the last answer with `fastlane-gui stores my-app --kept` |
 | `Apple asks for something else before it takes …` | It lists what is missing and where. The person completes it, and you launch it again |
 | `The file came out signed with another key` | The project has its own `signingConfig`. Show it to the person before touching it |
 | `the project sets its own number` | The build number is written in the project and has to be raised there |
@@ -307,6 +309,10 @@ test/      the tests, and a demo with made-up apps
   history, always with `READING` and `readingEnv` of `agent/git.mjs`: a configuration can start programs from there.
 - An AI is asked without its tools (`agent/writer.mjs`), and what others wrote goes to it as data. When one of them
   changes how it is started, try it again with a model that obeys: their safe modes aren't always so.
+- Google Play takes one draft of each app, and opening another closes the one before. Whatever only looks goes through
+  `lookAtPlay` in `agent/main.mjs`, and a job waits for it.
+- No test can reach a real store: `test/offline.mjs` makes any `fetch` to another host fail. What a store answers is a
+  stand-in, `agent.askStore`.
 - Secrets never go in a command, in an error or in a log. Pass them in the environment and add them to
   `agent/redact.mjs`.
 - fastlane turns curly quotes into straight ones when it reads a `Fastfile`, so the recipes have none.

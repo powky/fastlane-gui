@@ -84,10 +84,11 @@ const listingPhases = (upload) => [['Getting ready', 'Driving the lane\\b'], ['L
 /**
  * `asks` are the questions that depend on the project: its flavors, its schemes… They only show up when it has more
  * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose. `verb` is
- * what its button says, when it isn't «Publish», «Build» or «Run». `later` is one that makes no sense until testers have a
- * version: an app that is being added doesn't start with it. And the answers to a `fresh` one are of that moment: the next
- * time it doesn't start from them. With `listing` it publishes what was changed in the page of the app in that store, which
- * the panel sets apart when somebody asks for it: see listing.mjs.
+ * what its button says, when it isn't «Publish», «Build» or «Run», and `verbs` what it says once it has one of these answers.
+ * `later` is one that makes no sense until testers have a version: an app that is being added doesn't start with it. And
+ * the answers to a `fresh` one are of that moment: the next time it doesn't start from them. With
+ * `listing` it publishes what was changed in the page of the app in that store, which the panel sets apart when somebody
+ * asks for it: see listing.mjs.
  *
  * The question before running it says what is about to happen in a sentence (going.mjs), and each one finishes it with its
  * answers: `leaves` is the file that comes out, `goes` is where a version goes, and `who` is who gets it and when. One that
@@ -148,7 +149,7 @@ export const RECIPES = {
     says: ({ from, rollout }) => `The newest version in ${{ internal: 'internal testing', alpha: 'closed testing', beta: 'open testing' }[from]} goes out on Google Play for ${partOf(rollout)}, once Google reviews it: usually in hours, sometimes in days.`,
   },
   'google-play-rollout': {
-    lane: ['android', 'google_play_rollout'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Change', label: 'Staged release on Google Play',
+    lane: ['android', 'google_play_rollout'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Change', verbs: { 10: 'Raise it', 25: 'Raise it', 50: 'Raise it', 100: 'Release to everyone', halt: 'Stop it' }, label: 'Staged release on Google Play',
     description: 'Changes how many people get the version that is going out little by little: more of them, everyone, or nobody else.', needs: ['google'], bumps: [], phases: 'google-rollout', files: [], inputs: [ROLLOUT_TO], asks: [], inside: false, later: true, fresh: true,
     says: ({ to }) => (to === 'halt' ? 'The version that is going out little by little on Google Play stops: nobody else gets it.' : `The version that is going out little by little on Google Play is now for ${partOf(to)}.`),
   },
@@ -163,7 +164,7 @@ export const RECIPES = {
     })[release],
   },
   'app-store-release': {
-    lane: ['ios', 'app_store_release'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Do it', label: 'App Store release',
+    lane: ['ios', 'app_store_release'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Do it', verbs: { release: 'Release it', pause: 'Pause it', resume: 'Resume it', everyone: 'Release to everyone' }, label: 'App Store release',
     description: 'Releases a version that Apple approved and that waits for you. With one that already comes out little by little, it pauses it, resumes it, or gives it to everyone.', needs: ['apple'], bumps: [], phases: 'app-store-release', files: [], inputs: [WHAT],
     asks: [], inside: false, later: true, fresh: true,
     says: ({ what }) => ({
