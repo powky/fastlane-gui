@@ -73,6 +73,16 @@ Any of them can be `required`. When you add a lane that reads `options[:notes]`,
 }
 ```
 
+### What a lane or a script says at the end
+
+A lane or a script of yours can also say how it ended, and the page and the command put it first. It writes a JSON in the
+file that `FASTLANE_GUI_RESULT` names: `summary` when it went well, or `problem` when it didn't, each with its text in
+`en` and `es`. In a `Fastfile`:
+
+```ruby
+File.write(ENV["FASTLANE_GUI_RESULT"], { summary: { en: "The screenshots are up", es: "Las capturas ya están arriba" } }.to_json) if ENV["FASTLANE_GUI_RESULT"]
+```
+
 ### The setup
 
 `setup` is what the ready-made actions need: the `kind` of project, the `google` and `apple` accounts, and the

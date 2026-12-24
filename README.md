@@ -99,8 +99,10 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
   profile of `eas.json`, and [the branch](#another-branch-without-touching-yours).
 - **Respects what you already have.** The lanes of your `Fastfile` and the scripts of your `package.json` become
   buttons.
-- **Shows how it is going**, with its steps, an estimate and the output live. If it fails, it picks out the lines that say
-  why.
+- **Shows how it is going**, with its steps, an estimate and the output live.
+- **Says how it ended**: what went out, who gets it and what comes next. If it failed, what happened in plain words and
+  what to do, with a button when there is one. What it doesn't know, it says so, and the AI that you already have can
+  explain it.
 - **Keeps everything**: the output, the version, the commit and the file of each release, in a SQLite database that is
   backed up every day.
 - **Survives cuts.** If the network falls or the panel restarts, the build goes on and everything catches up later.
@@ -389,6 +391,8 @@ It asks you before opening anything. **Settings → From your phone** shows the 
 - If the panel lives in Docker and can't find out the address of its server, say it once: `fastlane-gui phone --host
   192.168.1.20`.
 - Without HTTPS, the browser of a phone doesn't let a page tell you anything with the screen off.
+- Next to an APK there is a code that downloads it on an Android phone. From a terminal: `fastlane-gui files <id> --qr`.
+  It works for 10 minutes, for whoever has it.
 
 ## Only with commands
 
@@ -438,10 +442,11 @@ A panel that launches commands on your Mac deserves care. This is how it is made
   until you launch something, only the history is read, without the programs that its configuration could start.
 - **The branches of the server are allowed once for each app**, on the screen of the Mac: whoever can push to that
   repository decides what their code does when it is built.
-- **The AI only gets the messages of your commits**, when you ask it to write, with the account that you have open on your
-  Mac. It works in an empty folder and without its tools, so a commit that tries to give it orders can only end up in a
-  text, and the text is shown before anything goes out. It was tried with the real Claude Code, Codex and Gemini CLI and a
-  model that obeyed whatever a hostile commit asked: none could run a command or read a file.
+- **The AI only gets what you ask it about**, with the account that you have open on your Mac: the messages of your
+  commits, to write what's new, or the name of the app, the command, the error and the end of the output, to explain a
+  failure. It works in an empty folder and without its tools, so a commit or an output that tries to give it orders can
+  only end up in a text, and that text runs nothing. With commits, it was tried with the real Claude Code, Codex and
+  Gemini CLI and a model that obeyed whatever a hostile commit asked: none could run a command or read a file.
 - **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
   choosing, and nobody accepts the licenses of the Android SDK for you.
 - **It starts closed to the network.** It only answers to your Mac until you open it with `fastlane-gui phone`, or install
@@ -523,6 +528,7 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
 - TestFlight and the signed IPA, which need a paid Apple account.
 - Taking a version to everyone, and where each one is in the stores. The real fastlane ran against stores that were
   imitated from the documentation of Google and Apple.
+- An AI explaining a failure, and the code of an APK with a real phone.
 - Kotlin Multiplatform, Tuist and Carthage, which it recognizes.
 - Installing the Android SDK with `doctor --fix`.
 
