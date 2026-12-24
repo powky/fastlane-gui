@@ -229,11 +229,11 @@ const summaryOf = (lane, code, asked, device) => ({
   testflight_beta: () => [`2.3.0 (${code}) is on its way to TestFlight: Apple takes a few minutes to process it`, `La 2.3.0 (${code}) va camino a TestFlight: Apple tarda unos minutos en procesarla`],
   google_play_production: () => (asked.rollout === '100' ? ['2.3.0 (57) goes out to everyone on Google Play, as soon as Google reviews it', 'La 2.3.0 (57) les llega a todos en Google Play en cuanto Google la revise']
     : [`2.3.0 (57) goes out to ${asked.rollout}% of the people who have the app, as soon as Google reviews it`, `La 2.3.0 (57) le llega al ${asked.rollout}% de la gente que tiene la app en cuanto Google la revise`]),
-  google_play_rollout: () => ({ halt: ['2.3.0 (57) is stopped at 10%: nobody else gets it, and whoever has it keeps it', 'La 2.3.0 (57) quedó detenida en el 10%: no le llega a nadie más, y quien la tiene la conserva'], 100: ['2.3.0 (57) now reaches everyone who has the app', 'La 2.3.0 (57) ya les llega a todos los que tienen la app'] })[asked.to]
+  google_play_rollout: () => ({ halt: ['2.3.0 (57) is stopped: nobody else gets it, and whoever has it keeps it', 'La 2.3.0 (57) quedó detenida: no le llega a nadie más, y quien la tiene la conserva'], 100: ['2.3.0 (57) now reaches everyone who has the app', 'La 2.3.0 (57) ya les llega a todos los que tienen la app'] })[asked.to]
     ?? [`2.3.0 (57) now reaches ${asked.to}% of the people who have the app`, `La 2.3.0 (57) ya le llega al ${asked.to}% de la gente que tiene la app`],
   app_store_review: () => ({ manual: ["2.3.0 (61) is waiting for Apple's review, and then waits for you to release it", 'La 2.3.0 (61) espera la revisión de Apple, y después espera a que la lances'], phased: ["2.3.0 (61) is waiting for Apple's review, and then goes out little by little, in 7 days", 'La 2.3.0 (61) espera la revisión de Apple, y después sale poco a poco, en 7 días'] })[asked.release]
     ?? ["2.3.0 (61) is waiting for Apple's review, and reaches everyone as soon as they approve it", 'La 2.3.0 (61) espera la revisión de Apple, y les llega a todos en cuanto la aprueben'],
-  app_store_release: () => ({ pause: ['2.3.0 (61) is paused at 5%: no other phone updates to it by itself', 'La 2.3.0 (61) está pausada en el 5%: ningún otro teléfono se actualiza solo a ella'], resume: ['2.3.0 (61) goes on little by little, and today it reaches 5% of the phones', 'La 2.3.0 (61) sigue saliendo poco a poco, y hoy le llega al 5% de los teléfonos'],
+  app_store_release: () => ({ pause: ['2.3.0 (61) is paused at 1%: no other phone updates to it by itself', 'La 2.3.0 (61) está pausada en el 1%: ningún otro teléfono se actualiza solo a ella'], resume: ['2.3.0 (61) goes on little by little, and today it reaches 1% of the phones', 'La 2.3.0 (61) sigue saliendo poco a poco, y hoy le llega al 1% de los teléfonos'],
     everyone: ['2.3.0 (61) now reaches everyone, without waiting for the 7 days', 'La 2.3.0 (61) ya les llega a todos, sin esperar los 7 días'] })[asked.what] ?? ['2.3.0 (61) is on its way to everyone in the App Store, where it can take some hours to show up', 'La 2.3.0 (61) va camino a todos en la App Store, donde puede tardar unas horas en aparecer'],
   apple_device: () => [`${device?.name} is registered: the next 'Signed iOS app' can be installed on it`, `${device?.name} quedó registrado: la próxima «App firmada de iOS» se puede instalar en él`],
 })[lane]?.();
@@ -257,8 +257,10 @@ const asked = Object.fromEntries(rest.map((one) => [one.slice(0, one.indexOf(':'
 (async () => {
   const code = (platform === 'android' ? s.lastAndroid : s.lastIos) + 1;
   if (s.listing) fs.writeFileSync('${path.join(box, 'published')}', '');
-  const summary = summaryOf(lane, code, asked, s.device);
-  await talk([...lines[lane] ?? lines[platform + ' ' + lane] ?? ['${say('Done', 'Listo')}'], ...(summary ? [summary[s.language === 'es' ? 1 : 0]] : [])], ${PAUSE});
+  // They are told as the ones of Trail. What takes a version one step further says the one that goes.
+  const named = (line) => (s.goes ? line.replace(/2\\.3\\.0 \\(\\d+\\)/g, s.goes.version + ' (' + s.goes.build + ')') : line);
+  const summary = summaryOf(lane, code, asked, s.device)?.map(named);
+  await talk([...(lines[lane] ?? lines[platform + ' ' + lane] ?? ['${say('Done', 'Listo')}']).map(named), ...(summary ? [summary[s.language === 'es' ? 1 : 0]] : [])], ${PAUSE});
   const builds = /play$|_beta$|_build$/.test(lane);
   const kinds = !builds ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
   const size = { aab: 38412907, apk: 61240118, ipa: 41250113, zip: 52117420 };
