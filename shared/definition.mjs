@@ -5,6 +5,7 @@
 // The README describes every field.
 
 import { ADDONS } from './addons.mjs';
+import { emojisIn } from './listing.mjs';
 import { KINDS, NEEDS, NOTES_LIMIT, RECIPES } from './recipes.mjs';
 
 export const GROUPS = [
@@ -386,7 +387,11 @@ export function checkInputs(action, given = {}, inputs = action.inputs) {
       continue;
     }
     if (value != null && typeof value !== 'string') throw new InputError(`${input.label}: has to be text`, input.id);
-    const clean = String(value ?? '').replace(/\r\n?/g, '\n').trim();
+    const said = String(value ?? '').replace(/\r\n?/g, '\n').trim();
+    // What comes from a commit or from the name of a file can have its accents apart from their letters, and Apple turns that down.
+    const clean = input.type === 'notes' ? said.normalize('NFC') : said;
+    const emojis = input.type === 'notes' && RECIPES[action.recipe]?.emojis === false ? emojisIn(clean) : null;
+    if (emojis !== null) throw new InputError(emojis ? `${input.label}: the App Store doesn't take emojis: ${emojis}` : `${input.label}: the App Store doesn't take emojis`, input.id);
     if (CONTROL.test(clean)) throw new InputError(`${input.label}: has control characters`, input.id);
     if (clean.length > input.max) throw new InputError(`${input.label}: is longer than ${input.max} characters`, input.id);
     if (!clean && input.required) throw new InputError(`${input.label}: is missing`, input.id);

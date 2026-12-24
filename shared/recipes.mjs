@@ -86,7 +86,8 @@ const listingPhases = (upload) => [['Getting ready', 'Driving the lane\\b'], ['L
  * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose. `verb` is
  * what its button says, when it isn't «Publish», «Build» or «Run», and `verbs` what it says once it has one of these answers.
  * `later` is one that makes no sense until testers have a version: an app that is being added doesn't start with it. And
- * the answers to a `fresh` one are of that moment: the next time it doesn't start from them. With
+ * the answers to a `fresh` one are of that moment: the next time it doesn't start from them. What goes with one that has
+ * `emojis: false` can't have any: the App Store turns them down. With
  * `listing` it publishes what was changed in the page of the app in that store, which the panel sets apart when somebody
  * asks for it: see listing.mjs.
  *
@@ -156,7 +157,7 @@ export const RECIPES = {
   'app-store-review': {
     lane: ['ios', 'app_store_review'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Send to review', label: 'App Store review',
     description: 'Sends the newest build of TestFlight to Apple, which looks at every version before it goes to the App Store. It usually takes less than a day.', needs: ['apple'], bumps: [], phases: 'app-store-review', files: [], inputs: [COMES_OUT, REVIEW_NOTES],
-    asks: [], inside: false, later: true,
+    asks: [], inside: false, later: true, emojis: false,
     says: ({ release }) => ({
       auto: 'The newest build of TestFlight goes to Apple to be reviewed, usually in less than a day. When they approve it, everyone gets it without you doing anything else.',
       manual: 'The newest build of TestFlight goes to Apple to be reviewed, usually in less than a day. When they approve it, it waits for you to release it.',

@@ -168,7 +168,7 @@ test('the lane gets its answers and the account, and touches nothing of the proj
 });
 
 test('what they are asked with is looked at again on the Mac', async () => {
-  for (const [action, inputs, why] of [['google-play-production', { rollout: '30' }, /Who gets it: choose/], ['google-play-rollout', { to: 'halt; rm -rf ~' }, /Who gets it: choose/], ['app-store-review', { release: 'now' }, /When it comes out: choose/], ['app-store-release', { what: '' }, /What to do: choose/], ['apple-device', { name: 'Mine' }, /UDID: is missing/], ['apple-device', { name: 'x'.repeat(51), udid: UDID }, /Name: is longer/], ['google-play-rollout', { command: 'ls' }, /doesn't take “command”/]]) {
+  for (const [action, inputs, why] of [['google-play-production', { rollout: '30' }, /Who gets it: choose/], ['google-play-rollout', { to: 'halt; rm -rf ~' }, /Who gets it: choose/], ['app-store-review', { release: 'now' }, /When it comes out: choose/], ['app-store-review', { notes: 'Rutas nuevas 🎉' }, /What's new: the App Store doesn't take emojis: 🎉/], ['app-store-release', { what: '' }, /What to do: choose/], ['apple-device', { name: 'Mine' }, /UDID: is missing/], ['apple-device', { name: 'x'.repeat(51), udid: UDID }, /Name: is longer/], ['google-play-rollout', { command: 'ls' }, /doesn't take “command”/]]) {
     const { status, body } = await call('POST', '/api/runs', { app: 'shop', action, inputs });
     assert.deepEqual([status, why.test(body.error)], [400, true], body.error);
     // And by the agent, when whoever sends it is a panel that doesn't look.
@@ -260,7 +260,8 @@ test('a yes is for the version that was in front, and not for one that arrived a
 test('a version that moves on leaves the last number that the Mac knows as it was', async () => {
   const numbers = () => ['android', 'ios'].map((platform) => agent.last('shop')[platform]);
   assert.deepEqual(numbers(), [57, 61]);
-  await run('app-store-review', { notes: 'Hello' });
+  await run('app-store-review', { notes: 'Cami\u0301na' });
+  assert.deepEqual(asked().rest.at(-1), 'notes:Cam\u00edna', 'the App Store asks for each accent in its letter');
   assert.deepEqual([numbers(), agent.last('shop').server, agent.last('shop').summary], [[57, 61], undefined, undefined], 'what a lane says is not a number');
   await call('PATCH', '/api/apps/shop', { setup: { signing: path.join(box, 'play.json') } });
   const built = await run('google-play');

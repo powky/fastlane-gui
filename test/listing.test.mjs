@@ -238,6 +238,14 @@ test('what usually gets a page turned down is said, with the word that does it',
 test('what the App Store turns down in any text is said before anything goes out', () => {
   // «Description can’t contain the following character(s): 🥾» stops it half way: the languages before that one are already there.
   for (const field of ['description', 'promotional_text']) assert.match(says(textProblems('ios', field, 'Walk far 🥾')), /emoji/i, field);
+  const stops = (text) => textProblems('ios', 'description', text).filter((one) => one.stops).map((one) => one.text);
+  assert.deepEqual(stops('Walk 🥾 and 🥾 rest 🏕️'), ["The App Store doesn't take emojis: 🥾 🏕"]);
+  // A flag, a number in its box, and a sign that only what goes after it makes an emoji.
+  for (const text of ['🇩🇴', 'Step 1️⃣', 'Trail ©️']) assert.equal(stops(text).length, 1, text);
+  // Some signs go well and others don't, and nobody knows which: that is said, and it isn't stopped.
+  assert.match(says(textProblems('ios', 'description', 'Map → walk')), /^warns: “→”: the App Store turns down some signs/);
+  for (const text of ['• Maps — «far», 100% yours™ ©2026', 'Senderos: ¿cuál? ¡Todos!', '登山の地図', 'خرائط']) assert.deepEqual(textProblems('ios', 'description', text), [], text);
+  assert.deepEqual(textProblems('android', 'full_description', 'Walk far 🥾 → home'), [], 'Google takes them');
   // The same with an accent that came apart from its letter: https://github.com/fastlane/fastlane/pull/30904
   assert.equal(tidy(LISTING.ios.texts.description, 'Cami\u0301na'), 'Cam\u00edna');
 });
@@ -268,7 +276,7 @@ test('a listing can be in every language that Google Play has', () => {
 test('the iPhone Duo is a device of the App Store too', () => {
   // «Starting in April 2027, screenshots will be required for any app using the iOS 27.1 SDK or later»:
   // https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
-  for (const [width, height] of [[1398, 2034], [2034, 1398], [2007, 2853], [2853, 2007]]) assert.notEqual(kindFor({ width, height }), null, `${width}×${height}`);
+  for (const [width, height] of [[1398, 2034], [2034, 1398], [2007, 2853], [2853, 2007]]) assert.equal(kindFor({ width, height }), 'APP_IPHONE_DUO', `${width}×${height}`);
 });
 
 test('taking out the transparency leaves the same picture', async () => {
