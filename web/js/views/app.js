@@ -10,7 +10,7 @@ import { STORE, storesOf } from '../../shared/notes.mjs';
 import { refusalOf, refusalsOf } from '../../shared/stores.mjs';
 import { api } from '../api.js';
 import { asksFirst, askToRun, verbOf } from '../ask.js';
-import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
+import { button, h, icon, inParts, raw, remember, remembered, swap, toast, write } from '../dom.js';
 import { lackButton } from '../lacks.js';
 import { isListing, listingLine } from '../listing.js';
 import { notesBox } from '../notes.js';
@@ -311,7 +311,7 @@ export function appView([id]) {
     swap(
       head,
       appIcon(app, 56),
-      h('div', { class: 'title' }, h('h1', {}, raw(app.name)), h('p', { class: 'sub' }, raw([...new Set([app.packages.android, app.packages.ios].filter(Boolean))].join(' · ') || app.folder))),
+      h('div', { class: 'title' }, h('h1', {}, raw(app.name)), h('p', { class: 'sub' }, inParts([...new Set([app.packages.android, app.packages.ios].filter(Boolean))].join(' · ') || app.folder))),
       h('div', { class: 'links strip' },
         h('a', { class: 'btn ghost small', href: `#/app/${id}/configure`, data: { key: 'configure' } }, icon('sliders'), 'Configure'),
         app.links.map((link) => h('a', { class: 'btn ghost small', href: link.url, target: '_blank', rel: 'noreferrer' }, link.label, icon('link')))),

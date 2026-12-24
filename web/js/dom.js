@@ -77,6 +77,9 @@ export function icon(name, extra = '') {
   return el;
 }
 
+/** An identifier or a folder, which has no spaces: without room for it, it goes on under its name from one of its dots or slashes. */
+export const inParts = (text) => String(text).split(/(?=[./])/).flatMap((part, i) => (i ? [h('wbr'), raw(part)] : [raw(part)]));
+
 /** The guide, in the language of the page: `part` is the heading to open it at, in each language. */
 export const guide = (part = {}) => `https://github.com/powky/fastlane-gui/blob/main/README${language() === 'es' ? '.es' : ''}.md${part[language()] ? `#${part[language()]}` : ''}`;
 

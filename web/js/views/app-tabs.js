@@ -5,7 +5,7 @@
 
 import { t } from '../../shared/i18n.mjs';
 import { isStep } from '../../shared/stores.mjs';
-import { button, h, icon, raw, remember, remembered, swap } from '../dom.js';
+import { button, h, icon, inParts, raw, remember, remembered, swap } from '../dom.js';
 import { isListing, listingLine } from '../listing.js';
 import { appIcon, historyList, jobList, LONG, segmented } from '../parts.js';
 import { appOf } from '../state.js';
@@ -79,7 +79,7 @@ export function appTop(id, here) {
     if (now === shown) return;
     shown = now;
     tabs.setAttribute('aria-label', app.name);
-    swap(head, appIcon(app, 56), h('div', { class: 'title' }, h('h1', {}, raw(app.name)), h('p', { class: 'sub' }, raw(about))), linksOf(app));
+    swap(head, appIcon(app, 56), h('div', { class: 'title' }, h('h1', {}, raw(app.name)), h('p', { class: 'sub' }, inParts(about))), linksOf(app));
     swap(tabs, [['', first], ['actions', 'Actions'], ['history', 'History'], ['configure', 'Configure']].map(([tab, label]) =>
       h('a', { href: `#/app/${id}${tab && `/${tab}`}`, 'aria-current': tab === here ? 'page' : null, data: { key: `tab-${tab}` } }, label)));
   }

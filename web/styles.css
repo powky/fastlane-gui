@@ -141,6 +141,8 @@ p, li, dd, small, .sub { text-wrap: pretty; }
 .page.narrow { max-width: 760px; }
 .page-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .page-head .title { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+/* An identifier has no spaces, and doesn't go under the button that is next to it. */
+.page-head .sub { overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
 /* On a computer what is of the panel goes last. On a phone it goes first, and the rest is a swipe away. */
 .strip > :first-child { order: 1; }
