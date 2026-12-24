@@ -417,9 +417,12 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   const { run } = (await ask('trail', 'google-play-production', { rollout: '25', notes: 'Trails without signal' }, TOKEN)).body;
   assert.deepEqual([run.status, run.asked.git], ['waiting', null]);
   const { facts, moved, seen } = approvalOf(run, await appNow('trail'));
-  assert.deepEqual([facts.map((one) => `${one.id}: ${one.lines.map(written)}`), moved, seen], [[
-    'what: The newest version in internal testing goes out on Google Play for 25% of the people who have the app, once Google reviews it: usually in hours, sometimes in days.', 'notes: Trails without signal',
-  ], [], { code: '', runs: 'fastlane android google_play_production', version: '' }], 'the version of the folder is not the one that goes out');
+  const said = Object.fromEntries(facts.map((one) => [one.id, String(one.lines.map(written))]));
+  // Which version it is goes before what is new in it, which can be long.
+  assert.deepEqual([Object.keys(said), moved, seen], [['what', 'store-0', 'notes'], [], { code: '', runs: 'fastlane android google_play_production', version: '' }]);
+  assert.equal(said.what, 'The newest version in internal testing goes out on Google Play for 25% of the people who have the app, once Google reviews it: usually in hours, sometimes in days.');
+  assert.match(said['store-0'], /^(Asking the store which one it is now|It isn't known)/, 'the version of the folder is not the one that goes out');
+  assert.equal(said.notes, 'Trails without signal');
   commit('fix: something else');
   const key = path.join(box, 'play.json');
   fs.renameSync(key, `${key}.away`);

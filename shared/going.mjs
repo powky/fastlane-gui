@@ -6,7 +6,7 @@
 import { nextVersion, notesOf, uncommitted } from './format.mjs';
 import { SLOTS, t } from './i18n.mjs';
 import { RECIPES } from './recipes.mjs';
-import { isStep, versionName, versionThatGoes } from './stores.mjs';
+import { isStep, stepFacts, versionName, versionThatGoes } from './stores.mjs';
 
 const [A, B] = SLOTS;
 
@@ -101,6 +101,9 @@ const notesFact = (action, inputs, text = notesOf(action, inputs)) => (text || a
 
 /** What somebody wrote for it goes out as it is. What is new has a fact of its own. */
 const textFacts = (action, inputs) => (action?.inputs ?? []).filter(({ id, type }) => type === 'text' && id !== 'notes' && inputs?.[id]).map(({ id, label }) => fact(id, label, asIs(inputs[id], 'notes')));
+
+/** What the store of a step says that matters before taking it, as facts: which version goes, and what would stop it. */
+export const factsOfStore = (app, action, inputs) => (isStep(action) ? stepFacts(app.stores, action.recipe, inputs).map(([label, text, kind], i) => fact(`store-${i}`, label, { text, kind })) : []);
 
 /** What whoever is going to run an action has to know besides its sentence. What is new in it goes apart, with its text. */
 export function factsBefore(app, action, values, { code = codeOf(app, values), versions = app.versions } = {}) {
@@ -219,7 +222,9 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
     facts: [
       // What only talks to a store doesn't go by the folder: its sentence says what it does, with its answers.
       fact('what', 'What it does', run.group === 'ota' && OTA, action && !takes && sentenceOf(then, action, run.inputs)),
+      // Which version goes is what matters most. What is new in it can be long, and goes last.
       takes && versionFact(versions, run),
+      ...factsOfStore(app, action, run.inputs),
       code && fact('code', 'Code', asIs([code.branch, code.commit?.slice(0, 7)].filter(Boolean).join(' · '), 'mono'), asIs(code.subject, 'sub')),
       code && looseFact(code),
       ...textFacts(action, run.inputs),

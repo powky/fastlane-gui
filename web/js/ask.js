@@ -3,7 +3,7 @@
 // yet, or can't be known, is in the open.
 
 import { duration } from '../shared/format.mjs';
-import { aheadOf, codeOf, factsBefore, NO_NOTES, seenOf, sentenceOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { aheadOf, codeOf, factsBefore, factsOfStore, NO_NOTES, seenOf, sentenceOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { HOW_MANY, isBrake, RECIPES, verbWith } from '../shared/recipes.mjs';
@@ -11,7 +11,7 @@ import { isStep, isStopped, optionsNow, refusalsOf, talksTo, versionThatGoes } f
 import { api } from './api.js';
 import { devicePicker } from './devices.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
-import { factList, factsOfStore, phrase } from './facts.js';
+import { factList, phrase } from './facts.js';
 import { inputField } from './inputs.js';
 import { lackButton } from './lacks.js';
 import { goingOut, isListing } from './listing.js';

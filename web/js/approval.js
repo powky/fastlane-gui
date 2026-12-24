@@ -6,7 +6,7 @@ import { isBrake, verbWith } from '../shared/recipes.mjs';
 import { isStep, isStopped, refusalsOf } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
-import { factList, factsOfStore, phrase } from './facts.js';
+import { factList, phrase } from './facts.js';
 import { isInFront } from './listing.js';
 import { appOf, S } from './state.js';
 import { askForYes, refusalNote } from './stores.js';
@@ -56,7 +56,7 @@ export function approvalFacts(run) {
   const { facts, moved, commit, ahead } = approvalOf(run, app, { active: S.active, nameOf });
   return h('div', { class: 'approval' },
     action && refusalsOf(app.stores, action).map((one) => refusalNote(app, action, one)),
-    factList([...facts, ...(action ? factsOfStore(app, action, run.inputs) : [])]),
+    factList(facts),
     !S.agent.online ? h('p', { class: 'sub' }, 'Your Mac is offline: this is what it said last.') : ahead && h('p', { class: 'sub' }, phrase(ahead)),
     moved.length > 0 && h('div', { class: 'moved', role: 'status' },
       h('p', { class: 'strong' }, icon('hand'), h('span', {}, 'It is no longer as it was when it was asked. What goes out is how it is now.')),

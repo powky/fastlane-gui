@@ -3,7 +3,7 @@
 import { t } from '../shared/i18n.mjs';
 import { when } from '../shared/format.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { ACCOUNT, isEmpty, isOfNow, isStep, OTHER_ACCOUNT, pathOf, sinceWhen, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { ACCOUNT, isEmpty, isOfNow, isStep, OTHER_ACCOUNT, pathOf, sinceWhen, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { apps, client, loadState, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, json, MARK, only, parse, say, warn, yellow } from './text.mjs';
 
@@ -58,17 +58,16 @@ function show(app, platform, said, path, email) {
 }
 
 /**
- * What the stores say of a step, for whoever has to say yes to it: { facts, stores }, with each fact as `stepFacts` gives it.
- * They are asked first, and what they answer stays with the app: the yes is to that.
+ * What the stores of an app say, for whoever has to say yes to a run of it. When it is a step they are asked first, and what
+ * they answer stays with the app: the yes is to that.
  */
-export async function storeFactsOf(run) {
+export async function storesFor(run) {
   const app = apps.get(run.app);
-  const action = app?.actions.find((one) => one.id === run.action);
-  if (!isStep(action)) return { facts: [], stores: app?.stores ?? null };
+  if (!isStep(app?.actions.find((one) => one.id === run.action))) return app?.stores ?? null;
   const route = `/api/apps/${app.id}/stores`;
   // When nobody can ask them now, the panel still has what they said last, and why not.
   if (!isOfNow(app.stores)) app.stores = await client.post(route, {}, ASKING).catch(() => client.get(route)).catch(() => app.stores);
-  return { facts: stepFacts(app.stores, action.recipe, run.inputs), stores: app.stores };
+  return app.stores;
 }
 
 export const STORES = {

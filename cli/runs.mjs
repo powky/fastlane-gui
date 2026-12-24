@@ -18,7 +18,7 @@ import { expand, tilde } from '../agent/config.mjs';
 import { listingOf, showChanges } from './listing.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, config, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
-import { ASKING, sayRefusal, storeFactsOf } from './stores.mjs';
+import { ASKING, sayRefusal, storesFor } from './stores.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, warn, yellow, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
@@ -196,12 +196,10 @@ async function approvalNow(run) {
   // The folder can have changed a moment ago, and what goes out is how it is now.
   await client.post('/api/refresh').catch(() => {});
   const { agent, active } = await loadState();
-  const { facts, stores } = await storeFactsOf(run);
   // The yes goes with what they just answered.
-  const about = approvalOf(run, apps.get(run.app), { active, nameOf });
+  const stores = await storesFor(run);
   const action = actionOf(run);
-  const ofStore = facts.map(([label, text, kind], i) => ({ id: `store-${i}`, label, lines: [{ text, kind }] }));
-  return { ...about, facts: [...about.facts, ...ofStore], refusals: action ? refusalsOf(stores, action) : [], online: agent.online, verb: action && verbWith(action, run.inputs, { stopped: isStopped(stores) }) };
+  return { ...approvalOf(run, apps.get(run.app), { active, nameOf }), refusals: action ? refusalsOf(stores, action) : [], online: agent.online, verb: action && verbWith(action, run.inputs, { stopped: isStopped(stores) }) };
 }
 
 /** In what the code is no longer the one that was asked for, with the commits that came and the ones that are gone. */
