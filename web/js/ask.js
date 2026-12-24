@@ -8,6 +8,7 @@ import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { api } from './api.js';
+import { devicePicker } from './devices.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
 import { factList, factsOfStore, phrase } from './facts.js';
 import { inputField } from './inputs.js';
@@ -229,8 +230,10 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     lead,
     h('div', { class: 'ask-body' },
       facts,
-      front.length > 0 && h('div', { class: 'front' }, front.map(field)),
-      box && h('div', { class: 'field' }, h('span', { class: 'label' }, notes.label, none), box.el),
+      front.length > 0 && h('div', { class: 'front' }, action.recipe === 'apple-device' && devicePicker(), front.map(field)),
+      box && h('div', { class: 'field' }, h('span', { class: 'label' }, notes.label, none), box.el,
+        // Without its code, the version that goes out may not be the one of the folder, and this text is of that one.
+        !withCode && notes.help && h('small', {}, notes.help)),
       choices, remarks),
     h('div', { class: 'foot' }, problem, waiting, buttons)),
     () => {

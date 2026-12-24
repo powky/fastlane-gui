@@ -21,9 +21,6 @@ import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { programsIn } from './programs.mjs';
 
-/** One of the ready-made ones that reaches everyone and builds nothing: it only asks a store. */
-RECIPES['to-everyone'] = { lane: ['android', 'to_everyone'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', label: 'To everyone', description: 'What is in testing goes to everyone.', needs: ['google'], bumps: [], phases: [], files: [], inputs: [], asks: [], inside: false };
-
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fg-question-')));
@@ -111,7 +108,7 @@ before(async () => {
     id: 'trail', name: 'Trail', folder: trail, packages: { android: 'com.example.trail' }, setup: { kind: 'expo', ...setup },
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: { last: true } },
     actions: [
-      { id: 'google-play', recipe: 'google-play' }, { id: 'android-build', recipe: 'android-build' }, { id: 'to-everyone', recipe: 'to-everyone' },
+      { id: 'google-play', recipe: 'google-play' }, { id: 'android-build', recipe: 'android-build' }, { id: 'google-play-production', recipe: 'google-play-production' }, { id: 'google-play-rollout', recipe: 'google-play-rollout' },
       { id: 'ota', group: 'ota', label: 'OTA to production', platform: 'both', audience: 'everyone', where: 'auto', command: ['true'] },
       { id: 'slow', group: 'build', label: 'Slow', command: ['./slow.sh'] },
       { id: 'invite', group: 'other', label: 'Invite', where: 'mac-light', command: ['echo', '{email}', '{role}'], inputs: [{ id: 'email', type: 'text', label: 'Email', max: 20, required: true }, { id: 'role', type: 'choice', label: 'Role', options: [{ value: 'tester', label: 'Tester' }, { value: 'admin', label: 'Admin' }] }] },
@@ -391,10 +388,12 @@ test('a yes is to the code that was in front of whoever gives it, whatever the p
 });
 
 test('what takes no code does not depend on the folder, and nobody says yes to what lost its key', async () => {
-  const { run } = (await ask('trail', 'to-everyone', {}, TOKEN)).body;
+  const { run } = (await ask('trail', 'google-play-production', { rollout: '25', notes: 'Trails without signal' }, TOKEN)).body;
   assert.deepEqual([run.status, run.asked.git], ['waiting', null]);
   const { facts, moved, seen } = approvalOf(run, await appNow('trail'));
-  assert.deepEqual([facts.map((one) => `${one.id}: ${one.lines.map(written)}`), moved, seen], [['what: What is in testing goes to everyone.'], [], ''], 'the version of the folder is not the one that goes out');
+  assert.deepEqual([facts.map((one) => `${one.id}: ${one.lines.map(written)}`), moved, seen], [[
+    'what: The newest version in internal testing goes out on Google Play for 25% of the people who have the app, once Google reviews it: usually in hours, sometimes in days.', 'notes: Trails without signal',
+  ], [], ''], 'the version of the folder is not the one that goes out');
   commit('fix: something else');
   const key = path.join(box, 'play.json');
   fs.renameSync(key, `${key}.away`);
@@ -404,6 +403,12 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   fs.renameSync(`${key}.away`, key);
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen })).status, 200);
   await finished(run.id);
+
+  // The next one starts from there, but for what is only about how the store is at that moment.
+  assert.equal(inputOf(await actionNow('trail', 'google-play-production'), 'rollout').default, '25');
+  const stop = (await ask('trail', 'google-play-rollout', { to: 'halt' }, TOKEN)).body.run;
+  assert.equal(inputOf(await actionNow('trail', 'google-play-rollout'), 'to').default, '50');
+  await call('POST', `/api/runs/${stop.id}/cancel`, {});
 });
 
 test('what goes first on the Mac is said: until then the folder can change', () => {
@@ -460,6 +465,19 @@ test('each kind of action says what is about to happen, in both languages', () =
   assert.equal(say('ota'), 'An OTA update goes out, from main as it is now, to everyone on iOS.');
   assert.equal(say('tidy', {}, { ...app, git: null }), '“Tidy up” runs, from your folder as it is now.');
   assert.equal(say('google-play-status'), RECIPES['google-play-status'].description, 'one that does not take the code says what it is for');
+  assert.equal(say('google-play-production', { from: 'alpha', rollout: '100' }), 'The newest version in closed testing goes out on Google Play for everyone, once Google reviews it: usually in hours, sometimes in days.');
+  assert.equal(say('google-play-rollout', { to: 'halt' }), 'The version that is going out little by little on Google Play stops: nobody else gets it.');
+  // Each answer of the ones that only talk to a store has a sentence, in both languages.
+  for (const [id, { inputs, says }] of Object.entries(RECIPES)) {
+    if (!says) continue;
+    for (const input of inputs.filter((one) => one.type === 'choice')) {
+      for (const { value } of input.options) {
+        const all = Object.fromEntries(inputs.map((one) => [one.id, one.default ?? '']));
+        const text = says({ ...all, [input.id]: value });
+        assert.doesNotMatch(text ?? 'undefined', /undefined/, `${id} --${input.id} ${value}`);
+      }
+    }
+  }
   const facts = (id, values, more = {}) => factsBefore(app, { ...definition.actions.find((one) => one.id === id), command: 'x', ...more }, values).map((one) => `${one.id}: ${one.lines.map(written).join(' / ')}`);
   assert.deepEqual(facts('google-play', { track: 'internal' }), ['who: Up to 100 people that you invite. They usually get it in minutes, without waiting for Google to review it.', 'code: abc1234']);
   assert.deepEqual(facts('google-play', { track: 'internal' }, { estimateMs: 1000 }), ['code: abc1234'], 'once it went well, it is no longer news');
@@ -473,6 +491,8 @@ test('each kind of action says what is about to happen, in both languages', () =
     assert.equal(say('android-build', { format: 'aab', phones: 'arm64' }), 'Sale un AAB para Google Play, solo para teléfonos recientes, desde main como está ahora.');
     assert.equal(say('android-build', { format: 'both' }), 'Salen un APK para cualquier teléfono y un AAB para Google Play, desde main como está ahora.');
     assert.equal(say('both'), 'Sale la 2.3.0 (Android 58, iOS 62), desde main como está ahora, a tus testers de las dos tiendas.');
+    assert.equal(say('google-play-production'), 'La versión más nueva de la prueba interna sale en Google Play para el 10% de la gente que tiene la app, cuando Google la revise: suele tardar horas, y a veces días.');
+    assert.equal(say('google-play-rollout', { to: '100' }), 'La versión que sale poco a poco en Google Play ahora es para todos.');
     assert.equal(say('ota'), 'Sale una actualización OTA, desde main como está ahora, a todos los de iOS.');
     assert.equal(say('lane', {}, { ...app, git: { branch: 'Publish', commit: 'abc' } }), 'Corre «internal», desde Publish como está ahora, y les llega a tus testers.', 'the name of a branch is not translated, whatever it is');
     const from = (then, now) => written(movedOf({ git: { branch: 'main', commit: 'abc1234', changes: then } }, { git: { branch: 'main', commit: 'abc1234def', changes: now } })[0]);

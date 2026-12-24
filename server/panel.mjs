@@ -786,6 +786,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
     // Whoever is about to press a button reads how the folder is: they don't wait for the next minute.
     ['POST', '/api/refresh', 'user', () => (agent.online ? agent.ask('sync', {}, FRESH) : { ok: false })],
+    ['GET', '/api/devices', 'user', () => agent.ask('devices')],
 
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
     ['POST', '/mac/password', 'mac', async ({ req }) => {

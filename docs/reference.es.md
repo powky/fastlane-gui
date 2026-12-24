@@ -37,7 +37,8 @@ error, el panel dice cuál sin perder la app.
 ### Una acción
 
 Con **`recipe`** es una de las listas para usar: `google-play`, `testflight`, `android-build`, `ios-build`,
-`ios-simulator` o `google-play-status`. En ellas solo se cambian `label`, `description`, `group` y `hidden`. Las demás son
+`ios-simulator`, `google-play-status`, `google-play-production`, `google-play-rollout`, `app-store-review`,
+`app-store-release` o `apple-device`. En ellas solo se cambian `label`, `description`, `group` y `hidden`. Las demás son
 tuyas:
 
 | Campo | Qué es |

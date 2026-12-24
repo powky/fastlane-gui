@@ -80,8 +80,11 @@ cd fastlane-gui
 
 ## Qué hace
 
-- **Publica con un botón** en las pistas de prueba de Google Play y en TestFlight. Antes de empezar te enseña qué versión
-  sale, quién la recibe y de qué commit.
+- **Publica con un botón** en las pruebas de Google Play y en TestFlight. Antes de empezar te enseña qué versión sale,
+  quién la recibe y de qué commit.
+- **La lleva el resto del camino.** La versión que tus testers probaron pasa [a todo el
+  mundo](#de-tus-testers-a-todo-el-mundo) en Google Play, o a la revisión de la App Store, sin volver a compilarla.
+  Siempre espera el sí de una persona.
 - **Redacta las novedades** de cada versión [con tus commits](#las-novedades-salen-de-tus-commits) y la IA que ya usas, y
   tú tienes la última palabra.
 - **Se llena solo.** Elige la carpeta de una app: su icono, sus identificadores, su versión, su rama y su firma salen de
@@ -167,13 +170,30 @@ vez cuando cambia el archivo de bloqueo.
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | Publicar en la prueba de Google Play | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | Publicar en TestFlight | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Llevarla de los testers a todos en Google Play | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| Mandarla a la App Store y lanzarla | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | APK firmado, AAB o los dos | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | IPA firmado | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | App para el simulador | ✓ | ✓ | ✓ | ✓ | | ✓ |
 
 Cuando publica, el número de build sale de la tienda: el último que tenga, más uno. Si tu proyecto ya se numera solo, se
-respeta. No se escribe nada en él, salvo lo que deja su propia compilación. Pasar a producción se queda en Play Console y
-en App Store Connect, con tu clic.
+respeta. No se escribe nada en él, salvo lo que deja su propia compilación.
+
+### De tus testers a todo el mundo
+
+Lo que tus testers ya probaron no hay que compilarlo otra vez. Agrega estas acciones en **Configurar → Agregar más
+acciones**, o con `fastlane-gui edit mi-app --add google-play-production,google-play-rollout`:
+
+| Acción | Qué hace |
+| --- | --- |
+| `google-play-production` | Lleva a producción la versión más nueva de una prueba: a todos, o primero al 5, 10, 25 o 50% |
+| `google-play-rollout` | Le da esa versión a más gente, a todos, o a nadie más. Una que se detuvo puede seguir |
+| `app-store-review` | Manda a Apple el build más nuevo de TestFlight. Cuando la aprueban sale sola, cuando tú digas, o poco a poco en 7 días |
+| `app-store-release` | Lanza la versión aprobada que te espera. A una que sale poco a poco, la pausa, la reanuda o se la da a todos |
+| `apple-device` | Registra un iPhone o un iPad, para que se pueda instalar en él un IPA firmado. Te ofrece los que conoce tu Mac |
+
+Las cuatro primeras les llegan a todos, así que esperan el sí de una persona. Miran antes de cambiar nada, y cuando una
+tienda pide algo más, como las capturas, dicen qué es y dónde se completa.
 
 ### Otra rama, sin tocar la tuya
 
@@ -225,9 +245,9 @@ recibieron cinco builds de la 2.1, las novedades de la 2.1 siguen siendo todo de
   proyecto.
 - Siempre dice desde cuál cuenta y por qué, y puedes elegir otra.
 
-El texto es de la versión, así que el próximo build lo encuentra escrito. Va con el build a Google Play y a TestFlight.
-Para la App Store hay un botón que lo copia. Una lane tuya que lea `options[:notes]` u `options[:changelog]` [también lo
-recibe](docs/reference.es.md#los-datos-que-pide).
+El texto es de la versión, así que el próximo build lo encuentra escrito. Va con el build a Google Play y a TestFlight, y
+con la versión cuando la mandas a la App Store. Una lane tuya que lea `options[:notes]` u `options[:changelog]` [también
+lo recibe](docs/reference.es.md#los-datos-que-pide).
 
 ## En tu homelab
 
@@ -272,7 +292,9 @@ Una misma cuenta sirve para todas tus apps: se guarda una vez, en **Ajustes → 
    ejemplo en `~/llaves/`, con `chmod 600`.
 4. En [Play Console](https://play.google.com/console), **Usuarios y permisos → Invitar a usuarios nuevos**, con el correo
    de la cuenta de servicio, que el panel te enseña con un botón para copiarlo. Dale solo las apps que va a publicar, y
-   solo el permiso **Lanzar apps a los segmentos de pruebas**: con ese no puede publicar en producción.
+   solo el permiso **Lanzar apps a los segmentos de pruebas**: con ese no puede publicar en producción. Para llevar
+   versiones ahí desde el panel, también necesita **Lanzar a producción, excluir dispositivos y usar la firma de apps de
+   Play**.
 5. **La primera versión de una app nueva se sube a mano** en Play Console. Hasta entonces la API no la conoce.
 
 Para comprobarlo, corre **Qué hay en Google Play** en la app: no cambia nada.
@@ -316,8 +338,8 @@ La contraseña llega a Gradle por el entorno: no sale en la salida ni en la list
 4. El **Team ID** está en [developer.apple.com](https://developer.apple.com/account) → Membership.
 5. La app tiene que existir en App Store Connect, con su bundle ID.
 
-Quien firma es tu cuenta de Apple, abierta en Xcode → Settings → Accounts. La llave es para subir y para saber qué número
-de build sigue.
+Quien firma es tu cuenta de Apple, abierta en Xcode → Settings → Accounts. La llave es para subir, para saber qué número
+de build sigue y para la App Store. Para registrar un iPhone, Apple puede pedir una llave con el rol **Admin**.
 
 </details>
 

@@ -328,12 +328,13 @@ const ASK = {
 /**
  * Everything an action asks: its own inputs, plus what `options` says of the project: flavors, schemes, branches…
  *
- * `answers` is what it was asked with the last time, and where the next one starts. An answer that nobody gave yet says so
+ * `last` is what it was asked with the last time, and where the next one starts. An answer that nobody gave yet says so
  * with `open`: its default is only the first one that there is, or null when it has to be chosen. The branch always starts
- * at the folder.
+ * at the folder, and what only is about how a store is right now starts anew each time.
  */
-export function inputsFor(app, action, options = {}, answers = {}) {
+export function inputsFor(app, action, options = {}, last = {}) {
   const recipe = RECIPES[action.recipe];
+  const answers = recipe?.fresh ? {} : last;
   const from = (input, known = [], sure = true) => {
     const said = known.find((value) => typeof value === 'string' && input.options.some((option) => option.value === value));
     return { ...input, default: said ?? input.default, usual: input.default, open: said === undefined && !sure };

@@ -21,12 +21,15 @@ when you install it, and every command is the same with the page and without it.
    `.jks`, `.p12`, `key.properties`, the JSON of a service account, `.env`, and `~/.fastlane-gui/config.json`. The tool
    only needs their paths. Ask the person where each file is.
 2. **Publish only when the person asked you to publish.** `android-build`, `ios-build` and `ios-simulator` upload
-   nothing. `google-play` and `testflight` reach testers.
+   nothing. `google-play` and `testflight` reach testers. `google-play-production`, `google-play-rollout`,
+   `app-store-review` and `app-store-release` reach everyone, also when they stop or pause something.
 3. **What reaches everyone needs the yes of a person** (exit code 3). Tell them, and don't give it for them in any way.
 4. **Don't answer for the person** what the machine asks on its screen or with `fastlane-gui allow`, and don't accept
    the licenses of the Android SDK for them.
 5. **Don't change their project to make a build pass** without telling them what and why.
 6. **What's new in a version is read by their users.** Show the person the text before you publish with it.
+7. **Register an iPhone only when the person says which one.** Apple allows 100 a year, and they can't be taken out until
+   the membership is renewed.
 
 ## How to drive it
 
@@ -126,6 +129,11 @@ Android key: `--actions android-build --signing new`.
 | `google-play` | Builds the AAB and publishes it to a testing track | A Google account and the Android key |
 | `google-play-status` | What each track of Google Play has. It changes nothing | A Google account |
 | `testflight` | Archives and uploads to TestFlight | An Apple account |
+| `google-play-production` | Takes what is in a testing track to production, without building it again | A Google account that can release to production |
+| `google-play-rollout` | More people, everyone, or `halt`, for a version that goes out little by little | The same |
+| `app-store-review` | Sends the newest build of TestFlight to review: `--release auto`, `manual` or `phased` | An Apple account |
+| `app-store-release` | `--what release`, `pause`, `resume` or `everyone` | An Apple account |
+| `apple-device` | Registers an iPhone: `--name` and `--udid`, from `fastlane-gui iphones --json` | An Apple account, maybe with an Admin key |
 
 For `--signing`: if the app was ever published on Google Play, it has to be **the same key as always**. Ask for the path
 of its `key.properties`. `--signing new` makes another key, and is only for apps that were never published. Remind the
@@ -222,6 +230,9 @@ fastlane-gui notes my-app --json                                    # what there
 | Build it again after a fix | `fastlane-gui again <id>` |
 | See what's new since what people have | `fastlane-gui notes my-app --changes` |
 | Publish to testers | `fastlane-gui run my-app google-play --track internal`, which takes the notes of that version |
+| Take to production what testers have | `fastlane-gui run my-app google-play-production --from internal --rollout 10`, and the person approves it |
+| Give it to more people, or stop it | `fastlane-gui run my-app google-play-rollout --to 50`, or `--to halt` |
+| Send it to the App Store | `fastlane-gui run my-app app-store-review`, with the notes of that version |
 | Know why it failed | `fastlane-gui logs <id> 300` |
 | Get the file | `fastlane-gui files <id> <folder>` |
 | Cancel it | `fastlane-gui cancel <id>` |
@@ -248,6 +259,8 @@ folder.
 | `Unsupported class file major version` | The project's Gradle doesn't take that Java. `doctor` says which one it needs |
 | `Google Play doesn't know … yet` | The first version has to be uploaded by hand in Play Console |
 | `Google Play doesn't let that account into …` | Its email isn't invited, or doesn't have the permission for testing tracks |
+| `Google Play doesn't let that account release to production` | The person turns on that permission in Play Console. The message says which one and where |
+| `Apple asks for something else before it takes …` | It lists what is missing and where. The person completes it, and you launch it again |
 | `The file came out signed with another key` | The project has its own `signingConfig`. Show it to the person before touching it |
 | `the project sets its own number` | The build number is written in the project and has to be raised there |
 | An iOS build of their own lane stays for minutes at `Fetching from https://…` or `Checking out …` | Xcode is asking for the keychain on the screen of the Mac. The person answers there. The ready-made actions avoid it |

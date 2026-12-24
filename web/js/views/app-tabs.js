@@ -135,8 +135,8 @@ function publishTab(id) {
 /** Everything else that it can run, in the open: each part says what it is for, and the longest ones show the first few. */
 function actionsTab(id) {
   const tools = h('section', { class: 'card hint wait-hint' });
-  const search = h('input', { type: 'search', 'aria-label': 'Search for an action', oninput: () => draw(appOf(id)) });
-  const find = h('div', { class: 'find' }, icon('search'), search);
+  const search = h('input', { type: 'search', 'aria-label': 'Search for an action', 'aria-keyshortcuts': '/', oninput: () => draw(appOf(id)) });
+  const find = h('div', { class: 'find' }, icon('search'), search, h('kbd', { 'aria-hidden': 'true' }, '/'));
   const list = h('div', { class: 'parts' });
   const faster = h('details', { class: 'fold hint' });
   const el = h('div', { class: 'tab' }, tools, find, list);

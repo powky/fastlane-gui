@@ -39,7 +39,9 @@ The apps
   fastlane-gui inspect <folder>         what a project is and what it could do, before adding it
   fastlane-gui add <folder>             add an app: what it is comes from its folder
         --actions <a,b>                   ready-made ones, and the lanes and scripts of the project:
-                                          google-play, android-build, testflight, ios-build, ios-simulator, google-play-status
+                                          google-play, android-build, testflight, ios-build, ios-simulator, google-play-status,
+                                          google-play-production, google-play-rollout, app-store-review, app-store-release,
+                                          apple-device
         --command "…" --label "…"         a command of your own, which this machine asks about; with --group and --audience
         --name, --android <package>, --ios <bundle id>, --google <account>, --apple <account>
         --signing <key.properties>|new    the Android key it already has, or a new one
@@ -61,6 +63,7 @@ Set up
         accounts add google --name <name> --key <file.json>
         accounts add apple --name <name> --team <id> --key-id <id> --issuer-id <id> --key <file.p8>
         accounts remove google|apple <id>
+  fastlane-gui iphones                  the iPhones and iPads that this Mac knows, with the UDID to register each one
   fastlane-gui allow                    answer from here what it asks on this machine
   fastlane-gui language [en|es]         the language of this command and of the output
 
@@ -117,7 +120,9 @@ Las apps
   fastlane-gui inspect <carpeta>        qué es un proyecto y qué podría hacer, antes de agregarlo
   fastlane-gui add <carpeta>            agrega una app: lo que es sale de su carpeta
         --actions <a,b>                   las listas para usar, y las lanes y los scripts del proyecto:
-                                          google-play, android-build, testflight, ios-build, ios-simulator, google-play-status
+                                          google-play, android-build, testflight, ios-build, ios-simulator, google-play-status,
+                                          google-play-production, google-play-rollout, app-store-review, app-store-release,
+                                          apple-device
         --command "…" --label "…"         un comando tuyo, por el que esta máquina pregunta; con --group y --audience
         --name, --android <paquete>, --ios <bundle id>, --google <cuenta>, --apple <cuenta>
         --signing <key.properties>|new    la llave de Android que ya tiene, o una nueva
@@ -139,6 +144,7 @@ Preparar
         accounts add google --name <nombre> --key <archivo.json>
         accounts add apple --name <nombre> --team <id> --key-id <id> --issuer-id <id> --key <archivo.p8>
         accounts remove google|apple <id>
+  fastlane-gui iphones                  los iPhone y iPad que conoce esta Mac, con el UDID para registrar cada uno
   fastlane-gui allow                    contesta desde aquí lo que pregunta en esta máquina
   fastlane-gui language [en|es]         el idioma de este comando y de la salida
 

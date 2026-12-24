@@ -52,7 +52,7 @@ export function sentenceOf(app, action, values, { code = codeOf(app, values), ve
   const say = (text) => ({ text, data });
   if (!takesCode(app, action)) {
     // Its own words say it: which program is installed, or what moves in the store.
-    const own = (app.system && action.confirm) || action.description;
+    const own = (app.system && action.confirm) || RECIPES[action.recipe]?.says?.(values) || action.description;
     return own ? { text: own } : say(`“${A}” runs.`);
   }
   const [from, to, file] = [whereFrom(code, values), whereTo(action, values), RECIPES[action.recipe]?.leaves?.(values)];
@@ -90,18 +90,18 @@ function looseFact(code) {
 export const NO_NOTES = 'None: it goes out without a text';
 const notesFact = (action, inputs, text = notesOf(action, inputs)) => (text || action?.inputs.some(({ type }) => type === 'notes')) && fact('notes', "What's new", text ? asIs(text, 'notes') : { text: NO_NOTES, kind: 'wait' });
 
-/** What somebody wrote for it goes out as it is. */
-const textFacts = (action, inputs) => (action?.inputs ?? []).filter(({ id, type }) => type === 'text' && inputs?.[id]).map(({ id, label }) => fact(id, label, asIs(inputs[id], 'notes')));
+/** What somebody wrote for it goes out as it is. What is new has a fact of its own. */
+const textFacts = (action, inputs) => (action?.inputs ?? []).filter(({ id, type }) => type === 'text' && id !== 'notes' && inputs?.[id]).map(({ id, label }) => fact(id, label, asIs(inputs[id], 'notes')));
 
 /** What whoever is going to run an action has to know besides its sentence. What is new in it goes apart, with its text. */
 export function factsBefore(app, action, values, { code = codeOf(app, values), versions = app.versions } = {}) {
-  const who = RECIPES[action.recipe]?.who?.(values);
+  const who = RECIPES[action.recipe]?.who;
   const own = !action.recipe && !app.system;
   const takes = takesCode(app, action) && code;
   const everyone = action.audience === 'everyone';
   return [
     // Once it went well, who gets it and how soon is no longer news.
-    who && action.estimateMs == null && fact('who', 'Who gets it', { text: who }),
+    who && action.estimateMs == null && fact('who', 'Who gets it', { text: who(values) }),
     // What a lane does, only its project knows: its command says more than nothing.
     own && fact('what', 'What it does', asIs(action.description), asIs(action.command, 'mono')),
     // The sentence already says the version of what goes to a store.
@@ -163,8 +163,8 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   const versions = (ofBranch ? asked?.versions : app?.versions ?? asked?.versions) ?? null;
   return {
     facts: [
-      // What only asks a store doesn't go by the folder: its own words say what it does.
-      takes ? versionFact(versions, run) : action?.description && fact('what', 'What it does', { text: action.description }),
+      // What only talks to a store doesn't go by the folder: its sentence says what it does, with its answers.
+      takes ? versionFact(versions, run) : action && fact('what', 'What it does', sentenceOf(app, action, run.inputs)),
       code && fact('code', 'Code', asIs([code.branch, code.commit?.slice(0, 7)].filter(Boolean).join(' · '), 'mono'), asIs(code.subject, 'sub')),
       code && looseFact(code),
       ...textFacts(action, run.inputs),
