@@ -198,29 +198,26 @@ test('from far away, only what matters most right now', () => {
   assert.deepEqual(news(null, apple([], [version(61, 'review')])), ['ios', '2.3.0', 'In review', 'live']);
 });
 
-test('before saying yes, which version it is, where it is and what people have', () => {
+test('before saying yes, which version it is, since when it is tried and what people have', () => {
   const stores = {
     android: play({ internal: [release(57, 'completed', { at: NOW - 3 * DAY })], production: [release(56, 'inProgress', { fraction: 0.1 }), release(55)] }),
     ios: apple([build(61, 'ready', { at: new Date(2026, 11, 21, 9).getTime() })], [version(60, 'approved'), version(58, 'live')]),
   };
   const facts = (recipe, values) => Object.fromEntries(stepFacts(stores, recipe, values, NOW));
-  const going = { 'It takes the place of': '2.3.0 (56), going out at 10%' };
-  assert.deepEqual(facts('google-play-production', { from: 'internal', rollout: '10' }), { Version: '2.3.0 (57), which is in internal testing since Dec 21', 'Now people have': '2.2.0 (55)', ...going, 'The rest': 'They keep 2.2.0 (55) until you raise it' });
-  assert.deepEqual(facts('google-play-production', { from: 'internal', rollout: '100' }), { Version: '2.3.0 (57), which is in internal testing since Dec 21', 'Now people have': '2.2.0 (55)', ...going });
-  assert.deepEqual(facts('google-play-rollout', { to: 'halt' }), { Version: '2.3.0 (56), going out at 10%', 'Who has it': 'They keep it, and nobody else gets it', 'The rest': 'They keep 2.2.0 (55)' });
-  assert.equal(facts('google-play-rollout', { to: '100' })['The rest'], 'They get it instead of 2.2.0 (55)');
-  assert.equal(facts('google-play-rollout', { to: '10' })['Who has it'], undefined);
-  assert.deepEqual(facts('app-store-review', { release: 'auto' }), { Version: '2.3.0 (61), which is in TestFlight since Dec 21', 'Now in review': '2.3.0 (60)', 'Now people have': '2.2.0 (58)' });
-  assert.deepEqual(facts('app-store-release', { what: 'release' }), { Version: '2.3.0 (60), already approved', 'Now people have': '2.2.0 (58)' });
+  // What it does and who gets it, the question already says it in its sentence.
+  assert.deepEqual(facts('google-play-production', { from: 'internal', rollout: '10' }), { Version: '2.3.0 (57)', 'Your testers have it': 'since Dec 21', 'Now people have': '2.2.0 (55)', 'It takes the place of': '2.3.0 (56), going out at 10%' });
+  assert.deepEqual(facts('google-play-rollout', { to: 'halt' }), { Version: '2.3.0 (56), going out at 10%', 'Now people have': '2.2.0 (55)' });
+  assert.deepEqual(facts('google-play-rollout', { to: '10' }), facts('google-play-rollout', { to: '100' }));
+  assert.deepEqual(facts('app-store-review', { release: 'auto' }), { Version: '2.3.0 (61)', 'Your testers have it': 'since Dec 21', 'Now in review': '2.3.0 (60)', 'Now people have': '2.2.0 (58)' });
+  assert.deepEqual(facts('app-store-release', { what: 'release' }), { Version: '2.3.0 (60)', 'Now people have': '2.2.0 (58)' });
   assert.equal(facts('app-store-release', { what: 'pause' }).Version, 'No version is going out by phases now');
-  stores.ios = apple([], [version(61, 'live', { phased: { state: 'active', day: 4 } })]);
-  assert.deepEqual(Object.keys(facts('app-store-release', { what: 'pause' })), ['Version', 'What stops']);
-  assert.equal(facts('app-store-release', { what: 'pause' }).Version, '2.3.0 (61), going out at 10%');
+  const phased = (state) => stepFacts({ ios: apple([], [version(61, 'live', { phased: { state, day: 4 } })]) }, 'app-store-release', { what: 'pause' }, NOW);
+  assert.deepEqual([phased('active'), phased('inactive'), phased('paused')], [[['Version', '2.3.0 (61), going out at 10%']], [['Version', '2.3.0 (61), going out at 10%']], [['Version', '2.3.0 (61), stopped at 10%']]]);
   // Nothing in either store, and an action that isn't one of these.
   assert.deepEqual([stepFacts(null, 'app-store-review'), stepFacts({ android: null, ios: null }, 'google-play-rollout'), stepFacts(stores, 'testflight'), stepFacts(stores, undefined)], [[], [], [], []]);
   setLanguage('es');
-  assert.deepEqual(stepFacts({ android: play({ internal: [release(57, 'completed', { at: NOW - 3 * DAY })], production: [release(55)] }) }, 'google-play-production', { from: 'internal', rollout: '10' }).map((pair) => pair.map(t)), [
-    ['Versión', '2.3.0 (57), que está en la prueba interna desde el 21 dic'], ['La gente tiene ahora', '2.2.0 (55)'], ['Los demás', 'Siguen con la 2.2.0 (55) hasta que lo aumentes'],
+  assert.deepEqual(stepFacts({ android: play({ internal: [release(57, 'completed', { at: NOW - 3 * DAY })], production: [release(55)] }) }, 'google-play-production', { from: 'internal', rollout: '10' }, NOW).map((pair) => pair.map(t)), [
+    ['Versión', '2.3.0 (57)'], ['La tienen tus testers', 'desde el 21 dic'], ['La gente tiene ahora', '2.2.0 (55)'],
   ]);
   setLanguage('en');
 });
@@ -230,16 +227,17 @@ test('what an action would refuse is said before anybody says yes to it', () => 
   const android = (tracks, values) => facts({ android: play(tracks) }, 'google-play-production', values);
   const whole = { production: [release(55)], beta: [release(57, 'inProgress', { fraction: 0.2 })] };
   assert.equal(android(whole, { from: 'beta' }).Version, 'There is no version in open testing that all of its testers have');
-  assert.equal(android({ ...whole, beta: [...whole.beta, release(56)] }, { from: 'beta' }).Version, '2.3.0 (56), which is in open testing', 'the one that goes, and not the newest one');
-  for (const from of [undefined, 'testflight', 'constructor', 'production']) assert.match(android(whole, { from }).Version, /^There is no version in /, `${from}`);
+  assert.equal(android({ ...whole, beta: [...whole.beta, release(56)] }, { from: 'beta' }).Version, '2.3.0 (56)', 'the one that goes, and not the newest one');
+  for (const from of [undefined, 'testflight', 'constructor', 'production']) assert.match(android(whole, { from }).Version, /^There is no version in that track /, `${from}`);
   for (const build of [57, 58]) assert.equal(android({ internal: [release(57)], production: [release(build, 'inProgress', { fraction: 0.1 }), release(55)] }, { from: 'internal' }).Version, '2.3.0 (57): production already has it, or a newer one');
   const first = (rollout) => android({ internal: [release(57)] }, { from: 'internal', rollout });
-  assert.deepEqual(first('100'), { Version: '2.3.0 (57), which is in internal testing', 'Now people have': 'Nothing: this is the first one' });
-  assert.equal(first('10')['The rest'], 'Google only lets an update go out little by little: the first version has to go to everyone');
-  assert.equal(facts({ android: play({ production: [release(57, 'halted', { fraction: 0.2 }), release(55)] }) }, 'google-play-rollout', { to: '10' })['Who has it'], 'They keep it: it can only reach more people, or stop');
+  assert.deepEqual(first('100'), { Version: '2.3.0 (57)', 'Now people have': 'Nothing: this is the first one' });
+  assert.equal(first('10')['Who gets it'], 'Google only lets an update go out little by little: the first version has to go to everyone');
+  const rollout = (to) => facts({ android: play({ production: [release(57, 'halted', { fraction: 0.2 }), release(55)] }) }, 'google-play-rollout', { to })['Who gets it'];
+  assert.deepEqual(['10', '25', '100', 'halt'].map(rollout), ['It already got to 20%, and this is less', undefined, undefined, undefined]);
 
   const ios = (builds, ...versions) => facts({ ios: apple(builds, versions) }, 'app-store-review', { release: 'auto' });
-  assert.deepEqual(ios([build(62, 'processing', { at: NOW - 3600e3 }), build(61)], version(58, 'live')), { Version: '2.3.0 (61), which is in TestFlight', 'Newer, but not ready': '2.3.0 (62)', 'Now people have': '2.2.0 (58)' });
+  assert.deepEqual(ios([build(62, 'processing', { at: NOW - 3600e3 }), build(61)], version(58, 'live')), { Version: '2.3.0 (61)', 'Newer, but not ready': '2.3.0 (62)', 'Now people have': '2.2.0 (58)' });
   assert.equal(ios([build(61)], version(60, 'live'))['Before that'], 'The App Store already has 2.3.0: to send another one, raise the version of your project');
   assert.equal(ios([build(58)], version(58, 'live')).Version, '2.2.0 (58): the App Store already has it, or a newer one');
   assert.equal(ios([], version(58, 'live')).Version, 'There is no build ready in TestFlight');

@@ -13,6 +13,7 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256, Store } from '../server/store.mjs';
 import { StoreAnswers } from '../server/stores.mjs';
+import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -70,8 +71,6 @@ before(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', shop]);
   execFileSync('git', ['-C', shop, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'feat: first']);
   write(path.join(box, 'play.json'), { type: 'service_account', client_email: 'robot@example.com' });
-  // It is only there: nothing of here runs it.
-  write(path.join(box, 'bin/fastlane'), '#!/bin/sh\necho fastlane 9.9.9\n', 0o755);
   write(path.join(base, 'accounts.json'), { accounts: [{ type: 'google', id: 'main', name: 'Play', key: path.join(box, 'play.json') }] });
   write(path.join(base, 'config.json'), { token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] });
   const track = { id: 'track', type: 'choice', label: 'Track', options: [{ value: 'internal', label: 'Internal' }, { value: 'alpha', label: 'Closed' }] };
@@ -91,7 +90,7 @@ before(async () => {
   ({ port } = server.address());
   socket = http.createServer(panel.handle).on('connection', (connection) => (connection.fromSocket = true));
   await new Promise((resolve) => socket.listen(path.join(base, 'panel.sock'), resolve));
-  agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${process.env.PATH}:${path.join(box, 'bin')}` }, confirm: async () => false, log: () => {} });
+  agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: programsIn(path.join(box, 'programs')), confirm: async () => false, log: () => {} });
   agent.askStore = async (platform, id, account) => {
     asked.push([platform, id, account?.id ?? null]);
     return typeof said[platform] === 'function' ? said[platform]() : said[platform];
@@ -450,8 +449,22 @@ test('whoever says yes in a terminal reads which version it is, and what people 
   await agent.sync();
   await call('POST', '/api/apps/shop/stores');
   const { out } = await atTerminal(['run', 'shop', 'production', '--from', 'internal', '--rollout', '10'], 'n');
-  assert.match(out, /Version:? +2\.3\.0 \(57\), which is in internal testing\n *Now people have:? +2\.2\.0 \(55\)\n *The rest:? +They keep 2\.2\.0 \(55\) until you raise it\n[\s\S]*Publish it\?/);
+  assert.match(out, /Version +2\.3\.0 \(57\)\n *Now people have +2\.2\.0 \(55\)\n[\s\S]*Publish it\?/);
   assert.match(out, /It wasn't published/);
+});
+
+test('and who can not say yes gets the same, to tell it to a person', async () => {
+  const definition = agent.apps.get('shop');
+  if (!definition.actions.some((one) => one.id === 'production')) {
+    agent.apps.save({ ...definition, setup: { kind: 'expo', google: 'main' }, actions: [...definition.actions, { id: 'production', recipe: 'google-play-production' }] });
+    await agent.sync();
+  }
+  const { answer: waiting } = await cli('run', 'shop', 'production', '--from', 'internal', '--rollout', '10', '--detach', '--json');
+  assert.equal(waiting.status, 'waiting');
+  const { code, answer } = await cli('approve', waiting.id, '--json');
+  assert.equal(code, 3, 'it is not given');
+  assert.deepEqual(answer.facts.filter(({ id }) => id.startsWith('store-')).map(({ label, text }) => [label, text]), [['Version', '2.3.0 (57)'], ['Now people have', '2.2.0 (55)']]);
+  await cli('cancel', waiting.id);
 });
 
 test('without the Mac it says from when it is, and asks nothing', async () => {

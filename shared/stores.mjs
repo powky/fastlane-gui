@@ -377,17 +377,13 @@ export function whatIsFirst(platform, { id = null }) {
   return { title: 'Nothing on the App Store yet', text: 'The first version goes to your testers.' };
 }
 
-/** Where a version is, inside of a sentence, and since when. */
-const INSIDE = {
-  internal: (since) => (since ? `internal testing ${since}` : 'internal testing'),
-  alpha: (since) => (since ? `closed testing ${since}` : 'closed testing'),
-  beta: (since) => (since ? `open testing ${since}` : 'open testing'),
-  testflight: (since) => (since ? `TestFlight ${since}` : 'TestFlight'),
-};
+/** A testing track, inside of a sentence. */
+const INSIDE = { internal: 'internal testing', alpha: 'closed testing', beta: 'open testing' };
 
 /**
- * What the stores say that matters before running one of STEPS with those answers: [[label, text]…]. It is what a person
- * reads to say yes: which version it is, where it is now, and what people have. What the action would refuse is said too.
+ * What the stores say that matters before running one of STEPS with those answers: [[label, text]…]. What the step does,
+ * its own sentence already says it. This is what only a store knows: which version it is, since when testers have it, what
+ * people have, and what would be refused.
  */
 export function stepFacts(stores, recipe, values = {}, now = Date.now()) {
   const platform = STEPS.android.includes(recipe) ? 'android' : STEPS.ios.includes(recipe) ? 'ios' : null;
@@ -396,32 +392,29 @@ export function stepFacts(stores, recipe, values = {}, now = Date.now()) {
   const people = peopleHave(platform, said);
   const have = people === undefined ? [] : [['Now people have', people ? versionName(people) : 'Nothing: this is the first one']];
   const stops = pathOf(platform, said, now).filter((place) => !place.device).flatMap((place) => place.stops.map((stop) => ({ ...stop, place: place.id })));
-  const inStages = (one) => (!one.fraction ? versionName(one) : one.status === 'halted' ? `${versionName(one)}, stopped at ${percent(one.fraction)}` : `${versionName(one)}, going out at ${percent(one.fraction)}`);
+  /** How far one that reaches only some people is. */
+  const inStages = (one, share = one.fraction) => (!share ? versionName(one) : one.status === 'halted' || one.phased?.state === 'paused' ? `${versionName(one)}, stopped at ${percent(share)}` : `${versionName(one)}, going out at ${percent(share)}`);
+  const tried = (one) => (one.at ? [['Your testers have it', sinceWhen({ at: one.at }, now)]] : []);
 
   if (recipe === 'google-play-production') {
     const from = Object.hasOwn(INSIDE, values.from ?? '') ? INSIDE[values.from] : null;
-    const one = newest(compareAndroid, said.tracks.filter((track) => trackOf(track.track).from === values.from).flatMap((track) => track.releases).filter((release) => release.status === 'completed'));
-    if (!from || !one) return [['Version', `There is no version in ${from?.() ?? 'that track'} that all of its testers have`], ...have];
+    const one = from && newest(compareAndroid, said.tracks.filter((track) => trackOf(track.track).from === values.from).flatMap((track) => track.releases).filter((release) => release.status === 'completed'));
+    if (!one) return [['Version', `There is no version in ${from ?? 'that track'} that all of its testers have`], ...have];
     const out = stops.filter((stop) => stop.place === 'production' && ['completed', 'inProgress', 'halted'].includes(stop.status));
     if (out.some((stop) => compareAndroid(stop, one) >= 0)) return [['Version', `${versionName(one)}: production already has it, or a newer one`], ...have];
     const going = out.find((stop) => stop.status === 'inProgress');
     const part = Number(values.rollout) > 0 && Number(values.rollout) < 100;
     return [
-      ['Version', `${versionName(one)}, which is in ${from(sinceWhen(one, now))}`], ...have,
+      ['Version', versionName(one)], ...tried(one), ...have,
       ...(going ? [['It takes the place of', inStages(going)]] : []),
-      ...(part && people ? [['The rest', `They keep ${versionName(people)} until you raise it`]] : []),
-      ...(part && !out.length ? [['The rest', 'Google only lets an update go out little by little: the first version has to go to everyone']] : []),
+      ...(part && !out.length ? [['Who gets it', 'Google only lets an update go out little by little: the first version has to go to everyone']] : []),
     ];
   }
   if (recipe === 'google-play-rollout') {
     const one = stops.find((stop) => stop.place === 'production' && ['inProgress', 'halted'].includes(stop.status));
     if (!one) return [['Version', 'No version is reaching only some people now'], ...have];
-    if (one.fraction && Number(values.to) < one.fraction * 100) return [['Version', inStages(one)], ['Who has it', 'They keep it: it can only reach more people, or stop']];
-    return [
-      ['Version', inStages(one)],
-      ...(values.to === 'halt' ? [['Who has it', 'They keep it, and nobody else gets it']] : []),
-      ...(people ? [['The rest', values.to === '100' ? `They get it instead of ${versionName(people)}` : `They keep ${versionName(people)}`]] : []),
-    ];
+    const less = one.fraction && Number(values.to) < one.fraction * 100;
+    return [['Version', inStages(one)], ...(less ? [['Who gets it', `It already got to ${percent(one.fraction)}, and this is less`]] : []), ...have];
   }
   if (recipe === 'app-store-review') {
     const builds = stops.filter((stop) => stop.place === 'testflight' && stop.state);
@@ -429,16 +422,13 @@ export function stepFacts(stores, recipe, values = {}, now = Date.now()) {
     if (one && people && compareIos(one, people) <= 0) return [['Version', `${versionName(one)}: the App Store already has it, or a newer one`], ...have];
     const busy = stops.find((stop) => stop.place === 'review' && HELD.includes(stop.state));
     return [
-      ['Version', one ? `${versionName(one)}, which is in ${INSIDE.testflight(sinceWhen({ at: one.at }, now))}` : 'There is no build ready in TestFlight'],
+      ['Version', one ? versionName(one) : 'There is no build ready in TestFlight'], ...(one ? tried(one) : []),
       ...(goes && goes !== one ? [['Newer, but not ready', versionName(goes)]] : []), ...(one?.note ? [['Before that', one.note]] : []),
       ...(busy ? [['Now in review', versionName(busy)]] : []), ...have,
     ];
   }
   const shown = values.what === 'release' ? stops.find((stop) => stop.place === 'review' && stop.state === 'approved') : stops.find((stop) => stop.place === 'store' && ['active', 'inactive', 'paused'].includes(stop.phased?.state));
   if (!shown) return [['Version', values.what === 'release' ? 'No version is approved and waiting' : 'No version is going out by phases now'], ...have];
-  if (values.what === 'release') return [['Version', `${versionName(shown)}, already approved`], ...have];
-  return [
-    ['Version', shown.share ? `${versionName(shown)}, going out at ${percent(shown.share)}` : versionName(shown)],
-    ...(values.what === 'pause' ? [['What stops', 'It no longer updates by itself on more phones. Whoever looks for it in the App Store gets it.']] : []),
-  ];
+  // The one that goes out by phases is the one that people have.
+  return values.what === 'release' ? [['Version', versionName(shown)], ...have] : [['Version', inStages(shown, shown.share)]];
 }
