@@ -468,22 +468,24 @@ const atTerminal = (args, text) => new Promise((resolve) => {
   child.on('close', (code) => resolve({ code, out: out.replaceAll('\r', '') }));
 });
 
-test('whoever says yes in a terminal reads which version it is, and what people have', { skip: HAS_TERMINAL ? false : 'there is no terminal here' }, async () => {
+/** The app with its step to production, and what its stores have of it. */
+async function withProduction() {
   const definition = agent.apps.get('shop');
+  if (definition.actions.some((one) => one.id === 'production')) return;
   agent.apps.save({ ...definition, packages: { android: 'com.example.shop', ios: 'com.example.shop' }, setup: { kind: 'expo', google: 'main' }, actions: [...definition.actions, { id: 'production', recipe: 'google-play-production' }] });
   await agent.sync();
   await call('POST', '/api/apps/shop/stores');
+}
+
+test('whoever says yes in a terminal reads which version it is, and what people have', { skip: HAS_TERMINAL ? false : 'there is no terminal here' }, async () => {
+  await withProduction();
   const { out } = await atTerminal(['run', 'shop', 'production', '--from', 'internal', '--rollout', '10'], 'n');
   assert.match(out, /Version +2\.3\.0 \(57\)\n *Now people have +2\.2\.0 \(55\)\n[\s\S]*This reaches everyone\. Release it to 10%\?/, 'and what the yes does');
   assert.match(out, /It wasn't published/);
 });
 
 test('and who can not say yes gets the same, to tell it to a person', async () => {
-  const definition = agent.apps.get('shop');
-  if (!definition.actions.some((one) => one.id === 'production')) {
-    agent.apps.save({ ...definition, setup: { kind: 'expo', google: 'main' }, actions: [...definition.actions, { id: 'production', recipe: 'google-play-production' }] });
-    await agent.sync();
-  }
+  await withProduction();
   const { answer: waiting } = await cli('run', 'shop', 'production', '--from', 'internal', '--rollout', '10', '--detach', '--json');
   assert.equal(waiting.status, 'waiting');
   const { code, answer } = await cli('approve', waiting.id, '--json');

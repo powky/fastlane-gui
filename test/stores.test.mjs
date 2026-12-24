@@ -1,6 +1,6 @@
 // Asking the stores: the passes are signed on this Mac, the keys don't travel, and what they say comes out as it is.
 
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import fs from 'node:fs';
@@ -13,6 +13,7 @@ import { inAppStore, inGooglePlay } from '../agent/stores.mjs';
 import { accountFor, cleanStores, pathOf, stepFacts, versionName, whatGoes } from '../shared/stores.mjs';
 
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fg-stores-')));
+after(() => fs.rmSync(box, { recursive: true, force: true }));
 const write = (name, text) => {
   fs.writeFileSync(path.join(box, name), text, { mode: 0o600 });
   return path.join(box, name);

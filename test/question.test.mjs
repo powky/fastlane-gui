@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { Agent } from '../agent/main.mjs';
+import { PLACES } from '../agent/tools.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { checkDefinition, inputsFor } from '../shared/definition.mjs';
@@ -127,6 +128,7 @@ before(async () => {
   socket = http.createServer(panel.handle).on('connection', (connection) => (connection.fromSocket = true));
   await new Promise((resolve) => socket.listen(path.join(base, 'panel.sock'), resolve));
   // Only what is in here is on this machine, whatever it really has. An AI that takes as long as somebody lets it.
+  PLACES.length = 0;
   const env = programsIn(programs, ['fastlane', 'node', 'npm']);
   write(path.join(programs, 'bin/claude'), `#!/bin/sh\ncase "$*" in *--help*) echo "--tools --strict-mcp-config"; exit;; esac\ncat > /dev/null\nwhile [ ! -e ${box}/write ]; do sleep 0.1; done\nrm ${box}/write\necho "Trails without signal"\n`, 0o755);
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...env, HOME: box, PATH: `${path.join(programs, 'bin')}:/usr/bin:/bin` }, confirm: async () => true, log: () => {} });
@@ -186,13 +188,13 @@ test('without a program that it needs, nothing starts: not from the page, nor fr
   assert.equal(refused.code, 1);
   assert.match(refused.out, /missing Flutter\./);
   assert.deepEqual((await cli('run', 'orchard', 'google-play', '--json')).answer.missing, ['flutter']);
-  assert.match((await cli('actions', 'orchard')).out, /google-play {2}[\s\S]*! Your m[^\n]*missing Flutter[\s\S]*lane {2}[\s\S]*missing Flutter, and this may need it/);
+  assert.match((await cli('actions', 'orchard')).out, /google-play {2}[\s\S]*! Your [Mm][^\n]*missing Flutter[\s\S]*lane {2}[\s\S]*missing Flutter, and this may need it/);
   assert.deepEqual((await cli('actions', 'orchard', '--json')).answer.map((one) => [one.id, one.missing.tools, one.missing.maybe]), [['google-play', ['flutter'], []], ['google-play-status', [], []], ['lane', [], ['flutter']]]);
 
   // A lane may not need it at all.
   const lane = await cli('run', 'orchard', 'lane', '--json');
   assert.deepEqual([lane.code, lane.answer.status, lane.answer.asked.missing], [0, 'ok', ['flutter']], lane.out);
-  assert.match((await cli('run', 'orchard', 'lane')).out, /! Your m[^\n]*missing Flutter, and this may need it/);
+  assert.match((await cli('run', 'orchard', 'lane')).out, /! Your [Mm][^\n]*missing Flutter, and this may need it/);
 });
 
 test('one that somebody installs by hand counts at once, and one that goes missing in the queue stops it there', async () => {

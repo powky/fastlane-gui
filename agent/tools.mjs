@@ -11,8 +11,8 @@ import { readText } from './files.mjs';
 
 const MAC = process.platform === 'darwin';
 
-/** Where installers usually leave things, for what isn't in the PATH. */
-const PLACES = [
+/** Where installers usually leave things, for what isn't in the PATH. The tests empty it: what they count on is what they put. */
+export const PLACES = [
   ...(MAC ? ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin'] : ['/home/linuxbrew/.linuxbrew/bin', '/usr/local/bin', '/usr/bin', '/snap/bin']),
   ...['.local/bin', '.bun/bin', 'Library/pnpm', '.local/share/pnpm', '.volta/bin', '.asdf/shims', '.local/share/mise/shims', '.rbenv/shims', '.rbenv/bin', '.fastlane/bin', 'flutter/bin', 'development/flutter/bin', 'fvm/default/bin'].map((place) => path.join(HOME, place)),
 ];
