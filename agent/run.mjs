@@ -12,7 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { summaryFrom } from '../shared/outcome.mjs';
+import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
 import { PhaseTracker, phasesOf, troubleIn } from '../shared/phases.mjs';
 import { expand, writeFile } from './config.mjs';
 import { versionsOf } from './facts.mjs';
@@ -276,13 +276,13 @@ export class Run {
     this.tracker.finish(status);
     const size = this.size();
     const error = status === 'failed' ? troubleIn(this.clean(Math.max(0, size - 200_000), size).toString('utf8')) : status === 'interrupted' ? 'The process closed without saying how it ended.' : null;
-    const left = status === 'ok' ? this.left() : null;
+    const left = ['ok', 'failed'].includes(status) ? this.left() : null;
     // Only the numbers of our own lanes are worth remembering: the ones of the project say theirs in its files.
-    if (left && this.info.resultFile) this.onResult(this.info.app, left, this.info.folder);
+    if (left && status === 'ok' && this.info.resultFile) this.onResult(this.info.app, left, this.info.folder);
     const after = versionsOf({ versions: this.info.versions }, this.last(this.info.app), this.info.workdir ?? expand(this.info.folder));
     // A number that went out from the copy of a branch counts for your folder too, or the next one would repeat it.
     if (status === 'ok') for (const platform of this.info.bring ?? []) if (Number.isSafeInteger(after[platform])) raiseVersion(expand(this.info.folder), this.info.versions[platform], after[platform]);
-    this.info.result = { status, exitCode: code, endedAt, error, phases: this.tracker.list(), artifacts: status === 'ok' ? await this.keepFiles() : [], after, summary: this.sentence(left?.summary) };
+    this.info.result = { status, exitCode: code, endedAt, error, phases: this.tracker.list(), artifacts: status === 'ok' ? await this.keepFiles() : [], after, summary: status === 'ok' ? this.sentence(left?.summary) : this.sentence(left?.problem, LONGEST_REASON) };
     this.info.stage = 'finishing';
     this.save();
     this.onEnd(this);
@@ -307,10 +307,10 @@ export class Run {
     return null;
   }
 
-  /** The sentence of its lane, without its secrets either. */
-  sentence(given) {
+  /** The sentence of its lane, about what it did or why it couldn't, without its secrets either. */
+  sentence(given, longest) {
     const cover = (text) => (typeof text === 'string' ? mask(Buffer.from(text), this.secrets).toString('utf8') : null);
-    return summaryFrom(given && typeof given === 'object' ? Object.fromEntries(Object.entries(given).map(([id, text]) => [id, cover(text)])) : cover(given));
+    return summaryFrom(given && typeof given === 'object' ? Object.fromEntries(Object.entries(given).map(([id, text]) => [id, cover(text)])) : cover(given), longest);
   }
 
   /** Takes what the run left. Copies on the Mac's disk are instant and take no space until the next build changes them. */

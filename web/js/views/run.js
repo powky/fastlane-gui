@@ -239,6 +239,7 @@ export function runView([id]) {
     const outcome = outcomeOf(run, { app, mac: S.mac });
     const back = app?.system ? appsWaiting().map(({ app: one, href }, i) => h('a', { class: `btn ${i ? 'quiet' : 'primary'}`, href, data: { key: `back-${one.id}` } }, icon('back'), `Back to ${one.name}`)) : [];
     const links = outcome.links.map((link, i) => toLink(link, i ? 'quiet' : 'primary'));
+    const onward = outcome.onward && app.actions.find((one) => one.id === outcome.onward.action);
     // One that installed something has nothing to do again.
     const repeat = run.status !== 'ok' ? again('primary') : !app?.system && again(links.length ? 'ghost' : 'quiet');
     swap(
@@ -250,7 +251,7 @@ export function runView([id]) {
         outcome.next && h('p', { class: 'sub' }, outcome.next),
         outcome.problem && h('p', { class: 'note wait-note' }, outcome.problem),
         run.status === 'cancelled' && isAsking(lastLineOf(textOf(id))) && h('p', { class: 'note wait-note' }, 'It was quiet right where Xcode asks for the keychain. Next time, look at the screen of your Mac: if there is a window, answer it there.'),
-        h('div', { class: 'buttons' }, back, links, repeat)),
+        h('div', { class: 'buttons' }, back, links, onward && button(onward.label, { icon: 'play', data: { key: 'onward' }, onclick: () => askToRun(app, onward) }), repeat)),
     );
   }
 
@@ -302,6 +303,8 @@ export function runView([id]) {
   function drawBad() {
     const app = appNow();
     const failure = failureOf(run, app, S.recent);
+    // The words of its lane are already in the language of whoever looks.
+    const said = (text) => (failure.own ? raw(text) : text);
     const ways = waysOf(failure, { app, mac: S.mac, accounts: S.accounts });
     const [doable, pasted] = [ways.filter((way) => way.url || way.page || way.addon || way.action), ways.filter((way) => way.copy || (way.command && !way.action && !way.addon))];
     const ai = S.ai.label;
@@ -318,9 +321,9 @@ export function runView([id]) {
       result,
       badge('failed'),
       h('div', { class: 'main' },
-        h('h2', { tabindex: '-1', data: { key: 'result' } }, failure.what),
+        h('h2', { tabindex: '-1', data: { key: 'result' } }, said(failure.what)),
         failure.detail && h('p', { class: 'detail mono' }, raw(failure.detail)),
-        failure.todo && h('p', {}, failure.todo),
+        failure.todo && h('p', {}, said(failure.todo)),
         pasted.map((way) => toCopy(way.copy ?? way.command, way.label)),
         h('div', { class: 'buttons' }, controls.map((one, i) => (typeof one === 'function' ? one(i === first ? 'primary' : 'quiet') : one)), !failure.passes && again('ghost')),
         opinion(failure.known),

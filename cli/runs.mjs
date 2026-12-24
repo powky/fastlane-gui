@@ -94,12 +94,13 @@ async function ending(run) {
   const { accounts, recent } = await loadState();
   const [app, mac] = [apps.get(run.app) ?? null, [...apps.values()].find((one) => one.system) ?? null];
   if (run.status === 'failed') {
-    const { known, id, what, todo, detail, passes, ...failure } = failureOf(run, app, recent);
+    const { known, own, id, what, todo, detail, passes, ...failure } = failureOf(run, app, recent);
+    const said = own ? String : t;
     const ways = waysOf(failure, { app, mac, accounts }).map(({ label, command, url, copy }) => ({ ...(label ? { label: t(label) } : {}), ...(command ? { command } : url ? { url } : copy ? { copy } : {}) })).filter((way) => way.command || way.url || way.copy);
-    return { failure: { known, id, what: t(what), todo: todo && t(todo), detail, passes, ways } };
+    return { failure: { known, id, what: said(what), todo: todo && said(todo), detail, passes, ways } };
   }
   const outcome = outcomeOf(run, { app, mac });
-  return outcome ? { outcome: { title: outcome.own ? outcome.title : t(outcome.title), now: outcome.now.map((one) => t(one)), next: outcome.next && t(outcome.next), problem: outcome.problem && t(outcome.problem), links: outcome.links.map(({ label, url }) => ({ label: t(label), url })) } } : {};
+  return outcome ? { outcome: { title: outcome.own ? outcome.title : t(outcome.title), now: outcome.now.map((one) => t(one)), next: outcome.next && t(outcome.next), ...(outcome.onward ? { command: `fastlane-gui run ${app.id} ${outcome.onward.action}` } : {}), problem: outcome.problem && t(outcome.problem), links: outcome.links.map(({ label, url }) => ({ label: t(label), url })) } } : {};
 }
 
 /** Why it failed and what to do about it, in lines: the words of the tool, the sentence, and each command or address. */
@@ -123,7 +124,7 @@ async function report(run) {
   const version = versionOf(run);
   const took = run.startedAt && run.endedAt ? ` ${dim(duration(run.endedAt - run.startedAt))}` : '';
   say(`${MARK[run.status]} ${bold(t(STATUS[run.status]))}${took}${version ? `  ${version}` : ''}`);
-  if (outcome) for (const text of [outcome.title, ...outcome.now, outcome.next, outcome.problem, ...outcome.links.map(({ label, url }) => `${label}: ${url}`)].filter(Boolean)) say(`  ${text}`);
+  if (outcome) for (const text of [outcome.title, ...outcome.now, outcome.next, outcome.command, outcome.problem, ...outcome.links.map(({ label, url }) => `${label}: ${url}`)].filter(Boolean)) say(`  ${text}`);
   for (const file of run.artifacts) say(`  ${file.name}, ${bytes(file.size)}`);
   if (run.artifacts.some((file) => file.kind === 'apk') && !config.headless) say(dim(t(`To get it on a phone: fastlane-gui files ${run.id} --qr`)));
   if (!failure) return;

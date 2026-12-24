@@ -31,7 +31,13 @@ def say(english, spanish)
   settings["language"] == "es" ? spanish : english
 end
 
+# Why it doesn't go on. The panel shows it as the headline of the job, in the language of whoever looks.
 def stop!(english, spanish)
+  begin
+    leave_result("problem" => { "en" => english, "es" => spanish })
+  rescue StandardError
+    # It is said below all the same.
+  end
   UI.user_error!(say(english, spanish))
 end
 

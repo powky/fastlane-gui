@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 
 import { checkDefinition } from '../shared/definition.mjs';
 import { setLanguage, t } from '../shared/i18n.mjs';
-import { aboutFile, answersOf, commandOf, forYourAi, nameOfFile, neededBy, outcomeOf, summaryFrom } from '../shared/outcome.mjs';
+import { aboutFile, answersOf, commandOf, forYourAi, LONGEST_REASON, nameOfFile, neededBy, outcomeOf, summaryFrom } from '../shared/outcome.mjs';
 import { PRESETS } from '../shared/phases.mjs';
-import { failureOf } from '../shared/troubles.mjs';
+import { failureOf, waysOf } from '../shared/troubles.mjs';
 
 const NOW = Date.now();
 const HOUR = 3600e3;
@@ -68,6 +68,25 @@ test('a lane of the project gets a good sentence too, without making up where it
   assert.equal(said(job('bump', { after: { version: '2.3.0', android: 57, ios: 61 } })).title, 'It went well');
   assert.deepEqual([said(job('aab')).title, said(job('aab')).now], ['It is built', ['What it leaves stays in ~/dev/trail.']]);
   assert.equal(outcomeOf(job('lint', { action: 'gone', group: 'release' }), { app: null }).title, 'The new version is out', 'also when the app or the action are no longer there');
+});
+
+test('of a recipe that is not known here nothing is made up, and its lane says the rest', () => {
+  const other = { ...app, actions: [...app.actions, { id: 'send', recipe: 'another-one', group: 'release', files: [], inputs: [], bumps: [] }, { id: 'add', recipe: 'a-device', group: 'build', files: [], inputs: [], bumps: [] }] };
+  const run = (action, more = {}) => ({ ...job('beta'), action, group: action === 'send' ? 'release' : 'build', platform: 'ios', audience: 'everyone', bumps: [], ...more });
+  const sent = outcomeOf(run('send', { summary: { en: "It is waiting for Apple's review" } }), { app: other, now: NOW });
+  assert.deepEqual([sent.title, sent.now, sent.next, sent.links.length], ["It is waiting for Apple's review", [], null, 1], 'not that it reaches everyone');
+  assert.equal(outcomeOf(run('send'), { app: other, now: NOW }).title, 'It went well');
+  assert.deepEqual([outcomeOf(run('add'), { app: other, now: NOW }).title, outcomeOf(run('add'), { app: other, now: NOW }).now], ['It went well', []], 'nor that it left something built');
+});
+
+test('when the app can go on from here to everyone, that is what comes next', () => {
+  const more = { ...app, actions: [...app.actions, { id: 'production', recipe: 'google-play-production', label: 'Google Play production', files: [], inputs: [] }, { id: 'review', recipe: 'app-store-review', label: 'App Store review', files: [], inputs: [] }] };
+  const play = outcomeOf(job('google-play'), { app: more, now: NOW });
+  assert.deepEqual([play.onward, play.next], [{ action: 'production', label: 'Google Play production' }, 'When it is good for everyone, take it there from here, without building it again.']);
+  assert.equal(outcomeOf(job('testflight'), { app: more, now: NOW }).onward.action, 'review');
+  assert.equal(outcomeOf(job('google-play', { endedAt: NOW - 24 * 20 * HOUR }), { app: more, now: NOW }).onward, null, 'only while it is the last thing that was done');
+  assert.equal(said(job('google-play')).onward, null);
+  assert.equal(outcomeOf(job('beta'), { app: more, now: NOW }).onward, null);
 });
 
 test('what was built says which file it is, and tells the truth when there is none', () => {
@@ -133,6 +152,7 @@ test('what a lane leaves can be anything, and only a sentence gets in', () => {
   assert.deepEqual(summaryFrom({ en: ' One\n\ttwo\u0000\u202e  three ' }), { en: 'One two three' });
   const { en } = summaryFrom({ en: 'word '.repeat(100_000), es: 'x'.repeat(5_000_000) });
   assert.ok(en.length <= 221 && en.endsWith('word…'), en);
+  assert.ok(summaryFrom('word '.repeat(300), LONGEST_REASON).en.length > 500, 'why it stopped can take a bit more');
 });
 
 test('the command that does the same goes with what it was asked with', () => {
@@ -168,6 +188,22 @@ test('a failure that nobody knows says where it stopped, and one that never star
   for (const more of [{ status: 'failed' }, { action: 'install-flutter' }, { endedAt: java.endedAt - 1 }]) assert.deepEqual([install(more).what, install(more).passes], ['Java is missing on your Mac', false], JSON.stringify(more));
   const never = failureOf(job('lint', { status: 'failed', error: "Can't find the folder ~/dev/trail", logSize: 0 }), app);
   assert.deepEqual([never.known, never.what], [true, "Can't find the folder ~/dev/trail"]);
+});
+
+test('why a lane stopped goes in its own words, unless it is something that is known', () => {
+  const stopped = (en, es, more = {}) => failureOf(job('google-play', { status: 'failed', error: `[!] ${en}`, summary: { en, es }, ...more }), app);
+  const long = stopped("What's new is longer than 500 characters", 'Las novedades tienen más de 500 caracteres');
+  assert.deepEqual([long.known, long.own, long.what, long.todo, long.ways], [true, true, "What's new is longer than 500 characters", null, []]);
+  const two = stopped('com.example.trail is still a draft. Finish what Play Console asks for, and launch this again.', 'com.example.trail sigue en borrador. Termina lo que pide Play Console, y lanza esto otra vez.');
+  assert.deepEqual([two.what, two.todo], ['com.example.trail is still a draft', 'Finish what Play Console asks for, and launch this again.']);
+  assert.deepEqual(waysOf(stopped("The Google Play account is missing: choose it in 'Edit'", 'x'), { app }).map((way) => way.page), ['#/app/trail/configure']);
+  setLanguage('es');
+  assert.equal(stopped('A. B', 'Uno solo.').what, 'Uno solo');
+  assert.equal(stopped('A', 'La 2.3.0 (58) no sirve. Haz otra.').what, 'La 2.3.0 (58) no sirve');
+  setLanguage('en');
+  // The known ones have a button, and what passed by in the output is not the reason when there is one.
+  assert.equal(stopped("Google Play doesn't know com.example.trail yet. The first version is uploaded by hand.", 'x').id, 'google-first');
+  assert.equal(stopped('It has no icon', 'x', { error: 'npm error network read ECONNRESET\n[!] It has no icon' }).what, 'It has no icon');
 });
 
 test('every sentence has its Spanish', () => {

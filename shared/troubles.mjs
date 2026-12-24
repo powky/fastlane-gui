@@ -5,6 +5,8 @@
 // mean, and what isn't here is said to be unknown. test/troubles.test.mjs has what each tool prints, and what looks like
 // it and isn't.
 
+import { inWords } from './outcome.mjs';
+
 const PLAY = { label: 'Open Play Console', url: 'https://play.google.com/console' };
 const CONNECT = { label: 'Open App Store Connect', url: 'https://appstoreconnect.apple.com/apps' };
 const DEVELOPER = 'Open Apple Developer';
@@ -261,16 +263,25 @@ export function troubleOf(text, { folder = null, group = null } = {}) {
 
 /**
  * What to say of a job that failed: the same as `troubleOf`, and `known`. When it isn't known, that is what it says, and
- * where it stopped. `recent` are the last jobs: what this one was missing may have been installed after it.
+ * where it stopped. When `own`, they are the words of its lane, already in the language of whoever looks. `recent` are the
+ * last jobs: what this one was missing may have been installed after it.
  */
 export function failureOf(run, app = null, recent = []) {
-  const known = troubleOf(run.error, { folder: app?.folder, group: run.group });
+  // When its lane says why it stopped, that is the reason, whatever else passed by in the output.
+  const reason = run.summary && `[!] ${run.summary.en ?? inWords(run.summary)}`;
+  const known = troubleOf(reason ?? run.error, { folder: app?.folder, group: run.group });
   const [missing] = known?.ways.flatMap(({ install }) => install ?? []) ?? [];
   if (missing && recent.some((one) => [`install-${missing}`, 'install-missing'].includes(one.action) && one.status === 'ok' && one.endedAt > run.endedAt)) {
     return { ...known, known: true, what: 'What it was missing is on your Mac now', todo: 'Run this again.', ways: [], passes: true, detail: null };
   }
   if (known) return { ...known, known: true };
   const nothing = { id: null, todo: null, ways: [], passes: false, inProject: false, detail: null };
+  if (reason) {
+    const words = inWords(run.summary);
+    const [, first = words.replace(/\.$/, ''), rest = null] = /^(.+?)\.\s+(?=[\p{Lu}“«'])(.+)$/u.exec(words) ?? [];
+    // Ours name the page of the app where it is solved.
+    return { ...nothing, known: true, own: true, what: first, todo: rest, ways: /in 'Edit'/.test(reason) ? [{ page: 'configure' }] : [] };
+  }
   // Something that never got to start says why in our own words.
   if (!run.logSize) return { ...nothing, known: true, what: run.error ?? "It didn't start, and it left nothing written" };
   const step = run.phases.find((phase) => phase.state === 'failed')?.label;

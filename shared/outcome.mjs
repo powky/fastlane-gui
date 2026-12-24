@@ -5,25 +5,29 @@ import { ADDONS } from './addons.mjs';
 import { askedWith, versionOf } from './format.mjs';
 import { language, LANGUAGES, t } from './i18n.mjs';
 
-/** A sentence, and not a page: the headline of a job is read at a glance. */
+/** A sentence, and not a page: the headline of a job is read at a glance. Why it doesn't go on can take a few more. */
 const LONGEST = 220;
+export const LONGEST_REASON = 600;
 /** What happens in the next minutes is only said in the next minutes, and what comes after, for a couple of days. */
 const [JUST_NOW, LATELY] = [2 * 3600e3, 48 * 3600e3];
 
 /**
- * The sentence that a lane left about what it did, as { en, es }, or null. What it wrote is data and can be anything: it
- * is checked where it comes in, on the Mac and in the panel.
+ * The sentence that a lane left about what it did, or about why it couldn't, as { en, es }, or null. What it wrote is data
+ * and can be anything: it is checked where it comes in, on the Mac and in the panel.
  */
-export function summaryFrom(value) {
+export function summaryFrom(value, longest = LONGEST) {
   const given = typeof value === 'string' ? { en: value } : value;
   if (given === null || typeof given !== 'object' || Array.isArray(given)) return null;
   const out = {};
   for (const id of Object.keys(LANGUAGES)) {
     const text = typeof given[id] === 'string' ? given[id].slice(0, 4000).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim() : '';
-    if (text) out[id] = text.length > LONGEST ? `${text.slice(0, LONGEST).replace(/\s+\S*$/, '')}…` : text;
+    if (text) out[id] = text.length > longest ? `${text.slice(0, longest).replace(/\s+\S*$/, '')}…` : text;
   }
   return Object.keys(out).length ? out : null;
 }
+
+/** That sentence in the language of whoever looks, or in the one that there is. */
+export const inWords = (summary) => summary?.[language()] ?? Object.values(summary ?? {})[0] ?? null;
 
 // ── its files ────────────────────────────────────────────────────────────────
 
@@ -57,24 +61,32 @@ const storeLinks = (app, platform) => (platform === 'both' ? ['android', 'ios'] 
 const otherLinks = (app) => (app?.links ?? []).filter(({ url }) => !Object.values(STORES).some(({ is }) => is.test(url))).map(({ label, url }) => ({ label: `Open ${label}`, url }));
 
 const REACHES = { testers: 'It reaches your testers.', everyone: 'It reaches everyone.' };
+/** The action of the same app that goes on from testers to everyone, when it has one. */
+const ONWARD = { 'google-play': 'google-play-production', testflight: 'app-store-review' };
 
 function published({ run, app, action, version, ago }) {
   const [one, now] = [version ?? 'The new version', ago < JUST_NOW];
+  const then = app?.actions.find((other) => ONWARD[action?.recipe] === other.recipe && other.recipe);
+  const onward = then ? { action: then.id, label: then.label } : null;
   if (action?.recipe === 'google-play') {
     const closed = run.inputs.track === 'alpha';
     return {
       title: closed ? (now ? `${one} is in closed testing on Google Play` : `${one} went to closed testing on Google Play`) : now ? `${one} is in internal testing on Google Play` : `${one} went to internal testing on Google Play`,
       now: now ? [closed ? 'It can take several hours to get to your testers.' : 'Your testers get it in a few minutes.'] : [],
-      next: 'When it is good for everyone, promote it to production in Play Console.', links: storeLinks(app, 'android'),
+      next: onward ? 'When it is good for everyone, take it there from here, without building it again.' : 'When it is good for everyone, promote it to production in Play Console.',
+      onward, links: storeLinks(app, 'android'),
     };
   }
   if (action?.recipe === 'testflight') {
     return {
       title: now ? `${one} is on its way to TestFlight` : `${one} went to TestFlight`, soon: now && 'Apple takes a few minutes to process it.',
       now: now ? ['After that, the groups with automatic distribution get it on their own.'] : [],
-      next: 'For other testers, or for the App Store, choose this build in App Store Connect.', links: storeLinks(app, 'ios'),
+      next: onward ? 'For other testers, choose this build in App Store Connect. For the App Store, send it to review from here.' : 'For other testers, or for the App Store, choose this build in App Store Connect.',
+      onward, links: storeLinks(app, 'ios'),
     };
   }
+  // Another recipe has its own way of ending: its lane says it, and here nothing is made up about who gets it.
+  if (action?.recipe) return { links: storeLinks(app, run.platform) };
   // A lane of the project: where it went, only the project knows.
   return { title: `${one} is out`, now: [REACHES[run.audience]], links: storeLinks(app, run.platform) };
 }
@@ -84,6 +96,7 @@ const NAMES = { apk: 'APK', aab: 'AAB', ipa: 'IPA' };
 function built({ run, app, action }) {
   const files = run.artifacts ?? [];
   if (!files.length) {
+    if (action?.recipe && !action.files.length) return {};
     return action?.files.length
       ? { title: 'It went well, but it left no file', now: ['The action says that it leaves one, and it was not where it should be.'], read: true }
       : { title: 'It is built', now: [app ? `What it leaves stays in ${app.folder}.` : null] };
@@ -134,21 +147,22 @@ const OTHERS = {
 };
 
 /**
- * What to say of a job that ended, unless it failed, which is `failureOf`: { title, own, now, next, links, read, problem }.
- * `title` is the sentence that its lane left, when `own`: then it is already in the language of whoever looks. `now` is
- * what happens from here, and `next` what usually comes after. With `read`, what somebody came for is in the output.
- * `problem` is something that went wrong around it, like files that didn't get to the panel.
+ * What to say of a job that ended, unless it failed, which is `failureOf`: { title, own, now, next, onward, links, read,
+ * problem }. `title` is the sentence that its lane left, when `own`: then it is already in the language of whoever looks.
+ * `now` is what happens from here, and `next` what usually comes after: with `onward`, there is an action for it. With
+ * `read`, what somebody came for is in the output. `problem` is something that went wrong around it, like files that didn't
+ * get to the panel.
  */
 export function outcomeOf(run, { app = null, mac = null, now = Date.now() } = {}) {
   const make = run.status === 'ok' ? good : OTHERS[run.status];
   if (!make) return null;
   const action = app?.actions.find((one) => one.id === run.action) ?? null;
   const ago = now - (run.endedAt ?? now);
-  const found = { title: 'It went well', now: [], next: null, links: [], read: false, ...make({ run, app, mac, action, ago, version: versionOf(run) }) };
-  const own = run.status === 'ok' ? run.summary?.[language()] ?? Object.values(run.summary ?? {})[0] ?? null : null;
+  const found = { title: 'It went well', now: [], next: null, onward: null, links: [], read: false, ...make({ run, app, mac, action, ago, version: versionOf(run) }) };
+  const own = run.status === 'ok' ? inWords(run.summary) : null;
   const { soon, ...rest } = found;
   // `soon` is what the sentence of a lane already says.
-  return { ...rest, title: own ?? found.title, own: Boolean(own), now: [!own && soon, ...found.now].filter(Boolean), next: ago < LATELY ? found.next : null, problem: run.status === 'ok' ? run.error : null };
+  return { ...rest, title: own ?? found.title, own: Boolean(own), now: [!own && soon, ...found.now].filter(Boolean), next: ago < LATELY ? found.next : null, onward: ago < LATELY ? found.onward : null, problem: run.status === 'ok' ? run.error : null };
 }
 
 /** The apps that need what a job installed: it is where whoever asked for it goes back to. */

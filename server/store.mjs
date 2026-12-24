@@ -84,7 +84,8 @@ const MIGRATIONS = [
     PRIMARY KEY (app, version, platform)
   );
   `,
-  // What a job has to say when it ends: the sentence that its lane left, and what an AI thinks of why it failed.
+  // What a job has to say when it ends: the sentence that its lane left, of what it did or why it couldn't, and what an
+  // AI thinks of why it failed.
   `
   ALTER TABLE runs ADD COLUMN summary TEXT;
   ALTER TABLE runs ADD COLUMN explanation TEXT;

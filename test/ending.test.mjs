@@ -81,6 +81,8 @@ before(async () => {
   leaves('odd.sh', { summary: [{ en: 5 }, null] });
   leaves('greedy.sh', { summary: { en: `One\n\u0007two ${SECRET}`, es: 5, xx: 'x' }, android: 999, ran: true, server: true });
   script('huge.sh', 'printf \'{"summary":{"en":"\' > "$FASTLANE_GUI_RESULT"; head -c 1500000 /dev/zero | tr "\\0" "a" >> "$FASTLANE_GUI_RESULT"; printf \' end"}}\' >> "$FASTLANE_GUI_RESULT"');
+  leaves('refuse.sh', { summary: { en: 'It went well' }, problem: { en: `The icon is missing. Add it, not ${SECRET}.`, es: 'Falta el ícono. Agrégalo.' }, android: 999 });
+  fs.appendFileSync(path.join(trail, 'refuse.sh'), 'echo "[!] Falta el icono"\nexit 1\n');
   script('build.sh', 'mkdir -p out; echo apk > out/trail-2.3.0.apk; echo aab > out/trail-2.3.0.aab');
   script('fail.sh', `cat <<'END'\n${HOSTILE.join('\n')}\nEND\nexit 3`);
   script('full.sh', "echo 'npm error code ENOSPC'; echo 'npm error nospc There appears to be insufficient space on your system to finish.'; exit 1");
@@ -89,7 +91,7 @@ before(async () => {
   write(path.join(base, 'apps/trail.json'), {
     id: 'trail', name: 'Trail', folder: trail, versions: { version: { file: 'app.json', json: 'expo.version' }, android: { file: 'app.json', json: 'expo.android.versionCode' } },
     actions: [
-      action('good', 'release', { platform: 'android', audience: 'testers', bumps: ['android'] }), action('wrong', 'other'), action('odd', 'other'), action('greedy', 'other'), action('huge', 'other'), action('fail', 'build'), action('full', 'build'),
+      action('good', 'release', { platform: 'android', audience: 'testers', bumps: ['android'] }), action('wrong', 'other'), action('odd', 'other'), action('greedy', 'other'), action('huge', 'other'), action('fail', 'build'), action('full', 'build'), action('refuse', 'build'),
       action('build', 'build', { artifacts: [{ kind: 'apk', path: 'out/*.apk' }, { kind: 'aab', path: 'out/*.aab' }] }),
     ],
   });
@@ -155,6 +157,16 @@ test('what a lane leaves is a sentence, and never a secret, a number or a permis
   assert.deepEqual(run.summary, { en: `One two ${'*'.repeat(SECRET.length)}` });
   const known = agent.last('trail');
   assert.deepEqual([known.server, known.android], [undefined, undefined], 'the branches of the server are allowed by a person');
+});
+
+test('and why it stopped, which is not «nobody knows why»', async () => {
+  const run = await ended('refuse');
+  assert.deepEqual([run.status, run.summary], ['failed', { en: `The icon is missing. Add it, not ${'*'.repeat(SECRET.length)}.`, es: 'Falta el ícono. Agrégalo.' }], 'and not what it says that it did');
+  forgotten();
+  const { failure } = (await cli('explain', run.id, '--json')).answer;
+  assert.deepEqual([failure.known, failure.what, failure.todo], [true, 'The icon is missing', `Add it, not ${'*'.repeat(SECRET.length)}.`]);
+  assert.equal(fs.existsSync(path.join(box, 'asked.json')), false, 'nobody else has to be asked');
+  assert.equal(agent.last('trail').android, undefined);
 });
 
 test('the panel does not trust the Mac with it either', async () => {

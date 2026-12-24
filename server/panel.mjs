@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/definition.mjs';
-import { summaryFrom } from '../shared/outcome.mjs';
+import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
 import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
@@ -548,7 +548,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
     endRun(run, {
       status: body.status, exitCode: Number.isInteger(body.exitCode) ? body.exitCode : null, endedAt: Number(body.endedAt) || now(), after: body.after ?? null,
-      phases: readPhases(body.phases ?? []), error: body.error ? String(body.error).slice(0, 4000) : null, summary: body.status === 'ok' ? summaryFrom(body.summary) : null, ...(body.git ? { git: body.git } : {}),
+      phases: readPhases(body.phases ?? []), error: body.error ? String(body.error).slice(0, 4000) : null, summary: body.status === 'ok' ? summaryFrom(body.summary) : body.status === 'failed' ? summaryFrom(body.summary, LONGEST_REASON) : null, ...(body.git ? { git: body.git } : {}),
     });
     return { ok: true, end: run.logSize };
   }
