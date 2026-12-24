@@ -3,9 +3,10 @@
 
 import { ADDONS } from '../../shared/addons.mjs';
 import { GROUPS } from '../../shared/definition.mjs';
+import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
 import { button, h, icon, raw, swap, toast, write } from '../dom.js';
-import { appIcon, platformTag, segmented } from '../parts.js';
+import { appIcon, groupLine, LONG, platformTag, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { appOf, S } from '../state.js';
 import { busy, commandList, field, foundCard, input, KINDS, needRows, recipePicker, taskPicker } from './form.js';
@@ -41,9 +42,13 @@ export function configureView([id]) {
   const drawNeeds = () => {
     needs.update(new Set([...app.actions.filter((action) => action.recipe && !removed.has(action.id)).map((action) => action.recipe), ...recipes]));
     needsSection.hidden = needs.empty;
+    if (needs.guessed) touched();
   };
 
+  const long = app.actions.length > LONG;
   const row = (action) => {
+    // By sections, its section is already said.
+    const about = [!long && GROUPS.find((g) => g.id === action.group).label, action.recipe ? long && action.description : h('code', { class: 'mono' }, raw(action.command))].filter(Boolean);
     const reach = h('div', { class: 'field' });
     let { group } = action;
     const drawReach = () => swap(reach, !action.recipe && ['release', 'ota'].includes(group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented([{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }], action.audience ?? '', (value) => change(action, 'audience', value || null), 'Who it reaches')]);
@@ -51,7 +56,7 @@ export function configureView([id]) {
     const item = h(
       'details',
       { class: 'row task' },
-      h('summary', {}, h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, action.label), platformTag(action.platform), action.hidden && h('span', { class: 'tag' }, 'hidden')), h('span', { class: 'sub' }, GROUPS.find((g) => g.id === action.group).label, !action.recipe && [' · ', h('code', { class: 'mono' }, raw(action.command))])), icon('down', 'chevron')),
+      h('summary', {}, h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, action.label), platformTag(action.platform), action.hidden && h('span', { class: 'tag' }, 'hidden')), h('span', { class: 'sub' }, about.flatMap((one, i) => (i ? [' · ', one] : [one])))), icon('down', 'chevron')),
       h(
         'div',
         { class: 'task-fields' },
@@ -79,6 +84,31 @@ export function configureView([id]) {
     );
     return item;
   };
+
+  /** The actions as they are when they are a few. When there are many, by sections, with a way to look for one. */
+  function actionList() {
+    if (!app.actions.length) return h('p', { class: 'card empty' }, 'It has none yet.');
+    if (!long) return h('div', { class: 'card list tasks' }, app.actions.map(row));
+    const groups = GROUPS.map(({ id: group, label }) => ({ label, rows: app.actions.filter((action) => action.group === group).map((action) => ({ says: `${t(action.label)} ${action.command}`.toLowerCase(), el: row(action), label: action.label })) }))
+      .filter(({ rows }) => rows.length)
+      .map(({ label, rows }) => ({ rows, open: false, el: h('details', { class: 'group' }, h('summary', {}, groupLine(label, rows.map((one) => one.label))), h('div', { class: 'list tasks' }, rows.map((one) => one.el))) }));
+    const none = h('p', { class: 'empty', hidden: true });
+    let searching = false;
+    // They only get hidden: what is half written in one of them stays there.
+    const search = h('input', { type: 'search', class: 'search', placeholder: 'Search', 'aria-label': 'Search for an action', oninput: () => {
+      const wanted = search.value.trim().toLowerCase();
+      for (const group of groups) {
+        if (!searching) group.open = group.el.open;
+        for (const one of group.rows) one.el.hidden = !one.says.includes(wanted);
+        group.el.hidden = group.rows.every((one) => one.el.hidden);
+        group.el.open = Boolean(wanted) || group.open;
+      }
+      searching = Boolean(wanted);
+      none.hidden = groups.some((group) => !group.el.hidden);
+      write(none, `Nothing matches “${search.value.trim()}”.`);
+    } });
+    return [search, h('div', { class: 'card list' }, groups.map((group) => group.el), none)];
+  }
 
   const more = h('div', { class: 'section' });
   const findMore = button('Add more actions', { icon: 'plus', kind: 'ghost', onclick: async () => {
@@ -157,7 +187,7 @@ export function configureView([id]) {
     h('header', { class: 'page-head' }, appIcon(app, 64), h('div', { class: 'title' }, h('h1', {}, `Configure ${app.name}`), h('p', { class: 'sub' }, app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)))),
     facts,
     needsSection,
-    h('section', { class: 'section steps' }, h('h2', {}, 'Actions'), app.actions.length ? h('div', { class: 'card list tasks' }, app.actions.map(row)) : h('p', { class: 'card empty' }, 'It has none yet.'), more),
+    h('section', { class: 'section steps' }, h('h2', {}, 'Actions'), actionList(), more),
     ...(app.addons.length ? [h('section', { class: 'section steps' }, h('h2', {}, 'Build faster'), h('div', { class: 'card list' }, app.addons.map(({ id: one, on, missing }) =>
       h('div', { class: 'row task' }, h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked: on, onchange: (event) => {
         addons[one] = event.target.checked;

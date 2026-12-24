@@ -782,7 +782,7 @@ export class Agent {
 
   async removeAccount({ type, id }) {
     const used = this.apps.list().filter((app) => app.setup?.[type] === id);
-    if (used.length) throw new DefinitionError(`${used.map((app) => app.name).join(' and ')} uses it: choose another one there first`);
+    if (used.length) throw new DefinitionError(used.length === 1 ? `${used[0].name} uses it: choose another one there first` : `${used.map((app) => app.name).join(', ')} use it: choose another one there first`);
     this.accounts.remove(type, id);
     await this.sync();
     return { ok: true };

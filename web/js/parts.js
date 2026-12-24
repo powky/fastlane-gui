@@ -39,11 +39,45 @@ export function nextVersion(app, action) {
 /** What a run was asked with, in words: «APK, staging, main». */
 export const inputsOf = (run) => askedWith(appOf(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
 
+/** A list that is longer than this starts closed, by sections and with a way to look for something in it. */
+export const LONG = 6;
+
+/** The section of an action, as a line that opens. Closed, it says what is inside. */
+export const groupLine = (label, names) => [h('span', { class: 'main' }, h('span', { class: 'line' }, h('h3', {}, label), h('span', { class: 'count num' }, String(names.length))), h('span', { class: 'sub inside' }, raw(names.map(t).join(', ')))), icon('down', 'chevron')];
+
 const PHASE = { pending: 'to do', active: 'in progress', done: 'done', skipped: 'not needed', failed: 'failed', cancelled: 'cancelled' };
 
 export function phaseList(phases) {
   return h('ol', { class: 'phases' }, phases.map((p) => h('li', { class: p.state }, h('i', {}, p.state === 'done' ? icon('check') : p.state === 'failed' ? icon('cross') : null), h('span', {}, p.label), h('span', { class: 'sr' }, ', ', PHASE[p.state]))));
 }
+
+/** Only the step that it is in, for where all of them don't fit: «Compiling, step 5 of 10». */
+function stepNow(phases) {
+  const at = phases.findIndex((phase) => phase.state === 'active');
+  return at >= 0 && h('p', { class: 'now' }, h('span', { class: 'strong' }, phases[at].label), h('span', { class: 'sub num' }, `Step ${at + 1} of ${phases.length}`));
+}
+
+/** How far a run is: a bar and its time. Whoever shows it calls `tick` every second. */
+export function progress() {
+  const bar = h('i');
+  const track = h('div', { class: 'progress' }, bar);
+  const elapsed = h('span', { class: 'num' });
+  const eta = h('span', { class: 'num' });
+  return {
+    el: h('div', { class: 'how-far' }, track, h('div', { class: 'timing' }, elapsed, eta)),
+    tick(run) {
+      const spent = Date.now() + (S.skew ?? 0) - run.startedAt;
+      elapsed.textContent = clock(spent);
+      track.classList.toggle('unknown', !run.estimateMs);
+      if (!run.estimateMs) return write(eta, 'first time: no estimate yet');
+      bar.style.transform = `scaleX(${Math.min(0.97, spent / run.estimateMs)})`;
+      write(eta, spent > run.estimateMs * 1.15 ? `longer than usual (~${duration(run.estimateMs)})` : `of ~${duration(run.estimateMs)}`);
+    },
+  };
+}
+
+/** Who asked for what waits for a yes, and who would get it: it is what a person needs to know to answer. */
+export const askedFor = (run) => `Requested from your Mac's terminal ${when(run.requestedAt)}. ${run.audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : ''}`;
 
 export async function cancelRun(run) {
   try {
@@ -67,10 +101,7 @@ export function jobCard(first, { showApp = true } = {}) {
   let run = first;
   let stopWatching = null;
   const el = h('article', { class: 'card job' });
-  const bar = h('i');
-  const progress = h('div', { class: 'progress' }, bar);
-  const elapsed = h('span', { class: 'num' });
-  const eta = h('span', { class: 'num' });
+  const far = progress();
   const tail = h('div', { class: 'tail mono' });
 
   function draw() {
@@ -83,7 +114,11 @@ export function jobCard(first, { showApp = true } = {}) {
       h('div', { class: 'title' }, h('a', { href: `#/run/${run.id}`, class: 'strong', data: { key: `job-${run.id}` } }, run.label), h('span', { class: 'sub' }, details)),
       run.status === 'waiting'
         ? null
-        : h('div', { class: 'actions' }, button('Cancel', { icon: 'stop', kind: 'stop', small: true, class: 'tight', disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: `cancel-${run.id}` } })),
+        : [
+            h('div', { class: 'actions' }, button('Cancel', { icon: 'stop', kind: 'stop', small: true, disabled: run.cancelRequested, onclick: () => cancelRun(run), data: { key: `cancel-${run.id}` } })),
+            // On a phone the whole card opens the run, where it can be cancelled: here a thumb would do it by accident.
+            icon('next', 'chevron'),
+          ],
     );
     el.className = `card job ${run.status}`;
     if (run.status === 'waiting') {
@@ -91,7 +126,7 @@ export function jobCard(first, { showApp = true } = {}) {
       swap(
         el,
         head,
-        h('p', { class: 'note' }, `Requested from your Mac's terminal ${when(run.requestedAt)}. ${run.audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : ''}`),
+        h('p', { class: 'note' }, askedFor(run)),
         text && h('div', { class: 'field' }, h('span', { class: 'label' }, "What's new"), h('p', { class: 'notes' }, raw(text))),
         h(
           'div',
@@ -105,22 +140,13 @@ export function jobCard(first, { showApp = true } = {}) {
     } else {
       const note = !S.agent.online ? "Your Mac went offline. The job goes on there, and this catches up when it's back." : run.cancelRequested ? 'Cancelling…' : run.note;
       // With a note it is waiting its turn in a queue: there is nothing to measure yet.
-      swap(el, head, run.phases.length ? phaseList(run.phases) : null, !run.note && [progress, h('div', { class: 'timing' }, elapsed, eta)], note ? h('p', { class: 'note' }, note) : tail);
+      swap(el, head, run.phases.length > 0 && [phaseList(run.phases), stepNow(run.phases)], !run.note && far.el, note ? h('p', { class: 'note' }, note) : tail);
       stopWatching ??= watch(run.id, lastLine((line) => (tail.textContent = line)));
       tick();
     }
   }
 
-  function tick() {
-    if (run.status !== 'running') return;
-    const spent = Date.now() + (S.skew ?? 0) - run.startedAt;
-    elapsed.textContent = clock(spent);
-    progress.classList.toggle('unknown', !run.estimateMs);
-    if (run.estimateMs) {
-      bar.style.transform = `scaleX(${Math.min(0.97, spent / run.estimateMs)})`;
-      write(eta, spent > run.estimateMs * 1.15 ? `longer than usual (~${duration(run.estimateMs)})` : `of ~${duration(run.estimateMs)}`);
-    } else write(eta, 'first time: no estimate yet');
-  }
+  const tick = () => run.status === 'running' && far.tick(run);
 
   draw();
   return {
@@ -145,11 +171,15 @@ export function versionLine(app, run) {
   return run.before ? nextVersion({ versions: run.before }, { bumps: run.bumps }) : nextVersion(app, action);
 }
 
-/** The list of what is in progress, which keeps its cards while they last. */
+/** What is in progress, which keeps its cards while they last. What waits for a person goes first: it doesn't move until
+ *  they answer. */
 export function jobList({ app = null } = {}) {
-  const box = h('div', { class: 'jobs' });
-  const title = h('h2', {});
-  const el = h('section', { class: 'section', hidden: true }, title, box);
+  const part = (title, fits) => {
+    const box = h('div', { class: 'jobs' });
+    return { fits, box, el: h('section', { class: 'section', hidden: true }, h('h2', {}, title), box) };
+  };
+  const parts = [part('Waiting for you', (run) => run.status === 'waiting'), part('Running', (run) => run.status !== 'waiting')];
+  const el = h('div', { class: 'going' }, parts.map((one) => one.el));
   const cards = new Map();
   const mine = () => S.active.filter((run) => !app || run.app === app);
   const timer = setInterval(() => cards.forEach((card) => card.tick()), 1000);
@@ -157,20 +187,23 @@ export function jobList({ app = null } = {}) {
     el,
     update(change) {
       const runs = mine();
-      el.hidden = !runs.length;
-      write(title, runs.every((r) => r.status === 'waiting') ? 'Waiting for you' : 'Running');
+      for (const one of parts) one.el.hidden = !runs.some(one.fits);
       for (const [id, card] of cards) {
         if (runs.some((r) => r.id === id)) continue;
         card.dispose();
         cards.delete(id);
       }
       for (const run of runs) {
+        const { box } = parts.find((one) => one.fits(run));
         const card = cards.get(run.id);
         if (!card) {
           const made = jobCard(run, { showApp: !app });
           cards.set(run.id, made);
           box.append(made.el);
-        } else if (!change || change.type !== 'phases' || change.run.id === run.id) card.update(run);
+          continue;
+        }
+        if (!change || change.type !== 'phases' || change.run.id === run.id) card.update(run);
+        if (card.el.parentElement !== box) box.append(card.el);
       }
     },
     dispose() {
@@ -185,7 +218,9 @@ const FILE_NAME = { aab: 'AAB', apk: 'APK', ipa: 'IPA', zip: 'ZIP' };
 export function runRow(run, { showApp = true } = {}) {
   const app = appOf(run.app);
   const version = versionOf(run);
-  const line = [showApp && t(app?.name ?? run.app), inputsOf(run), ...(run.artifacts ?? []).map((a) => `${FILE_NAME[a.kind] ?? a.kind} ${bytes(a.size)}${a.state === 'pruned' ? t(' (no longer kept)') : ''}`)].filter(Boolean).join(' · ');
+  // Only the files that can still be had: the page of the run tells about the rest.
+  const files = (run.artifacts ?? []).filter((file) => file.state !== 'pruned');
+  const line = [showApp && t(app?.name ?? run.app), inputsOf(run), ...files.map((file) => `${FILE_NAME[file.kind] ?? file.kind} ${bytes(file.size)}`)].filter(Boolean).join(' · ');
   return h(
     'a',
     { class: 'row run', href: `#/run/${run.id}`, data: { key: `run-${run.id}` } },
@@ -197,8 +232,8 @@ export function runRow(run, { showApp = true } = {}) {
 
 const MAIN_GROUPS = 'release,build,ota,versions';
 
-/** The history of an app, or of all of them, that grows as runs end. */
-export function historyList({ app = null } = {}) {
+/** The history of an app, or of all of them, that grows as runs end. It starts with a few, and brings more when asked. */
+export function historyList({ app = null, first = 10 } = {}) {
   let all = false;
   let runs = null;
   let more = false;
@@ -207,13 +242,14 @@ export function historyList({ app = null } = {}) {
   const foot = h('div', { class: 'more' });
   const filter = segmented([{ value: 'main', label: 'Releases and builds' }, { value: 'all', label: 'Everything' }], 'main', (value) => {
     all = value === 'all';
-    fetchPage(true);
+    fetchPage(first);
   }, 'What to show');
   const el = h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, 'History'), filter), list, foot);
   const fits = (run) => (!app || run.app === app) && (all || MAIN_GROUPS.split(',').includes(run.group));
 
-  async function fetchPage(fresh = false) {
-    const query = new URLSearchParams({ limit: '20' });
+  /** The latest ones, that many, or without a number the ones that come after what is there. */
+  async function fetchPage(fresh = 0) {
+    const query = new URLSearchParams({ limit: String(fresh || 20) });
     if (app) query.set('app', app);
     if (!all) query.set('groups', MAIN_GROUPS);
     if (!fresh && runs?.length) query.set('before', runs.at(-1).id);
@@ -238,11 +274,11 @@ export function historyList({ app = null } = {}) {
   }
 
   draw();
-  fetchPage(true);
+  fetchPage(first);
   return {
     el,
     update(change) {
-      if (change?.type === 'all') fetchPage(true);
+      if (change?.type === 'all') fetchPage(Math.max(first, runs?.length ?? 0));
       else if (change?.type === 'run' && runs && !isActive(change.run) && fits(change.run)) {
         runs = [change.run, ...runs.filter((r) => r.id !== change.run.id)].sort((a, b) => (a.id < b.id ? 1 : -1));
         draw();
@@ -331,6 +367,9 @@ function branchChoice(app, input, value, onChange, detail) {
   return h('div', { class: 'field' }, h('span', { class: 'label' }, input.label), select, detail, h('small', {}, "A branch is built in a copy of its own: your folder isn't touched. ", app.git && look));
 }
 
+/** What the button of an action says. One made here to build says so. What a lane of the project does, only it knows. */
+export const verbOf = (action) => (['release', 'ota'].includes(action.group) || action.audience === 'everyone' ? 'Publish' : action.recipe && action.group === 'build' ? 'Build' : 'Run');
+
 /** Whether an action opens its question. A check or a test that only could take another branch just runs. */
 export const asksFirst = (action) => ['release', 'ota', 'build'].includes(action.group) || action.inputs.some((input) => input.type !== 'branch') || Boolean(action.confirm) || action.bumps.length > 0;
 
@@ -345,7 +384,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     return [input.id, good ? said : input.default ?? ''];
   }));
   const everyone = action.audience === 'everyone';
-  const publishes = action.group === 'release' || action.group === 'ota';
+  const verb = verbOf(action);
   const needsQuestion = ask || asksFirst(action);
   /** The text of the version that goes out, which is the same one as in the page of the app. */
   const notes = new Map(action.inputs.filter((input) => input.type === 'notes').map((input) => [input.id, notesBox(app, { platform: action.platform ?? 'both', given: values[input.id], max: input.max, required: input.required })]));
@@ -431,12 +470,12 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
           start();
         },
       },
-      h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system ? action.label : [publishes ? 'Publish' : 'Run in', ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, action.label))),
+      h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system ? action.label : [verb === 'Run' ? 'Run in' : verb, ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, action.label))),
       h('div', { class: 'ask-body' },
         h('div', { class: 'ask-side' }, asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
         texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text))),
       h('p', { class: 'problem', role: 'alert' }),
-      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : publishes ? 'Publish' : app.system ? 'Install' : 'Run')),
+      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : app.system ? 'Install' : verb)),
     ),
     () => notes.forEach((box) => box.save()),
   );

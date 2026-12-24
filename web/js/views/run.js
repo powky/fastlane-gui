@@ -1,11 +1,11 @@
 // One run: where it goes, why it failed, what it left, and everything it printed.
 
-import { bytes, clock, duration, isActive, notesOf, STATUS, when } from '../../shared/format.mjs';
+import { bytes, duration, isActive, notesOf, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
 import { terminal, textOf, watch } from '../log.js';
-import { appIcon, askToRun, badge, cancelRun, inputsOf, phaseList, versionLine, waitingFor } from '../parts.js';
+import { appIcon, askedFor, askToRun, badge, cancelRun, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { appOf, findRun, S } from '../state.js';
 
 const ASKED = { web: 'from the panel', mac: "from your Mac's terminal" };
@@ -50,7 +50,8 @@ export function runView([id]) {
   const toEnd = button('Go to the end', { icon: 'down', small: true, class: 'to-end', hidden: true, onclick: () => screen.toEnd() });
   const screen = terminal(output, (following) => (toEnd.hidden = following));
   const placeholder = h('p', { class: 'empty' }, 'Loading the output…');
-  const body = h('div', { class: 'run-body' }, aside, h('div', { class: 'output' }, placeholder, output, toEnd));
+  const box = h('div', { class: 'output' }, placeholder, output, toEnd);
+  const body = h('div', { class: 'run-body' }, aside, box);
   const el = h('div', { class: 'page run-page' }, head, trouble, body);
 
   function drawHead() {
@@ -78,25 +79,29 @@ export function runView([id]) {
   }
 
   const time = h('span', { class: 'num' });
+  const far = progress();
   function tick() {
     if (run?.note) write(time, 'waiting its turn');
-    else if (run?.status === 'running') {
-      const spent = clock(Date.now() + (S.skew ?? 0) - run.startedAt);
-      write(time, run.estimateMs ? `${spent} of ~${duration(run.estimateMs)}` : spent);
-    }
+    else if (run?.status === 'running') far.tick(run);
     else if (run?.startedAt && run.endedAt) time.textContent = duration(run.endedAt - run.startedAt);
   }
   const timer = setInterval(tick, 1000);
 
   function drawAside() {
     const fact = (label, ...value) => h('div', {}, h('dt', {}, label), h('dd', {}, ...value));
+    const short = (label, ...value) => h('div', { class: 'half' }, h('dt', {}, label), h('dd', {}, ...value));
+    const asked = [!run.startedAt && when(run.requestedAt), ASKED[run.requestedBy]].filter(Boolean);
     const { git } = run;
     const files = run.artifacts ?? [];
     const text = notesOf(appOf(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
     tick();
+    // Until it starts there is nothing to read.
+    box.hidden = ['waiting', 'queued'].includes(run.status);
     swap(
       aside,
-      h('div', { class: 'state' }, badge(run.status), h('div', {}, h('span', { class: 'strong' }, STATUS[run.status]), (run.startedAt || run.endedAt) && time)),
+      h('div', { class: 'state' }, badge(run.status), h('div', {}, h('span', { class: 'strong' }, STATUS[run.status]), (run.note || run.endedAt) && time)),
+      run.status === 'waiting' && h('p', { class: 'note' }, askedFor(run)),
+      run.status === 'running' && !run.note && far.el,
       run.status === 'queued' && h('p', { class: 'note' }, waitingFor(run)),
       run.status === 'running' && (run.note || !S.agent.online) && h('p', { class: 'note' }, S.agent.online ? run.note : "Your Mac went offline. The job goes on there, and this catches up when it's back."),
       run.phases.length > 0 && phaseList(run.phases),
@@ -105,16 +110,16 @@ export function runView([id]) {
       h(
         'dl',
         {},
-        fact('Started', when(run.startedAt ?? run.requestedAt)),
-        ASKED[run.requestedBy] && fact('Requested', ASKED[run.requestedBy]),
+        run.startedAt && short('Started', when(run.startedAt)),
+        run.status !== 'waiting' && asked.length > 0 && short('Requested', asked.map((one) => h('span', {}, one))),
         git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
         text && fact("What's new", h('span', { class: 'notes' }, raw(text))),
         run.command && fact('Command', h('code', { class: 'mono' }, raw(run.command))),
       ),
-      h('div', { class: 'tools' }, button('Copy the output', { icon: 'copy', kind: 'ghost', small: true, onclick: () => copyText(textOf(id), 'Output copied'), data: { key: 'copy' } })),
+      !box.hidden && h('div', { class: 'tools' }, button('Copy the output', { icon: 'copy', kind: 'ghost', small: true, onclick: () => copyText(textOf(id), 'Output copied'), data: { key: 'copy' } })),
     );
     trouble.hidden = !run.error;
-    if (run.error) swap(trouble, h('h2', {}, run.status === 'failed' ? 'What failed' : 'What happened'), h('pre', {}, raw(run.error.split('\n').map(t).join('\n'))));
+    if (run.error) swap(trouble, h('h2', {}, run.status === 'failed' ? 'What failed' : 'What happened'), h('pre', { tabindex: '0', 'aria-label': 'What failed' }, raw(run.error.split('\n').map(t).join('\n'))));
     write(placeholder, isActive(run) ? 'Everything it says will show here once it starts.' : 'It left no output.');
   }
 

@@ -29,7 +29,7 @@ export async function busy(control, text, work) {
   }
 }
 
-export function howTo(need) {
+function howTo(need) {
   const { steps, link } = NEEDS[need];
   return h('details', { class: 'how' }, h('summary', {}, 'How to get it', icon('down', 'chevron')), h('ol', {}, steps.map((step) => h('li', {}, step))), link && h('a', { class: 'btn ghost small', href: link.url, target: '_blank', rel: 'noreferrer' }, link.label, icon('link')));
 }
@@ -131,9 +131,12 @@ export function accountForm(type, onSaved, onCancel, { team = '', keys = [] } = 
  */
 export function needRows(app, onChange = () => {}) {
   const el = h('div', { class: 'card list needs' });
-  const open = new Set();
+  /** The lines that somebody opened or closed. Until they do, the first one with something missing is open. */
+  const open = new Map();
   let needs = [];
   let adding = null;
+  let guessed = false;
+  const lacks = (need) => (need === 'signing' ? !app.setup.signing : !S.accounts.find((one) => one.type === need && one.id === app.setup[need])?.ok);
 
   const changed = () => {
     draw();
@@ -143,8 +146,8 @@ export function needRows(app, onChange = () => {}) {
   function row(need, { ready, text }, ...content) {
     return h(
       'details',
-      { class: 'row task', open: open.has(need), ontoggle: (event) => (event.target.open ? open.add(need) : open.delete(need)) },
-      h('summary', { data: { key: `need-${need}` } }, h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, NEEDS[need].label), !ready && h('span', { class: 'tag wait' }, 'missing')), h('span', { class: 'sub' }, text)), icon('down', 'chevron')),
+      { class: 'row task', open: open.get(need) ?? need === needs.find(lacks) },
+      h('summary', { data: { key: `need-${need}` }, onclick: (event) => open.set(need, !event.currentTarget.parentElement.open) }, h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, NEEDS[need].label), !ready && h('span', { class: 'tag wait' }, 'missing')), h('span', { class: 'sub' }, text)), icon('down', 'chevron')),
       h('div', { class: 'need' }, ...content, howTo(need)),
     );
   }
@@ -152,7 +155,10 @@ export function needRows(app, onChange = () => {}) {
 
   function account(need) {
     const options = S.accounts.filter((one) => one.type === need);
-    if (!options.some((one) => one.id === app.setup[need])) app.setup[need] = options.find((one) => one.id === app.found?.[need])?.id ?? (options.length === 1 ? options[0].id : null);
+    if (!options.some((one) => one.id === app.setup[need])) {
+      app.setup[need] = options.find((one) => one.id === app.found?.[need])?.id ?? (options.length === 1 ? options[0].id : null);
+      guessed ||= Boolean(app.setup[need]);
+    }
     const chosen = options.find((one) => one.id === app.setup[need]);
     const about = need === 'google' ? {} : { team: app.found?.team ?? '', keys: app.found?.appleKeys ?? [] };
     const stop = (id) => {
@@ -207,6 +213,10 @@ export function needRows(app, onChange = () => {}) {
     },
     get empty() {
       return !needs.length;
+    },
+    /** Whether it chose an account by itself, which nobody has saved yet. */
+    get guessed() {
+      return guessed;
     },
     /** The setup to send: only what applies. What was left empty goes as null, or the old one would stay. */
     get value() {

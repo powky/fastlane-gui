@@ -1,19 +1,18 @@
-// One app: how it is, what it can publish, what is new in it, everything else it can run, and its history.
+// One app: what is going on in it, what it can publish, what is new, everything else that it can run, and its history.
+// What is there for later is a line that opens, so what somebody comes for is in sight.
 
 import { ADDONS } from '../../shared/addons.mjs';
 import { duration, PLATFORM, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { STORE, storesOf } from '../../shared/notes.mjs';
 import { api } from '../api.js';
-import { button, h, icon, raw, swap, toast, write } from '../dom.js';
+import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
 import { notesBox } from '../notes.js';
-import { appIcon, asksFirst, askToRun, AUDIENCE, historyList, jobList, nextVersion, platformTag, segmented } from '../parts.js';
+import { appIcon, asksFirst, askToRun, AUDIENCE, groupLine, historyList, jobList, LONG, nextVersion, platformTag, segmented, verbOf } from '../parts.js';
 import { appOf, S } from '../state.js';
-import { howTo, inviteLine } from './form.js';
+import { inviteLine } from './form.js';
 
 const GROUPS = [['build', 'Build'], ['ota', 'OTA updates'], ['versions', 'Versions'], ['checks', 'Checks'], ['tests', 'Tests'], ['other', 'Other']];
-/** Long lists start closed: they are there when needed. */
-const LONG = 6;
 
 /** What goes first and big: publishing, or building in an app that doesn't publish from here. */
 function firstGroup(app) {
@@ -26,20 +25,28 @@ function lastLineOf(action) {
   return h('a', { class: action.last.status === 'failed' ? 'bad' : '', href: `#/run/${action.last.id}` }, STATUS[action.last.status], ' ', when(action.last.at));
 }
 
-function runButton(app, action, kind, label, iconName) {
+const missingFor = (app, action) => app.keys.filter((key) => action.keys.includes(key.id) && !key.ok);
+
+/** What an action can't run without, in one line. */
+const missingLine = (missing) => h('p', { class: 'wait' }, raw(missing.map((key) => `${t(`Missing: ${key.label}`)}${key.hint ? `: ${t(key.hint)}` : key.missing.length && key.missing[0] !== 'not chosen' ? ` (${key.missing.map(t).join(', ')})` : ''}`).join('. ')));
+
+function runButton(app, action, kind) {
+  const label = verbOf(action);
   const run = S.active.find((r) => r.app === app.id && r.action === action.id);
   if (run) return h('a', { class: 'btn quiet', href: `#/run/${run.id}`, data: { key: `go-${action.id}` } }, icon(run.status === 'running' ? 'spinner' : 'clock', run.status === 'running' ? 'spin' : ''), run.status === 'running' ? 'Running' : STATUS[run.status]);
-  const missing = app.keys.filter((key) => action.keys.includes(key.id) && !key.ok);
-  return button(label, { icon: iconName, kind, disabled: Boolean(missing.length || app.problem), onclick: () => askToRun(app, action), 'aria-label': `${t(label)}: ${t(action.label)}`, data: { key: `go-${action.id}` } });
+  const missing = missingFor(app, action);
+  // Where it can be solved, the button takes there. One that can't be pressed would leave them with nothing to do.
+  if (missing.some((key) => key.need)) return h('a', { class: `btn ${kind}`, href: `#/app/${app.id}/configure`, 'aria-label': `${t('Set it up')}: ${t(action.label)}`, data: { key: `go-${action.id}` } }, 'Set it up');
+  return button(label, { icon: label === 'Publish' && kind === 'primary' ? 'up' : 'play', kind, disabled: Boolean(missing.length || app.problem), onclick: () => askToRun(app, action), 'aria-label': `${t(label)}: ${t(action.label)}`, data: { key: `go-${action.id}` } });
 }
 
 function releaseRow(app, action) {
-  const missing = app.keys.filter((key) => action.keys.includes(key.id) && !key.ok);
+  const missing = missingFor(app, action);
   const version = nextVersion(app, action);
   const details = [
     version && h('span', { class: 'num' }, 'Next is ', h('b', {}, raw(version))),
     action.audience && h('span', { class: action.audience === 'everyone' ? 'bad' : '' }, AUDIENCE[action.audience]),
-    action.estimateMs && h('span', { class: 'num' }, `~${duration(action.estimateMs)}`),
+    action.estimateMs && h('span', { class: 'num only-wide' }, `~${duration(action.estimateMs)}`),
     lastLineOf(action),
   ].filter(Boolean);
   return h(
@@ -50,13 +57,14 @@ function releaseRow(app, action) {
       { class: 'main' },
       h('div', { class: 'line' }, h('h3', {}, action.label), platformTag(action.platform)),
       action.description && h('p', { class: 'sub' }, action.description),
-      missing.length ? h('p', { class: 'wait' }, raw(missing.map((key) => `${t(`Missing: ${key.label}`)}${key.hint ? `: ${t(key.hint)}` : key.missing.length ? ` (${key.missing.map(t).join(', ')})` : ''}`).join('. '))) : h('div', { class: 'details' }, details),
+      missing.length ? missingLine(missing) : h('div', { class: 'details' }, details),
     ),
-    action.group === 'release' ? runButton(app, action, 'primary', 'Publish', 'up') : runButton(app, action, 'primary', 'Run', 'play'),
+    runButton(app, action, 'primary'),
   );
 }
 
 function commandRow(app, action) {
+  const missing = missingFor(app, action);
   return h(
     'div',
     { class: 'row command' },
@@ -64,12 +72,13 @@ function commandRow(app, action) {
       'div',
       { class: 'main' },
       h('div', { class: 'line' }, h('span', { class: 'strong' }, action.label), platformTag(action.platform), action.audience === 'everyone' && h('span', { class: 'tag bad' }, 'reaches everyone')),
-      action.description && h('p', { class: 'sub' }, action.description),
-      !action.recipe && h('code', { class: 'mono' }, raw(action.command)),
+      // Its command only speaks for it when nobody described it.
+      action.description ? h('p', { class: 'sub' }, action.description) : !action.recipe && h('code', { class: 'mono' }, raw(action.command)),
+      missing.length > 0 && missingLine(missing),
     ),
     h('div', { class: 'side' }, lastLineOf(action),
       !asksFirst(action) && action.inputs.some((input) => input.type === 'branch') && button('', { icon: 'branch', kind: 'ghost', title: 'Run it on another branch', 'aria-label': `${t('Run it on another branch')}: ${t(action.label)}`, onclick: () => askToRun(app, action, null, { ask: true }) }),
-      runButton(app, action, 'quiet', action.audience === 'everyone' ? 'Publish' : 'Run', 'play')),
+      runButton(app, action, 'quiet')),
   );
 }
 
@@ -88,7 +97,7 @@ function toolsCard(app) {
   ];
 }
 
-/** The ways to build it faster that it doesn't use yet. One that isn't wanted doesn't come back. */
+/** The ways to build it faster that it doesn't use yet, behind one line. One that isn't wanted doesn't come back. */
 function addonsCard(app) {
   const offered = app.addons.filter((addon) => !addon.on && !addon.dismissed);
   if (!offered.length) return null;
@@ -103,11 +112,12 @@ function addonsCard(app) {
     }
   };
   return [
-    h('div', { class: 'hint-head' }, icon('bolt'), h('div', {}, h('h2', { class: 'h3' }, 'This app can build faster'), h('p', { class: 'sub' }, 'They change how it builds, never your project. You can turn them off in “Configure”.'))),
+    h('summary', { data: { key: 'faster' } }, icon('bolt'), h('span', { class: 'main' }, h('h2', {}, 'Build faster'), h('span', { class: 'sub' }, offered.length === 1 ? "One way that it doesn't use yet" : `${offered.length} ways that it doesn't use yet`)), icon('down', 'chevron')),
+    h('p', { class: 'sub' }, 'They change how it builds, never your project. You can turn them off in “Configure”.'),
     offered.map(({ id, missing }) => {
       const install = missing && S.mac?.actions.find((action) => action.id === `install-${missing}`);
       return h('div', { class: 'hint-row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, ADDONS[id].label), h('span', { class: 'sub' }, ADDONS[id].description, ' ', ADDONS[id].gain)),
-        h('span', { class: 'buttons' }, button('No, thanks', { kind: 'link', small: true, onclick: (event) => change(id, false, event.currentTarget) }), button(install ? 'Install and turn on' : 'Turn on', { small: true, onclick: async (event) => {
+        h('span', { class: 'buttons' }, button('No, thanks', { kind: 'link', small: true, 'aria-label': `${t('No, thanks')}: ${t(ADDONS[id].label)}`, onclick: (event) => change(id, false, event.currentTarget) }), button(install ? 'Install and turn on' : 'Turn on', { small: true, 'aria-label': `${t(install ? 'Install and turn on' : 'Turn on')}: ${t(ADDONS[id].label)}`, onclick: async (event) => {
           await change(id, true, event.currentTarget);
           if (install) askToRun(S.mac, install);
         } })));
@@ -119,12 +129,25 @@ function addonsCard(app) {
 function newsSection() {
   const title = h('h2', {});
   const help = h('p', { class: 'sub' });
-  const tabs = h('div', {});
-  const card = h('div', { class: 'card form' });
-  const el = h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('div', { class: 'title' }, title, help), tabs), card);
+  const tabs = h('div', { class: 'tabs' });
+  const card = h('div', {});
+  const el = h('section', { class: 'section' });
   let box = null;
   let store = null;
   let shown = '';
+  let publishes = null;
+
+  /** An app that only gets built from here can do without it: there it is one more line. */
+  function place(app) {
+    const now = app.actions.some((action) => action.group === 'release');
+    if (now === publishes) return;
+    publishes = now;
+    card.className = now ? 'card form' : 'form';
+    if (!now) card.prepend(tabs);
+    swap(el, now
+      ? [h('div', { class: 'section-head' }, h('div', { class: 'title' }, title, help), tabs), card]
+      : h('details', { class: 'card fold' }, h('summary', {}, icon('commit'), h('span', { class: 'main' }, title, help), icon('down', 'chevron')), card));
+  }
 
   /** Where the text ends up, which depends on what publishes the app. */
   function drawHelp(app) {
@@ -138,6 +161,7 @@ function newsSection() {
       const stores = app?.git ? storesOf(app) : [];
       el.hidden = !stores.length;
       if (el.hidden) return;
+      place(app);
       if (!stores.includes(store)) store = stores[0];
       if (!box) {
         box = notesBox(app, { platform: store });
@@ -162,55 +186,47 @@ function newsSection() {
 
 export function appView([id]) {
   const jobs = jobList({ app: id });
-  const history = historyList({ app: id });
+  const history = historyList({ app: id, first: 5 });
   const head = h('header', { class: 'page-head' });
   const facts = h('section', { class: 'card about' });
   const keys = h('div', { class: 'keys' });
   const releases = h('div', { class: 'card list' });
-  const missingBox = h('div', { class: 'needs' });
   const inviteBox = h('div', { class: 'card form' });
   const heading = h('h2', {});
-  const releaseSection = h('section', { class: 'section' }, h('div', { class: 'section-head' }, heading, keys), releases, missingBox, inviteBox);
-  const commands = h('div', { class: 'groups' });
+  const releaseSection = h('section', { class: 'section' }, h('div', { class: 'section-head' }, heading, keys), releases, inviteBox);
+  const commands = h('div', { class: 'card list' });
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search', 'aria-label': 'Search for an action', oninput: () => drawCommands() });
   const commandSection = h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, 'Everything else'), search), commands);
   const missing = h('p', { class: 'empty' }, 'This app is no longer in the panel.');
   const tools = h('section', { class: 'card hint wait-hint' });
-  const addons = h('section', { class: 'card hint' });
+  const addons = h('details', { class: 'card fold hint' });
   const news = newsSection();
-  const el = h('div', { class: 'page' }, head, missing, facts, tools, jobs.el, releaseSection, news.el, addons, commandSection, history.el);
-  const open = new Set();
+  const el = h('div', { class: 'page' }, head, missing, jobs.el, facts, tools, releaseSection, news.el, addons, commandSection, history.el);
+  /** The sections that somebody left open in this browser. */
+  const open = new Set(JSON.parse(remembered(`groups:${id}`, '[]')));
+  const toggle = (group) => {
+    open.delete(group) || open.add(group);
+    remember(`groups:${id}`, JSON.stringify([...open]));
+  };
 
   function drawCommands() {
     const app = appOf(id);
     const wanted = search.value.trim().toLowerCase();
     const first = firstGroup(app);
     const others = app.actions.filter((a) => !a.hidden && a.group !== first);
+    const long = others.length > LONG;
     commandSection.hidden = !others.length;
-    search.hidden = others.length <= LONG;
-    const found = others.filter((a) => !wanted || `${t(a.label)} ${t(a.description ?? '')} ${a.command}`.toLowerCase().includes(wanted));
+    search.hidden = !long;
+    const sections = GROUPS.map(([group, label]) => [group, label, others.filter((a) => a.group === group)]).filter(([, , actions]) => actions.length);
+    if (!long) return swap(commands, sections.flatMap(([, , actions]) => actions.map((a) => commandRow(app, a))));
+    const found = sections.map(([group, label, actions]) => [group, label, actions.filter((a) => `${t(a.label)} ${t(a.description ?? '')} ${a.command}`.toLowerCase().includes(wanted))]).filter(([, , actions]) => actions.length);
     swap(
       commands,
-      GROUPS.map(([group, label]) => {
-        const actions = found.filter((a) => a.group === group);
-        if (!actions.length) return null;
-        const busy = actions.some((a) => S.active.some((r) => r.app === id && r.action === a.id));
-        return h(
-          'details',
-          {
-            class: 'card group', open: Boolean(wanted) || busy || open.has(group) || (actions.length <= LONG && !open.has(`-${group}`)),
-            ontoggle: (event) => {
-              if (wanted) return;
-              open.delete(group);
-              open.delete(`-${group}`);
-              open.add(event.target.open ? group : `-${group}`);
-            },
-          },
-          h('summary', { data: { key: `group-${group}` } }, h('h3', {}, label), h('span', { class: 'count num' }, String(actions.length)), icon('down', 'chevron')),
-          h('div', { class: 'list' }, actions.map((a) => commandRow(app, a))),
-        );
-      }),
-      !found.length && h('p', { class: 'card empty' }, `Nothing matches “${search.value.trim()}”.`),
+      found.map(([group, label, actions]) =>
+        h('details', { class: 'group', open: Boolean(wanted) || open.has(group) },
+          h('summary', { data: { key: `group-${group}` }, onclick: () => !wanted && toggle(group) }, groupLine(label, actions.map((a) => a.label))),
+          h('div', { class: 'list' }, actions.map((a) => commandRow(app, a))))),
+      !found.length && h('p', { class: 'empty' }, `Nothing matches “${search.value.trim()}”.`),
     );
   }
 
@@ -228,8 +244,9 @@ export function appView([id]) {
       head,
       appIcon(app, 56),
       h('div', { class: 'title' }, h('h1', {}, raw(app.name)), h('p', { class: 'sub' }, raw([...new Set([app.packages.android, app.packages.ios].filter(Boolean))].join(' · ') || app.folder))),
-      h('a', { class: 'btn ghost small tight', href: `#/app/${id}/configure`, data: { key: 'configure' } }, icon('sliders'), 'Configure'),
-      app.links.length > 0 && h('div', { class: 'links' }, app.links.map((link) => h('a', { class: 'btn ghost small', href: link.url, target: '_blank', rel: 'noreferrer' }, link.label, icon('link')))),
+      h('div', { class: 'links strip' },
+        h('a', { class: 'btn ghost small', href: `#/app/${id}/configure`, data: { key: 'configure' } }, icon('sliders'), 'Configure'),
+        app.links.map((link) => h('a', { class: 'btn ghost small', href: link.url, target: '_blank', rel: 'noreferrer' }, link.label, icon('link')))),
     );
 
     const v = app.versions;
@@ -241,27 +258,21 @@ export function appView([id]) {
       h(
         'dl',
         {},
-        cell('Version', v.version, v.runtime && `runtime ${v.runtime}`),
+        cell('Version', v.version, v.runtime && v.runtime !== v.version && `runtime ${v.runtime}`),
         ['android', 'ios'].map((platform) => {
           // Only what publishes raises the number.
           const raises = app.actions.some((action) => action.bumps.includes(platform));
           return (v[platform] != null || raises) && cell(PLATFORM[platform], v[platform], raises && (v[platform] != null ? `next is ${v[platform] + 1}` : 'no number yet'));
         }),
-        git && h('div', { class: 'wide' }, h('dt', {}, 'Code on your Mac'), h('dd', {}, h('span', { class: 'value mono' }, raw(git.branch)), h('span', { class: 'sub' }, h('span', { class: 'mono' }, raw(git.commit?.slice(0, 7))), git.subject && raw(` ${git.subject}`)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`))),
+        git && h('div', { class: 'wide' }, h('dt', {}, 'Code', h('span', { class: 'only-wide' }, ' on your Mac')), h('dd', {}, h('span', { class: 'value mono' }, raw(git.branch)), h('span', { class: 'sub' }, h('span', { class: 'mono' }, raw(git.commit?.slice(0, 7))), git.subject && raw(` ${git.subject}`)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`))),
       ),
     );
 
-    // When everything is there it is said once. What is missing is named, unless it has its own box below.
-    const lacks = app.keys.filter((key) => !key.ok);
-    swap(keys, lacks.length
-      ? lacks.filter((key) => !key.need).map((key) => h('span', { class: 'key', title: [key.hint, ...key.missing].filter(Boolean).map(t).join(' — ') }, key.label, ' ', h('span', { class: 'state' }, 'missing')))
-      : app.keys.length > 0 && h('span', { class: 'key ready', title: app.keys.map((key) => t(key.label)).join(', ') }, icon('check'), 'Accounts and signing ready'));
-    // What is missing, with how to get it, only for the ready-made actions: the rest say it in their own words.
-    const needed = app.keys.filter((key) => key.need && !key.ok);
-    swap(missingBox, needed.map((key) => h('section', { class: 'need' }, h('h3', {}, `Missing: ${key.label}`), h('p', { class: 'sub' }, key.missing.join(', ') === 'not chosen' ? "You haven't chosen it yet." : `Not on your Mac: ${key.missing.join(', ')}`), howTo(key.need), h('a', { class: 'btn small', href: `#/app/${id}/configure` }, 'Choose it'))));
-    missingBox.hidden = !needed.length;
+    // When everything is there it is said once. What is missing says it each action that needs it.
+    swap(keys, app.keys.length > 0 && app.keys.every((key) => key.ok) && h('span', { class: 'key ready', title: app.keys.map((key) => t(key.label)).join(', ') }, icon('check'), 'Accounts and signing ready'));
     const google = S.accounts.find((a) => a.type === 'google' && a.id === app.setup?.google);
-    const never = !app.actions.some((a) => ['google-play', 'google-play-status'].includes(a.recipe) && a.last?.status === 'ok');
+    // Only what went well once has an estimate, even if the last time it didn't.
+    const never = !app.actions.some((a) => ['google-play', 'google-play-status'].includes(a.recipe) && (a.last?.status === 'ok' || a.estimateMs));
     swap(inviteBox, google?.email && never && [h('p', { class: 'strong' }, 'Before the first time'), inviteLine(google.email), h('p', { class: 'sub' }, "Only to this app, with “Release apps to testing tracks”. Then run “What's on Google Play” to check it.")]);
     inviteBox.hidden = !inviteBox.childNodes.length;
     const first = firstGroup(app);

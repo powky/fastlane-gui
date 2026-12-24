@@ -5,6 +5,7 @@
 //   PORT=4971          where it listens
 //   PAUSE=2            seconds between lines, to see a run go by
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
+//   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,6 +30,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT || 4971);
 const PAUSE = Number(process.env.PAUSE || 2) * 1000;
 const LANGUAGE = process.env.DEMO_LANGUAGE === 'es' ? 'es' : 'en';
+const BIG = Boolean(process.env.DEMO_BIG);
 const say = (english, spanish) => (LANGUAGE === 'es' ? spanish : english);
 const TOKEN = 'demo-token-for-the-mac-0123456789';
 const base = path.join(box, 'mac');
@@ -109,13 +111,20 @@ project('market', {
   'fastlane/Fastfile': `platform :android do\n  desc "${say('Builds it and uploads it to internal testing', 'Compila y sube a la prueba interna')}"\n  lane :internal do\n  end\nend\nplatform :ios do\n  desc "${say('Archives it and uploads it to TestFlight', 'Archiva y sube a TestFlight')}"\n  lane :beta do\n  end\nend\n`,
 }, { subject: 'feat: cart' });
 
+if (BIG) {
+  project('harbor', {
+    'app.json': { expo: { name: 'Harbor', version: '2.4.1', runtimeVersion: '2.4.0', android: { package: 'com.example.harbor' }, ios: { bundleIdentifier: 'com.example.harbor' } } },
+    'package.json': { name: 'harbor', dependencies: { expo: '58' } }, 'package-lock.json': {},
+  }, { subject: say('fix(tides): the chart no longer jumps when the day changes', 'fix(mareas): la gráfica ya no salta al cambiar el día'), changes: 1, history: [[say('feat: follow a boat', 'feat: seguir un barco'), 12], [say('fix: wrong depth near the dock', 'fix: profundidad mal medida junto al muelle'), 4]] });
+}
+
 // ── what the Mac has ─────────────────────────────────────────────────────────
 
 write('keys/play.json', { type: 'service_account', client_email: 'publisher@my-project.iam.gserviceaccount.com' });
 write('keys/AuthKey_DEMO123456.p8', '-----BEGIN PRIVATE KEY-----\n');
 write('keys/key.properties', 'storeFile=upload.p12\nstorePassword=demo-demo-demo\nkeyAlias=upload\n');
 write('mac/accounts.json', { accounts: [{ type: 'google', id: 'main', name: say('My Play Console', 'Mi Play Console'), key: '~/keys/play.json' }, { type: 'apple', id: 'main', name: say('My Apple account', 'Mi cuenta de Apple'), team: 'AB12CD34EF', keyId: 'DEMO123456', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: '~/keys/AuthKey_DEMO123456.p8' }] });
-write('mac/state.json', { trail: { folder: '~/dev/trail', android: 57, ios: 61, ran: true }, roast: { folder: '~/dev/roast', android: 41, ran: true } });
+write('mac/state.json', { trail: { folder: '~/dev/trail', android: 57, ios: 61, ran: true }, roast: { folder: '~/dev/roast', android: 41, ran: true }, ...(BIG ? { harbor: { folder: '~/dev/harbor', android: 34, ios: 29, ran: true } } : {}) });
 const brewed = (name, version) => ({ path: `/opt/homebrew/bin/${name}`, version });
 write('mac/tools.json', {
   checkedAt: Date.now(), memory: 32, xcodes: [{ developer: '/Applications/Xcode.app/Contents/Developer', version: '27.1', selected: true }],
@@ -143,6 +152,36 @@ const definitions = [
     actions: ['google-play', 'android-build', 'google-play-status'].map((id) => ({ id, recipe: id })),
   },
 ];
+if (BIG) {
+  const action = (id, group, label, description, more = {}) => ({ id, group, label, description, where: 'auto', command: ['npm', 'run', id], ...more });
+  const release = { where: 'mac', audience: 'testers' };
+  const everyone = { audience: 'everyone' };
+  const suites = say(
+    ['Sign in', 'Boats', 'Tides', 'Charts', 'Weather', 'Alerts', 'Docks', 'Crew', 'Trips', 'Fuel', 'Payments'],
+    ['Entrada', 'Barcos', 'Mareas', 'Gráficas', 'Clima', 'Avisos', 'Muelles', 'Tripulación', 'Viajes', 'Combustible', 'Pagos'],
+  );
+  definitions.push({
+    id: 'harbor', name: 'Harbor', folder: '~/dev/harbor', packages: { android: 'com.example.harbor', ios: 'com.example.harbor' }, setup: { kind: 'expo' },
+    links: [{ label: 'Play Console', url: 'https://play.google.com/console' }, { label: 'App Store Connect', url: 'https://appstoreconnect.apple.com' }, { label: say('OTA panel', 'Panel de OTA'), url: 'https://example.com/ota' }],
+    versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: last, ios: last },
+    actions: [
+      action('release-android', 'release', 'Android → Play', say('Builds the AAB on this Mac and uploads it to the internal track of Google Play.', 'Compila el AAB en esta Mac y lo sube a la pista interna de Google Play.'), { ...release, platform: 'android', bumps: ['android'] }),
+      action('release-ios', 'release', 'iOS → TestFlight', say('Raises the build number, regenerates ios/, archives it and uploads it to TestFlight.', 'Sube el número de build, regenera ios/, archiva y sube a TestFlight.'), { ...release, platform: 'ios', bumps: ['ios'] }),
+      action('release-both', 'release', say('Both stores', 'Las dos tiendas'), say('Android first, which takes minutes, and then iOS.', 'Android primero, que tarda minutos, y después iOS.'), { ...release, platform: 'both', bumps: ['android', 'ios'] }),
+      action('build-android', 'build', say('AAB for the store', 'AAB de tienda'), say('Builds and signs harbor.aab without uploading it anywhere.', 'Compila y firma harbor.aab sin subirlo a ningún lado.'), { platform: 'android' }),
+      action('prebuild-android', 'build', say('Regenerate android/', 'Regenerar android/'), say('Generates android/ again without losing what was compiled.', 'Vuelve a generar android/ sin perder lo ya compilado.'), { platform: 'android' }),
+      action('prebuild-ios', 'build', say('Regenerate ios/', 'Regenerar ios/'), say('Generates ios/ again with its pods. It goes before archiving in Xcode.', 'Vuelve a generar ios/ con sus pods. Va antes de archivar en Xcode.'), { platform: 'ios' }),
+      action('ota-both', 'ota', say('OTA to both platforms', 'OTA a las dos plataformas'), say('Publishes an update over the air for the people in production.', 'Publica una actualización por el aire a la gente en producción.'), { ...everyone, platform: 'both' }),
+      action('ota-ios', 'ota', say('OTA only to iOS', 'OTA solo a iOS'), say('Publishes the update only for iPhone.', 'Publica la actualización solo para iPhone.'), { ...everyone, platform: 'ios' }),
+      action('ota-android', 'ota', say('OTA only to Android', 'OTA solo a Android'), say('Publishes the update only for Android.', 'Publica la actualización solo para Android.'), { ...everyone, platform: 'android' }),
+      action('bump-android', 'versions', say('Raise versionCode', 'Subir versionCode'), say('Adds 1 to the versionCode of Android in app.json.', 'Suma 1 al versionCode de Android en app.json.'), { platform: 'android' }),
+      action('bump-ios', 'versions', say('Raise the iOS build number', 'Subir número de build de iOS'), say('Adds 1 to the buildNumber of iOS in app.json.', 'Suma 1 al buildNumber de iOS en app.json.'), { platform: 'ios' }),
+      ...['typecheck', 'lint', 'doctor', 'audit', 'unused', 'licenses'].map((id) => action(id, 'checks', id, null)),
+      ...suites.flatMap((suite, i) => [say('unit tests', 'pruebas unitarias'), say('on Android', 'en Android'), say('on iOS', 'en iOS'), say('without a network', 'sin red')].map((kind, j) => action(`test-${i}-${j}`, 'tests', `${suite}, ${kind}`, null))),
+      action('clean', 'other', say('Clean', 'Limpiar'), say('Deletes what was compiled.', 'Borra lo compilado.')),
+    ],
+  });
+}
 for (const definition of definitions) write(`mac/apps/${definition.id}.json`, definition);
 
 // ── the stand-ins ────────────────────────────────────────────────────────────
@@ -248,6 +287,10 @@ past(9 * 24, 'roast', 'google-play', 'ok', 5.2, { version: '1.8.0', android: 40,
 past(50, 'trail', 'testflight', 'ok', 12.4, { version: '2.3.0', ios: 61, files: [['trail-2.3.0-61.ipa', 'ipa', 41250113]] });
 past(49, 'trail', 'google-play', 'ok', 6.6, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, files: [['trail-2.3.0-57.aab', 'aab', 38412907]] });
 past(28, 'trail', 'android-build', 'ok', 4.1, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all' }, branch: 'develop', files: [['trail-2.3.0-57.apk', 'apk', 61240118]] });
+for (let i = 0; BIG && i < 26; i++) {
+  const [id, bump] = [['release-both', 'both'], ['release-android', 'android'], ['release-ios', 'ios']][i % 3];
+  past(300 - i * 9, 'harbor', id, i % 7 === 3 ? 'failed' : 'ok', 6 + (i % 5) * 2.3, { version: i < 14 ? '2.3.1' : '2.4.0', ...(bump === 'ios' ? {} : { android: 9 + i }), ...(bump === 'android' ? {} : { ios: 4 + i }), ...(i % 7 === 3 ? { error: "error: the argument '--skip-on-conflict' cannot be used multiple times\nFAILURE: Build failed with an exception.\nExecution failed for task ':app:uploadNativeSymbolsRelease'." } : { files: [[`harbor-${i}.aab`, 'aab', 64040000 + i * 12345]] }) });
+}
 past(5, 'roast', 'google-play', 'ok', 5.1, { version: '1.8.1', android: 41, inputs: { track: 'alpha', flavor: 'cafe' }, files: [['roast-cafe-1.8.1-41.aab', 'aab', 24120044]] });
 
 const server = http.createServer(panel.handle);
@@ -255,7 +298,7 @@ await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
 const agent = new DemoAgent({ config: { url: `http://127.0.0.1:${PORT}`, token: TOKEN, tunnel: false, language: LANGUAGE, projects: ['~/dev'] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, ...(asks ? {} : { confirm: async () => true }) });
 await agent.start();
 while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50));
-panel.store.orderApps(['trail', 'roast']);
+panel.store.orderApps(['trail', 'roast', ...(BIG ? ['harbor'] : [])]);
 console.log(`The demo is at http://localhost:${PORT}, and its password is: demo demo demo`);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {

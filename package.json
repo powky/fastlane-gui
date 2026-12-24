@@ -1,6 +1,6 @@
 {
   "name": "fastlane-gui",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "Build, sign and publish all your mobile apps from the browser or your phone, on top of fastlane",

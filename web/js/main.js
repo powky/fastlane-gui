@@ -94,12 +94,14 @@ function go() {
 
 const heading = new IntersectionObserver(([entry]) => bar.classList.toggle('scrolled', !entry.isIntersecting), { rootMargin: '-60px 0px 0px' });
 
+/** What waits for a yes is said when it comes, wherever they are looking. The rest, when it ends. */
 function announce({ run, before }) {
-  if (!before || before.status !== 'running' || run.status === 'running') return;
+  const asks = !before && run.status === 'waiting';
+  if (!asks && (before?.status !== 'running' || run.status === 'running')) return;
   const text = `${t(appOf(run.app)?.name ?? run.app)}: ${t(run.label)}, ${t(STATUS[run.status]).toLowerCase()}${run.startedAt && run.endedAt ? `, ${duration(run.endedAt - run.startedAt)}` : ''}`;
   toast(raw(text));
   if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-    const note = new Notification(t(run.status === 'ok' ? 'Release ready' : 'A release needs attention'), { body: text, icon: '/icon-512.png', tag: run.id });
+    const note = new Notification(t(asks ? 'Waiting for you' : run.status === 'ok' ? 'Release ready' : 'A release needs attention'), { body: text, icon: '/icon-512.png', tag: run.id });
     note.onclick = () => {
       window.focus();
       location.hash = `#/run/${run.id}`;

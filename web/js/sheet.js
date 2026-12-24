@@ -92,6 +92,9 @@ export function openDialog(content, onClose = null) {
   const dialog = $('#dialog');
   if (!ready) {
     ready = true;
+    // It takes the focus itself. Its first control would show up marked, as if somebody had chosen it.
+    dialog.tabIndex = -1;
+    dialog.autofocus = true;
     followFinger(dialog);
     // Pressing outside closes it. Selecting a text and letting go of the mouse outside, doesn't.
     let pressed = null;
@@ -103,5 +106,7 @@ export function openDialog(content, onClose = null) {
   dialog.replaceChildren(grabber, content);
   dialog.onclose = onClose;
   dialog.showModal();
+  // Not every browser looks at its `autofocus`.
+  dialog.focus({ preventScroll: true });
   return dialog;
 }
