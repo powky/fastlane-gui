@@ -24,8 +24,8 @@ dl.known { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-
 
 dialog:has(.question) { width: min(600px, calc(100vw - 32px)); }
 .question { gap: 14px; }
-.lead { flex: none; font-size: 1.125rem; line-height: 1.42; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
-.lead b { font-weight: 650; }
+.question .lead { flex: none; font-size: 1.125rem; line-height: 1.42; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+.question .lead b { font-weight: 650; }
 .question .ask-body { display: flex; flex-direction: column; gap: 18px; margin-top: -6px; padding-bottom: 14px; }
 /* The line is only there when something goes by underneath. */
 @supports (animation-timeline: scroll()) {
@@ -35,16 +35,16 @@ dialog:has(.question) { width: min(600px, calc(100vw - 32px)); }
 .question .none { margin-left: 8px; font-weight: 500; }
 
 /* Without facts, what comes next is not part of the sentence either. */
-.told[hidden] + * { margin-top: 8px; }
+.question .told[hidden] + * { margin-top: 8px; }
 
 /* What nobody has chosen yet is in the open. */
-.front { display: flex; flex-direction: column; gap: 18px; }
-.asked { gap: 7px; }
-.asked > small { max-width: 62ch; }
-.asked .why { color: var(--wait); }
-.asked > .problem { font-size: 0.8125rem; font-weight: 500; }
-.asked.wrong :is(input[type='text'], textarea, select, .options), .question .news [aria-invalid='true'] { border-color: var(--bad); }
-.asked .btn.link.small { display: inline; }
+.question .front { display: flex; flex-direction: column; gap: 18px; }
+.entry { gap: 7px; }
+.entry > small { max-width: 62ch; }
+.entry .why { color: var(--wait); }
+.entry > .problem { font-size: 0.8125rem; font-weight: 500; }
+.entry.wrong :is(input[type='text'], textarea, select, .options), .question .news [aria-invalid='true'] { border-color: var(--bad); }
+.entry .btn.link.small { display: inline; }
 
 .options { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: 11px; }
 .option { display: flex; align-items: flex-start; gap: 11px; min-height: 40px; padding: 9px 13px; cursor: pointer; transition: background 120ms; }
@@ -65,7 +65,7 @@ dialog:has(.question) { width: min(600px, calc(100vw - 32px)); }
 .question .news-foot { margin-top: 0; }
 
 /* The rest is as the last time: one quiet line, that opens. */
-.choices { border-block: 1px solid var(--line); }
+.choices { border-block: 1px solid var(--line); scroll-margin-top: -2px; }
 .choices > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; color: var(--ink-2); font-size: 0.8125rem; cursor: pointer; list-style: none; }
 .choices > summary .main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .choices > summary b { font-weight: 600; color: var(--ink); }
@@ -85,7 +85,7 @@ dialog:has(.question) { width: min(600px, calc(100vw - 32px)); }
 .question .foot .problem a { text-decoration: underline; text-underline-offset: 3px; }
 .shortcut { display: none; margin-left: 2px; font-size: 0.75rem; font-weight: 500; }
 @media (hover: hover) and (pointer: fine) { .shortcut { display: inline; } }
-.shared b { font-weight: 600; }
+.news .shared b { font-weight: 600; }
 
 /* ── saying yes ──────────────────────────────────────────────────────────── */
 

@@ -93,6 +93,9 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const code = () => (values.branch ? branch ?? codeOf(now, values) : now.git ?? null);
   const versions = () => (!values.branch ? now.versions : branch?.versions ? versionsOver(now.versions, branch.versions, action.bumps) : null);
 
+  /** Installing everything that is missing says what it is. */
+  const absent = () => (app.system && action.id === 'install-missing' ? [...new Set(S.apps.flatMap((one) => one.tools.filter((tool) => tool.missing).map((tool) => tool.label)))].join(', ') : '');
+
   let told = null;
   function drawFacts() {
     const known = { code: code(), versions: versions() };
@@ -101,6 +104,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     if (written(sentence) !== told) swap(lead, phrase(sentence, 'b'));
     told = written(sentence);
     swap(facts, factList([
+      ...(absent() ? [{ id: 'absent', label: 'What is missing', lines: [{ text: A, data: [absent()], kind: 'strong' }] }] : []),
       ...factsBefore(now, action, values, known),
       ...factsOfStore(now, action, values),
       ...(action.estimateMs ? [{ id: 'time', label: 'Usually takes', lines: [{ text: A, data: [duration(action.estimateMs)], kind: 'num' }] }] : []),

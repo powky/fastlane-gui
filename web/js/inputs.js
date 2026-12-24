@@ -84,7 +84,7 @@ export function inputField(app, input, value, onChange, why = null) {
   // Of what is one control, pressing its name goes to it.
   const single = [control].flat().some((one) => one?.id === id);
   const name = h(single ? 'label' : 'span', { class: 'label', id: `${id}-label`, for: single ? id : null }, input.label, input.type === 'text' && !input.required && h('span', { class: 'optional' }, ' optional'));
-  const el = h('div', { class: 'field asked', data: { input: input.id } }, name, (why || input.help) && h('small', { id: `${id}-help` }, input.help, input.help && why && ' ', why && h('span', { class: 'why' }, why)), control, problem);
+  const el = h('div', { class: 'field entry', data: { input: input.id } }, name, (why || input.help) && h('small', { id: `${id}-help` }, input.help, input.help && why && ' ', why && h('span', { class: 'why' }, why)), control, problem);
 
   /** Says what is wrong with it, and takes whoever is there to it. Without a text, it is right again. */
   function fail(message) {

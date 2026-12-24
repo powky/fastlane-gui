@@ -34,7 +34,7 @@ const SLOW = 120_000;
 const WRITING = 175_000;
 /** What the Mac said last can be a minute old. One that doesn't say it again in this time is like one that is offline. */
 const FRESH = 10_000;
-const LOOK_AGAIN = "It is no longer the code that you had in front. Look at what goes out now before you say yes";
+const LOOK_AGAIN = 'It is no longer the code that you had in front. Look at what goes out now before you say yes';
 const PLATFORMS = ['android', 'ios', 'both'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };

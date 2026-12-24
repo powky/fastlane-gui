@@ -717,6 +717,7 @@ export const ES = {
   'Change': 'Cambiar',
   'Cancel': 'Cancelar',
   'Publish without it': 'Publicar sin ellas',
+  'What is missing': 'Lo que falta',
   'Usually takes': 'Suele tardar',
   'The code of that branch': 'El código de esa rama',
   'Your folder as it is now': 'Tu carpeta como está ahora',
