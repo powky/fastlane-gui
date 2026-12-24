@@ -16,7 +16,13 @@ import { phoneSection } from './phone.js';
 export function applyTheme(theme = remembered('theme', 'system')) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
+  // The bar of the browser goes in the color of the page, also when it isn't the theme of its system.
+  const [bars, ...others] = document.querySelectorAll('meta[name="theme-color"]');
+  others.forEach((one) => one.remove());
+  bars.removeAttribute('media');
+  bars.content = getComputedStyle(document.body).backgroundColor;
 }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme());
 
 /** panel-2026-12-23.db → «23 de diciembre». */
 const dayOf = (name) => new Date(`${name.slice(6, 16)}T12:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
