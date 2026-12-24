@@ -373,11 +373,12 @@ function moveAlong(app, { action: id, inputs }, after) {
   if (recipe === 'google-play-production') {
     const [one] = place(inputs.from).releases;
     const share = Number(inputs.rollout) / 100;
-    if (one) place('production').releases = share < 1 ? [{ ...one, at: now, status: 'inProgress', fraction: share }, ...people()] : [{ ...one, at: now }];
+    // Google never says since when. The panel knows, because it went out from here.
+    if (one) place('production').releases = share < 1 ? [{ ...one, at: null, status: 'inProgress', fraction: share }, ...people()] : [{ ...one, at: null }];
   }
   if (recipe === 'google-play-rollout') {
     const [one, ...rest] = place('production').releases;
-    if (inputs.to === '100') place('production').releases = [{ ...one, status: 'completed', fraction: null }];
+    if (inputs.to === '100') place('production').releases = [{ ...one, at: null, status: 'completed', fraction: null }];
     else place('production').releases = [{ ...one, ...(inputs.to === 'halt' ? { status: 'halted' } : { status: 'inProgress', fraction: Number(inputs.to) / 100 }) }, ...rest];
   }
   if (recipe === 'app-store-review') {
