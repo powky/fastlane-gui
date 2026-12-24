@@ -31,6 +31,20 @@ test('each lane is there, and its steps are the ones that it prints, in both lan
   }
 });
 
+test('a permission of Play Console is called as there, wherever it is said', () => {
+  // https://support.google.com/googleplay/android-developer/answer/9844686, and the same page with ?hl=es-419
+  const NAMES = {
+    'Release apps to testing tracks': 'Lanzar apps para segmentos de prueba', 'Manage store presence': 'Administrar la presencia en Play Store',
+    'Release to production, exclude devices, and use Play App Signing': 'Lanzar a producción, excluir dispositivos y usar la firma de apps de Play',
+  };
+  const lanes = ['Fastfile', 'Listing'].map((name) => fs.readFileSync(path.join(import.meta.dirname, '../recipes/fastlane', name), 'utf8')).join('\n');
+  const times = (text, name) => text.split(name).length - 1;
+  for (const [english, spanish] of Object.entries(NAMES)) {
+    for (const [text, said] of Object.entries(ES)) if (text.includes(english)) assert.ok(said.includes(spanish), said);
+    assert.ok(times(lanes, english) > 0 && times(lanes, english) === times(lanes, spanish), `the lanes say “${english}” ${times(lanes, english)} times, and «${spanish}» ${times(lanes, spanish)}`);
+  }
+});
+
 test('what a lane tells somebody to press is called like that in the panel', () => {
   const labels = Object.values(RECIPES).flatMap((recipe) => [recipe.label, ...recipe.inputs.flatMap((input) => input.options ?? []).map((option) => option.label)]);
   for (const name of ['TestFlight', 'Signed iOS app', 'Staged release on Google Play', 'App Store release', 'Everyone', 'Nobody else']) {
