@@ -88,6 +88,8 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
   everyone](#from-your-testers-to-everyone) on Google Play, or to the review of the App Store, without building it again.
   It always waits for the yes of a person, who first reads its version, its commit, what is in no commit, and what changed
   since it was asked.
+- **Shows where each version is.** What your testers have, what Apple is reviewing and what everybody has, in each store.
+  The next step is [a button in its place](#from-your-testers-to-everyone).
 - **Writes what's new** in each version [from your commits](#whats-new-written-from-your-commits), with the AI that you
   already use, and you have the last word.
 - **Fills itself in.** Pick the folder of an app: its icon, its identifiers, its version, its branch and its signing come
@@ -187,7 +189,13 @@ itself, it is respected. Nothing is written in your project except what its own 
 
 ### From your testers to everyone
 
-What your testers already tried doesn't have to be built again. Add these from **Configure → Add more actions**, or with
+What your testers already tried doesn't have to be built again. The first tab of an app draws the path of its versions in
+each store, and next to each one is what can be done from there: **Release to production**, **Raise it**, **Send to
+review**… If the app doesn't have that action yet, pressing the button adds it. `fastlane-gui stores my-app` says the same
+in the terminal. Google doesn't say since when a version is there, nor whether it is still reviewing it, so the panel only
+knows the dates of what went out from it.
+
+These are the actions behind those buttons. They can also be added from **Configure → Add more actions**, or with
 `fastlane-gui edit my-app --add google-play-production,google-play-rollout`:
 
 | Action | What it does |
@@ -393,6 +401,7 @@ fastlane-gui actions my-app                    # what it can do, and with which 
 fastlane-gui notes my-app --collect            # what's new since the version that people have
 fastlane-gui run my-app android-build --format apk --flavor staging --branch main
 fastlane-gui run my-app google-play --track internal
+fastlane-gui stores my-app                     # where each version is, and what comes next
 fastlane-gui files last ~/Desktop              # brings the file it left
 fastlane-gui help
 ```
@@ -512,6 +521,8 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
 - An AI writing the text from start to end. Claude Code, Codex and Gemini CLI take the request as it is sent, but none had
   a session open where it was tried.
 - TestFlight and the signed IPA, which need a paid Apple account.
+- Taking a version to everyone, and where each one is in the stores. The real fastlane ran against stores that were
+  imitated from the documentation of Google and Apple.
 - Kotlin Multiplatform, Tuist and Carthage, which it recognizes.
 - Installing the Android SDK with `doctor --fix`.
 

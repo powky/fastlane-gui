@@ -88,6 +88,8 @@ cd fastlane-gui
   mundo](#de-tus-testers-a-todo-el-mundo) en Google Play, o a la revisión de la App Store, sin volver a compilarla.
   Siempre espera el sí de una persona, que antes lee su versión, su commit, lo que no tiene commit y lo que cambió desde
   que se pidió.
+- **Enseña dónde está cada versión.** Qué tienen tus testers, qué está revisando Apple y qué tiene todo el mundo, en cada
+  tienda. El siguiente paso es [un botón en su lugar](#de-tus-testers-a-todo-el-mundo).
 - **Redacta las novedades** de cada versión [con tus commits](#las-novedades-salen-de-tus-commits) y la IA que ya usas, y
   tú tienes la última palabra.
 - **Se llena solo.** Elige la carpeta de una app: su icono, sus identificadores, su versión, su rama y su firma salen de
@@ -184,8 +186,14 @@ respeta. No se escribe nada en él, salvo lo que deja su propia compilación.
 
 ### De tus testers a todo el mundo
 
-Lo que tus testers ya probaron no hay que compilarlo otra vez. Agrega estas acciones en **Configurar → Agregar más
-acciones**, o con `fastlane-gui edit mi-app --add google-play-production,google-play-rollout`:
+Lo que tus testers ya probaron no hay que compilarlo otra vez. La primera pestaña de una app dibuja el camino de sus
+versiones en cada tienda, y al lado de cada una está lo que se puede hacer desde ahí: **Lanzar a producción**,
+**Aumentar**, **Mandar a revisión**… Si la app todavía no tiene esa acción, al presionar el botón se agrega.
+`fastlane-gui stores mi-app` dice lo mismo en la terminal. Google no dice desde cuándo está ahí una versión, ni si todavía
+la está revisando, así que el panel solo sabe las fechas de lo que salió de él.
+
+Estas son las acciones detrás de esos botones. También se agregan en **Configurar → Agregar más acciones**, o con
+`fastlane-gui edit mi-app --add google-play-production,google-play-rollout`:
 
 | Acción | Qué hace |
 | --- | --- |
@@ -393,6 +401,7 @@ fastlane-gui actions mi-app                    # lo que puede hacer, y con qué 
 fastlane-gui notes mi-app --collect            # las novedades desde la versión que tiene la gente
 fastlane-gui run mi-app android-build --format apk --flavor staging --branch main
 fastlane-gui run mi-app google-play --track internal
+fastlane-gui stores mi-app                     # dónde está cada versión, y qué sigue
 fastlane-gui files last ~/Desktop              # baja el archivo que dejó
 fastlane-gui help
 ```
@@ -511,6 +520,8 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
 - Una IA redactando el texto de principio a fin. Claude Code, Codex y Gemini CLI aceptan la petición tal como se les
   manda, pero donde se probó ninguno tenía sesión abierta.
 - TestFlight y el IPA firmado, que piden una cuenta de Apple de pago.
+- Llevar una versión a todo el mundo, y dónde está cada una en las tiendas. El fastlane de verdad corrió contra tiendas
+  imitadas con la documentación de Google y de Apple.
 - Kotlin Multiplatform, Tuist y Carthage, que sí reconoce.
 - Instalar el SDK de Android con `doctor --fix`.
 

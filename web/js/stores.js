@@ -60,8 +60,12 @@ export function keepNews() {
   return () => clearInterval(timer);
 }
 
+/** What the button of a step already answers. How many people get it stays in the open, unless it is to stop it. */
+const settledBy = ({ given, brake }) => Object.keys(given).filter((input) => brake || !['rollout', 'to'].includes(input));
+
 /** Opens the question of a step. An app that doesn't have that action yet gets it first: nobody has to go and add it. */
-async function take(id, platform, { recipe, given }, version, control) {
+async function take(id, platform, step, version, control) {
+  const { recipe, given } = step;
   const find = () => appOf(id)?.actions.find((one) => one.recipe === recipe);
   try {
     if (!find()) {
@@ -69,7 +73,7 @@ async function take(id, platform, { recipe, given }, version, control) {
       await busy(control, 'Getting ready', () => api.patch(`/api/apps/${id}`, { recipes: [recipe], setup: { [ACCOUNT[platform]]: account.id } }).then(() => arrives(find)));
       if (!find()) throw new Error("The Mac didn't answer in time");
     }
-    askToRun(appOf(id), find(), given, { ask: true, version });
+    askToRun(appOf(id), find(), given, { ask: true, version, settled: settledBy(step) });
   } catch (error) {
     toast(error.message);
   }
