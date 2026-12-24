@@ -29,6 +29,12 @@ def listing_part(english, spanish)
   UI.message("── #{say(english, spanish)}")
 end
 
+# What came of it, in one sentence. It is left with the result too, in both languages, for whoever shows it with the job.
+def listing_done(english, spanish)
+  leave_result("summary" => { "en" => english, "es" => spanish })
+  UI.success(say(english, spanish))
+end
+
 # Nothing goes over what somebody wrote in the store in the meantime. All of it is looked at before the first change.
 def listing_same!(language, field, now, before)
   return if [now, before].map { |value| value.is_a?(Array) ? value : value.to_s.gsub(/\r\n?/, "\n").strip }.uniq.length == 1
@@ -159,9 +165,9 @@ platform :android do
       end
     end
     if by_hand
-      UI.important(say("It is saved in Google Play, and it asks you to send it for review yourself: Play Console → Publishing overview", "Quedó guardado en Google Play, y te pide que lo mandes tú a revisión: Play Console → Resumen de publicación"))
+      listing_done("It is saved in Google Play, and it asks you to send it for review yourself: Play Console → Publishing overview", "Quedó guardado en Google Play, y te pide que lo mandes tú a revisión: Play Console → Resumen de publicación")
     else
-      UI.success(say("Google Play has it. It can take a few hours to show up", "Google Play ya lo tiene. Puede tardar unas horas en verse"))
+      listing_done("Google Play has it. It can take a few hours to show up", "Google Play ya lo tiene. Puede tardar unas horas en verse")
     end
   end
 end
@@ -299,9 +305,16 @@ platform :ios do
       end
     end
     if listing_changes["version"]["open"] == "always"
-      UI.success(say("The App Store has it. It can take a few hours to show up", "La App Store ya lo tiene. Puede tardar unas horas en verse"))
+      listing_done("The App Store has it. It can take a few hours to show up", "La App Store ya lo tiene. Puede tardar unas horas en verse")
     else
-      UI.success(say("It is saved in version #{version.version_string} of the App Store. People see it when that version goes out", "Quedó guardado en la versión #{version.version_string} de la App Store. La gente lo ve cuando esa versión salga"))
+      listing_done("It is saved in version #{version.version_string} of the App Store. People see it when that version goes out", "Quedó guardado en la versión #{version.version_string} de la App Store. La gente lo ve cuando esa versión salga")
     end
+  rescue StandardError => e
+    # fastlane tells some of these with an error of its own, that has the one of Apple inside.
+    raise unless e.message.match?(/forbidden for security reasons|does not allow this request/i)
+    stop!(
+      "That App Store Connect key can't change the page of an app. Make another one with the role 'App Manager', in App Store Connect → Users and Access → Integrations.",
+      "Esa llave de App Store Connect no puede cambiar la página de una app. Haz otra con el rol «App Manager», en App Store Connect → Usuarios y acceso → Integraciones."
+    )
   end
 end

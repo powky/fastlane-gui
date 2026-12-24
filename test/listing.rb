@@ -166,6 +166,7 @@ module Spaceship
       end
 
       def change(attributes)
+        raise StandardError, "An exception has occurred for locale: en-US.\nError: This request is forbidden for security reasons - The API key in use does not allow this request" if APPLE[:closed]
         names = { "privacyPolicyUrl" => "privacy_policy_url", "promotionalText" => "promotional_text", "supportUrl" => "support_url", "marketingUrl" => "marketing_url" }
         attributes.each { |name, value| send("#{names.fetch(name, name)}=", value) }
         CALLS << "#{self.class.name.split('::').last.downcase} #{locale}: #{attributes.keys.join(' ')}"
@@ -339,13 +340,13 @@ def publish(platform, texts: {}, pictures: {}, version: nil, added: [])
   end
   FileUtils.mkdir_p(File.join(BOX, "listing"))
   File.write(File.join(BOX, "listing/changes.json"), JSON.generate("app" => "com.example.trail", "version" => version, "notes" => [], "languages" => languages))
-  @settings = { "language" => "en", "listing" => File.join(BOX, "listing"), "google" => { "key" => File.join(BOX, "key") }, "apple" => { "keyId" => "A", "issuerId" => "B", "key" => File.join(BOX, "key") } }
+  @settings = { "language" => "en", "listing" => File.join(BOX, "listing"), "result" => File.join(BOX, "result.json"), "google" => { "key" => File.join(BOX, "key") }, "apple" => { "keyId" => "A", "issuerId" => "B", "key" => File.join(BOX, "key") } }
   @listing_changes = nil
   CALLS.clear
   SAID.clear
   LANES.fetch(platform == "android" ? "android google_play_listing" : "ios app_store_listing").call({ settings: "" })
   nil
-rescue RuntimeError, GoogleError => e
+rescue StandardError => e
   e.message
 end
 
@@ -368,6 +369,7 @@ end
 google!
 trouble = publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } })
 check("a text of Google Play goes alone: what is around it stays", trouble.nil? && GOOGLE["texts"]["en-US"] == { "title" => "Trail: maps", "short_description" => "Maps", "full_description" => "Walk.\r\nFar.", "video" => "https://youtu.be/x" } && GOOGLE["texts"]["es-419"]["short_description"] == "Mapas" && CALLS == ["save en-US", "commit ERROR_IF_IN_REVIEW"])
+check("what came of it is left in both languages", JSON.parse(File.read(File.join(BOX, "result.json")))["summary"].keys == %w[en es])
 check("and it says so by its steps", SAID.include?("── Looking at Google Play") && SAID.include?("── Texts") && SAID.include?("── Publishing") && SAID.none?("── Screenshots"))
 
 google!
@@ -442,6 +444,10 @@ check("without a version that can be edited, the promotional text goes to the on
 apple!(state: "IN_REVIEW")
 trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] } })
 check("a version that is no longer open isn't touched", trouble.to_s.include?("Version 2.4.0 of the App Store can no longer be changed") && CALLS.empty?)
+
+apple!
+APPLE[:closed] = true
+check("without the right role, it says which one the key needs", publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] } }).to_s.include?("App Manager"))
 
 apple!
 page_of("2.4.0", "es-MX").keywords = "other"
