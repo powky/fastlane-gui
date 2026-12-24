@@ -8,7 +8,7 @@ import { changeCount, STORE } from '../../shared/notes.mjs';
 import { api } from '../api.js';
 import { askToRun } from '../ask.js';
 import { $, button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
-import { listingOf, NEED, picture } from '../listing.js';
+import { actionOf, isListing, listingOf, NEED, picture } from '../listing.js';
 import { sortable } from '../order.js';
 import { appIcon, jobList, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
@@ -63,7 +63,8 @@ export function listingView([id]) {
     const app = appOf(id);
     swap(this.el, app && appIcon(app, 48), h('div', { class: 'title' }, h('h1', {}, 'Store listing'), h('p', { class: 'sub' }, h('a', { href: `#/app/${id}` }, raw(app?.name ?? id)))));
   } };
-  const jobs = jobList({ app: id });
+  // The other jobs of the app are in its tabs: here, on a phone, they would be the whole first screen.
+  const jobs = jobList({ app: id, only: (run) => isListing(actionOf(run)) });
   const gone = h('p', { class: 'empty' }, 'This app is no longer in the panel.');
   const where = h('div', { class: 'listing-where' });
   const status = h('p', { class: 'sub listing-status' });

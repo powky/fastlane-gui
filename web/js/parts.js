@@ -186,7 +186,7 @@ export function versionLine(app, run) {
 
 /** What is in progress, which keeps its cards while they last. What waits for a person goes first: it doesn't move until
  *  they answer. */
-export function jobList({ app = null } = {}) {
+export function jobList({ app = null, only = () => true } = {}) {
   const part = (title, fits) => {
     const box = h('div', { class: 'jobs' });
     return { fits, box, el: h('section', { class: 'section', hidden: true }, h('h2', {}, title), box) };
@@ -194,7 +194,7 @@ export function jobList({ app = null } = {}) {
   const parts = [part('Waiting for you', (run) => run.status === 'waiting'), part('Running', (run) => run.status !== 'waiting')];
   const el = h('div', { class: 'going' }, parts.map((one) => one.el));
   const cards = new Map();
-  const mine = () => S.active.filter((run) => !app || run.app === app);
+  const mine = () => S.active.filter((run) => (!app || run.app === app) && only(run));
   const timer = setInterval(() => cards.forEach((card) => card.tick()), 1000);
   return {
     el,
