@@ -247,7 +247,7 @@ test('a branch of the server is allowed once on the Mac, and what counts is what
   const push = (message) => {
     gitIn(colleague, 'commit', '-q', '--allow-empty', '-m', message);
     gitIn(colleague, 'push', '-q', 'origin', 'feat/server');
-    return gitIn(colleague, 'log', '-1', '--format=%h');
+    return gitIn(colleague, 'log', '-1', '--format=%H');
   };
   gitIn(colleague, 'checkout', '-q', '-b', 'feat/server', 'origin/main');
   push('feat: from somebody else');

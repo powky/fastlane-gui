@@ -387,7 +387,7 @@ export function runView([id]) {
         over && run.startedAt && run.endedAt && short('Took', h('span', { class: 'num' }, duration(run.endedAt - run.startedAt))),
         run.status !== 'waiting' && asked.length > 0 && short('Requested', asked.map((one) => h('span', {}, one))),
         over && !app?.system && answersOf(run, action).map(([label, answer]) => short(label, answer)),
-        git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
+        git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit?.slice(0, 7)}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
         // While it waits for a yes, it is with what goes out.
         text && run.status !== 'waiting' && fact("What's new", h('span', { class: 'notes' }, raw(text))),
         same && fact('The same from a terminal', h('span', { class: 'with-copy' }, commandLine(same), button('Copy', { icon: 'copy', kind: 'ghost', small: true, class: 'tight', 'aria-label': `${t('Copy')}: ${same}`, title: 'Copy', onclick: () => copyText(same, 'Command copied'), data: { key: 'same' } }))),

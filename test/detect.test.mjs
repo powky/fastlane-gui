@@ -11,7 +11,7 @@ import { actionFor, easProfiles, lanesOf, projectIn, scan } from '../agent/detec
 import { buildCommand, checkDefinition } from '../shared/definition.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { choiceOf, suggested } from '../shared/tasks.mjs';
-import { branchesFromFiles, branchesOf, fetchBranches, fileAt, hasServer, headFromFiles, headOf, repositoryOf } from '../agent/git.mjs';
+import { branchesFromFiles, branchesOf, fetchBranches, fileAt, gitOf, hasServer, headFromFiles, headOf, repositoryOf } from '../agent/git.mjs';
 import { raiseVersion, readVersion } from '../agent/versions.mjs';
 
 const box = fs.mkdtempSync(path.join(os.tmpdir(), 'fg-detect-'));
@@ -194,13 +194,32 @@ test('the branch and the commit of a folder are known without starting git, in a
   assert.deepEqual(headFromFiles(folder), { branch: 'main', commit: null }, 'nothing committed yet');
   git('add', '-A');
   git('commit', '-q', '-m', 'one');
-  const commit = git('rev-parse', 'HEAD').slice(0, 9);
+  const commit = git('rev-parse', 'HEAD');
   assert.deepEqual(headFromFiles(folder), { branch: 'main', commit });
   git('worktree', 'add', '-q', '-b', 'feat/side', path.join(box, 'side'));
   assert.deepEqual(headFromFiles(path.join(box, 'side')), { branch: 'feat/side', commit });
   git('checkout', '-q', '--detach');
   assert.deepEqual(headFromFiles(folder), { branch: 'HEAD', commit });
   assert.equal(headFromFiles(box), null);
+});
+
+test('which files are uncommitted is known of all of them, and not only of the ones that are said by their name', async () => {
+  const folder = make('loose', { 'a.txt': 'a' });
+  const git = (...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'one');
+  const clean = await gitOf(folder);
+  assert.deepEqual([clean.commit, clean.changes, clean.which], [git('rev-parse', 'HEAD'), 0, undefined]);
+  for (let i = 10; i < 25; i++) fs.writeFileSync(path.join(folder, `new-${i}.txt`), 'x');
+  const before = await gitOf(folder);
+  fs.renameSync(path.join(folder, 'new-24.txt'), path.join(folder, 'new-25.txt'));
+  const after = await gitOf(folder);
+  assert.deepEqual([after.changes, after.files], [15, before.files]);
+  assert.notEqual(after.which, before.which);
+  fs.writeFileSync(path.join(folder, 'new-10.txt'), 'x and more');
+  const touched = await gitOf(folder);
+  assert.deepEqual([touched.which === after.which, touched.mark === after.mark], [true, false], 'the same ones, although one was touched');
 });
 
 test('the search goes over the projects, and leaves out copies of git and what is inside of one', async () => {

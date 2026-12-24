@@ -187,6 +187,6 @@ step(async () => {
     if (Number(readVersion(folder, source)) < value && raiseVersion(folder, source, value)) say(`${name}: this branch was behind, so it goes on from ${value}`);
   }
   // What was built in the end: the branch may have moved since it was asked for.
-  writeFile(spec.ready, JSON.stringify({ commit: short, subject: (subject ?? '').slice(0, 200), committedAt: Number(at) * 1000 }));
+  writeFile(spec.ready, JSON.stringify({ commit, subject: (subject ?? '').slice(0, 200), committedAt: Number(at) * 1000 }));
   handOver(command, { cwd: spec.cwd });
 });

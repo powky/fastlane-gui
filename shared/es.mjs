@@ -113,6 +113,7 @@ export const ES = {
   'The code was {0}.': 'El código era {0}.',
   'It had {0}.': 'Tenía {0}.',
   'Everything was committed.': 'Todo tenía commit.',
+  'The uncommitted files were other ones.': 'Los archivos sin commit eran otros.',
   'What is not committed was touched after that.': 'Lo que no tiene commit se tocó después.',
   'The version was {0}.': 'La versión era la {0}.',
   '“{0}” in {1} goes first. This starts when it ends, with your folder as it is then.': '«{0}» de {1} va primero. Esto empieza cuando termine, con tu carpeta como esté entonces.',

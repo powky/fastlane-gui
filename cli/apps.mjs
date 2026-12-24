@@ -122,7 +122,7 @@ export const APPS = {
     say(`${bold(project.name)}  ${t(KINDS[project.kind] ?? 'Unknown kind')}  ${project.folder}${project.added ? `  ${dim(t(`already there (${project.added})`))}` : ''}`);
     for (const [platform, id] of Object.entries(project.packages)) if (id) say(`  ${PLATFORM[platform]}  ${id}`);
     if (project.preview?.version) say(`  ${t('Version')}  ${project.preview.version}`);
-    if (project.preview?.git) say(`  ${t('Code')}  ${project.preview.git.branch}  ${dim(project.preview.git.commit ?? '')}`);
+    if (project.preview?.git) say(`  ${t('Code')}  ${project.preview.git.branch}  ${dim(project.preview.git.commit?.slice(0, 7) ?? '')}`);
     if (project.setup.signing) say(`  ${t('Android signing')}  ${project.setup.signing}`);
     for (const [name, values] of Object.entries(project.options)) if (values?.length > 1) say(`  ${name}  ${values.join(', ')}`);
     if (recipes.length) say(`\n${bold(t('Ready-made actions'))}`);
@@ -266,6 +266,6 @@ export const APPS = {
     const branches = options.fetch ? (await change(() => client.post(`/api/apps/${app.id}/branches`, {}, PATIENT))).branches : app.options.branches ?? [];
     if (json) return answer(branches);
     if (!branches.length) return say(t('This project has no branches to choose'));
-    for (const one of branches) say(`${bold(one.label)}  ${dim([one.commit, one.at && t(when(one.at)), one.subject].filter(Boolean).join('  '))}`);
+    for (const one of branches) say(`${bold(one.label)}  ${dim([one.commit?.slice(0, 9), one.at && t(when(one.at)), one.subject].filter(Boolean).join('  '))}`);
   },
 };

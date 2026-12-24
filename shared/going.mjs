@@ -125,6 +125,7 @@ export function movedOf(asked, now) {
   if (!sameCommit(then.commit, code.commit)) out.push({ text: `The code was ${A}.`, data: [[then.commit?.slice(0, 7), then.subject].filter(Boolean).join(' ')] });
   if (then.changes !== undefined && code.changes !== undefined) {
     if (then.changes !== code.changes) out.push({ text: then.changes ? `It had ${uncommitted(then.changes)}.` : 'Everything was committed.' });
+    else if (then.which && code.which && then.which !== code.which) out.push({ text: 'The uncommitted files were other ones.' });
     else if (then.mark && code.mark && then.mark !== code.mark) out.push({ text: 'What is not committed was touched after that.' });
   }
   const [before, version] = [asked.versions?.version, now.versions?.version];
@@ -133,11 +134,11 @@ export function movedOf(asked, now) {
 }
 
 /**
- * What tells one look at the code from another. A yes goes with the one of the code that was in front of whoever gives it:
- * a page that was asleep can be showing the one of an hour ago. That a file that already went uncommitted was touched again
- * doesn't count here: with one that changes all the time, like a log, nobody could ever say yes.
+ * What tells one look at the code from another: its whole commit, because the first letters of two can be the same, and
+ * which files go without one. That a file that already went uncommitted was touched again doesn't count here: with one that
+ * changes all the time, like a log, nobody could ever say yes.
  */
-export const stampOf = (code) => (code ? [code.branch, code.commit?.slice(0, 7), code.changes ?? '?', ...(code.files ?? [])].join('\n') : '');
+export const stampOf = (code) => (code ? [code.branch, code.commit, code.changes ?? '?', code.which ?? (code.files ?? []).join('\n')].join('\n') : '');
 
 /**
  * What goes before a job on the Mac, which builds one at a time, or null. What goes out is the folder at the moment that it

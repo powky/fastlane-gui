@@ -13,7 +13,7 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { checkDefinition, inputsFor } from '../shared/definition.mjs';
-import { aheadOf, approvalOf, factsBefore, movedOf, sentenceOf } from '../shared/going.mjs';
+import { aheadOf, approvalOf, factsBefore, movedOf, sentenceOf, stampOf } from '../shared/going.mjs';
 import { setLanguage, written } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { writtenElsewhere } from '../shared/notes.mjs';
@@ -319,7 +319,7 @@ test('what waits for a yes keeps what was known when it was asked, and says when
   // Right after the last change: what counts is how it is now, and not what the Mac said a minute ago.
   const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
   assert.equal(run.status, 'waiting');
-  assert.deepEqual([run.asked.versions.version, run.asked.versions.runtime, run.asked.git.branch, run.asked.git.commit, run.asked.git.subject, run.asked.git.changes, run.asked.git.files], ['2.3.0', '2.2.0', 'main', start, 'feat: trails saved for offline', 2, ['app.json', 'half done.txt']]);
+  assert.deepEqual([run.asked.versions.version, run.asked.versions.runtime, run.asked.git.branch, run.asked.git.commit, run.asked.git.subject, run.asked.git.changes, run.asked.git.files], ['2.3.0', '2.2.0', 'main', git(trail, 'rev-parse', 'HEAD'), 'feat: trails saved for offline', 2, ['app.json', 'half done.txt']]);
 
   const lines = ({ facts }) => facts.flatMap((one) => one.lines.map(written));
   const now = async () => approvalOf((await call('GET', `/api/runs/${run.id}`)).body.run, await appNow('trail'));
@@ -350,7 +350,7 @@ test('what waits for a yes keeps what was known when it was asked, and says when
   assert.match(answer.moved[0], /^The code was /);
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`, {})).status, 200, 'now they have seen it');
   const done = await finished(run.id);
-  assert.deepEqual([done.status, done.git.commit.startsWith(last), done.asked.git.commit], ['ok', true, start]);
+  assert.deepEqual([done.status, done.git.commit.startsWith(last), done.asked.git.commit.startsWith(start)], ['ok', true, true]);
 });
 
 test('from the page, the button of what reaches everyone is also to what was in front', async () => {
@@ -501,6 +501,15 @@ test('each kind of action says what is about to happen, in both languages', () =
   } finally {
     setLanguage('en');
   }
+});
+
+test('two commits that begin the same are not the same code, and neither are as many files with other names', () => {
+  const [one, other] = ['87308df63a9a9cc51eabcf1c24ac9e457ebd70d6', '87308df929db3a37d3821aa7ebcdd61fb3f5d209'].map((commit) => ({ branch: 'origin/release', commit, changes: 0 }));
+  assert.notEqual(stampOf(one), stampOf(other));
+  assert.deepEqual(movedOf({ git: one }, { git: other }).map(written), ['The code was 87308df.']);
+  const [some, others] = ['aa', 'bb'].map((which) => ({ ...one, changes: 13, files: ['a.txt'], which }));
+  assert.notEqual(stampOf(some), stampOf(others));
+  assert.deepEqual(movedOf({ git: some }, { git: others }).map(written), ['The uncommitted files were other ones.']);
 });
 
 test('what is not known of then is not compared', () => {
