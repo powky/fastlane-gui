@@ -106,7 +106,7 @@ function publishTab(id) {
     const ways = waysOf(app);
     const way = ways.find(({ group }) => group === chosen) ?? ways[0];
     swap(facts, factsOf(app));
-    swap(tools, toolsCard(app) ?? []);
+    swap(tools, toolsCard(app, way?.actions) ?? []);
     tools.hidden = !tools.childNodes.length;
     const now = ways.map(({ group }) => group).join();
     if (now !== shown) {
@@ -164,7 +164,7 @@ function actionsTab(id) {
     const every = PARTS.map((one) => [one, seenOf(app, one[0])]).filter(([, actions]) => actions.length);
     const rest = every.filter(([[group]]) => !above.has(group));
     const found = wanted ? every.map(([one, actions]) => [one, actions.filter((a) => `${t(a.label)} ${t(a.description ?? '')} ${a.command}`.toLowerCase().includes(wanted))]).filter(([, actions]) => actions.length) : rest;
-    swap(tools, toolsCard(app) ?? []);
+    swap(tools, toolsCard(app, rest.flatMap(([, actions]) => actions)) ?? []);
     tools.hidden = !tools.childNodes.length;
     swap(faster, addonsCard(app) ?? []);
     find.hidden = rest.reduce((sum, [, actions]) => sum + actions.length, 0) <= LONG;

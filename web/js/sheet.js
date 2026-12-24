@@ -27,7 +27,7 @@ function spring(from, to, speed, onFrame, onEnd) {
 /** Up there is nothing more: it gives in a little, and less the more it is pulled. */
 const resist = (over, size) => (over * size * 0.3) / (size + 0.3 * Math.abs(over));
 
-/** Lets the sheet be pulled down by its head. */
+/** Lets the sheet be pulled down by its head, which is all that doesn't scroll. */
 function followFinger(dialog) {
   let stop = null;
   let hold = null;
@@ -46,7 +46,7 @@ function followFinger(dialog) {
   dialog.addEventListener('close', rest);
 
   dialog.addEventListener('pointerdown', (event) => {
-    if (!PHONE.matches || !event.isPrimary || event.button || !event.target.closest('.grabber, .ask > header')) return;
+    if (!PHONE.matches || !event.isPrimary || event.button || !event.target.closest('.grabber, .ask > header, .ask > .lead')) return;
     // It may still be on its way: it is taken from where it is seen.
     stop?.();
     const now = new DOMMatrix(getComputedStyle(dialog).transform).m42;
@@ -86,6 +86,9 @@ function followFinger(dialog) {
 }
 
 let ready = false;
+/** What the question that is open has to do when it leaves, and the control that opened it. */
+let leave = null;
+let from = null;
 
 /** Opens the question with that content. `onClose` runs when it leaves, however it does. */
 export function openDialog(content, onClose = null) {
@@ -101,11 +104,22 @@ export function openDialog(content, onClose = null) {
     dialog.addEventListener('pointerdown', (event) => (pressed = event.target));
     dialog.addEventListener('click', (event) => event.target === dialog && pressed === dialog && dialog.close());
   }
+  // One can open another in its place, as the installation of what it lacks.
+  if (!dialog.open) from = document.activeElement?.dataset.key ?? null;
+  leave?.();
+  leave = onClose;
   const grabber = document.createElement('div');
   grabber.className = 'grabber';
   dialog.replaceChildren(grabber, content);
   dialog.setAttribute('aria-label', content.querySelector('h2')?.textContent ?? '');
-  dialog.onclose = onClose;
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    leave?.();
+    leave = null;
+    // The page may have been drawn again underneath: whoever opened it goes back to the same button, even if it is a new one.
+    const lost = document.activeElement === document.body || dialog.contains(document.activeElement);
+    if (from && lost) $(`[data-key="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
+  };
   dialog.showModal();
   // Not every browser looks at its `autofocus`.
   dialog.focus({ preventScroll: true });

@@ -1,0 +1,118 @@
+/* The question before running something, and what a person reads to say yes. It tells first and asks last: a sentence, a
+   few facts, what is new, and one line with what it goes with. */
+
+/* ── facts: the name of each one on a side, and what it is on the other ──── */
+
+dl.known { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: 0.8125rem; }
+.known > div { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: 0 14px; align-items: baseline; }
+.known dt { color: var(--ink-3); }
+.known dd { display: block; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.known .lines { display: flex; flex-direction: column; gap: 1px; }
+.known .strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.known .notes { max-height: 9.5rem; overflow-y: auto; color: var(--ink); scrollbar-width: thin; }
+/* Nobody can go back to what isn't in a commit: it doesn't go by as one more fact. */
+.known [data-fact='loose'] { grid-template-columns: minmax(0, 1fr); margin: 3px 0; padding: 9px 12px; border-radius: 10px; background: var(--wait-tint); }
+.known [data-fact='loose'] dd { display: flex; flex-direction: row; gap: 9px; }
+.known [data-fact='loose'] .ic { padding-top: 0.125rem; color: var(--wait); }
+.known [data-fact='loose'] .wait { font-weight: 600; }
+.known [data-fact='loose'] .sub { color: var(--ink-2); }
+
+/* ── the question ────────────────────────────────────────────────────────── */
+
+.app-icon .ic { width: auto; }
+.app-icon .ic svg { width: calc(var(--size) * 0.5); height: calc(var(--size) * 0.5); }
+
+dialog:has(.question) { width: min(600px, calc(100vw - 32px)); }
+.question { gap: 14px; }
+.lead { flex: none; font-size: 1.125rem; line-height: 1.42; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+.lead b { font-weight: 650; }
+.question .ask-body { display: flex; flex-direction: column; gap: 18px; margin-top: -6px; padding-bottom: 14px; }
+/* The line is only there when something goes by underneath. */
+@supports (animation-timeline: scroll()) {
+  .question .ask-body { border-top: 1px solid transparent; animation: edge linear both; animation-timeline: scroll(self); animation-range: 0 14px; }
+  @keyframes edge { to { border-color: var(--line); } }
+}
+.question .none { margin-left: 8px; font-weight: 500; }
+
+/* Without facts, what comes next is not part of the sentence either. */
+.told[hidden] + * { margin-top: 8px; }
+
+/* What nobody has chosen yet is in the open. */
+.front { display: flex; flex-direction: column; gap: 18px; }
+.asked { gap: 7px; }
+.asked > small { max-width: 62ch; }
+.asked .why { color: var(--wait); }
+.asked > .problem { font-size: 0.8125rem; font-weight: 500; }
+.asked.wrong :is(input[type='text'], textarea, select, .options), .question .news [aria-invalid='true'] { border-color: var(--bad); }
+.asked .btn.link.small { display: inline; }
+
+.options { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: 11px; }
+.option { display: flex; align-items: flex-start; gap: 11px; min-height: 40px; padding: 9px 13px; cursor: pointer; transition: background 120ms; }
+.option + .option { border-top: 1px solid var(--line); }
+.option:first-child { border-radius: 10px 10px 0 0; }
+.option:last-child { border-radius: 0 0 10px 10px; }
+@media (hover: hover) { .option:hover { background: color-mix(in srgb, var(--fill) 55%, transparent); } }
+.option:has(:checked) { background: var(--fill); }
+.option input { flex: none; width: 1rem; height: 1rem; margin: 0.1875rem 0 0; }
+.option:has(:focus-visible) { outline: 2px solid var(--live); outline-offset: -1px; }
+.option input:focus-visible { outline: none; }
+.option .main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.option .main .sub { color: var(--ink-2); }
+
+/* What is said of the text goes before it, and keeps its place when it has nothing to say. */
+.question .news { gap: 10px; }
+.question .news > .sub:first-child { min-height: 1lh; margin: -4px 0 -3px; }
+.question .news-foot { margin-top: 0; }
+
+/* The rest is as the last time: one quiet line, that opens. */
+.choices { border-block: 1px solid var(--line); }
+.choices > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; color: var(--ink-2); font-size: 0.8125rem; cursor: pointer; list-style: none; }
+.choices > summary .main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.choices > summary b { font-weight: 600; color: var(--ink); }
+.choices .change { flex: none; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+@media (hover: hover) { .choices > summary:hover .change { text-decoration-color: currentColor; } }
+.choices[open] .change { visibility: hidden; }
+.choices-list { display: flex; flex-direction: column; gap: 20px; padding: 8px 0 18px; }
+
+.remarks { display: flex; flex-direction: column; gap: 8px; }
+.remarks b { font-weight: 600; color: var(--ink); }
+.with-button { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+.with-button > span { flex: 1 1 200px; }
+.with-button .btn { background: var(--card); }
+
+/* What can be done now stays at hand, and says why when it can't. */
+.question .foot { flex: none; display: flex; flex-direction: column; gap: 11px; margin: 0 -22px; padding: 14px 22px 0; border-top: 1px solid var(--line); }
+.question .foot .problem a { text-decoration: underline; text-underline-offset: 3px; }
+.shortcut { display: none; margin-left: 2px; font-size: 0.75rem; font-weight: 500; }
+@media (hover: hover) and (pointer: fine) { .shortcut { display: inline; } }
+.shared b { font-weight: 600; }
+
+/* ── saying yes ──────────────────────────────────────────────────────────── */
+
+.approval { display: flex; flex-direction: column; gap: 14px; }
+.moved { display: flex; flex-direction: column; gap: 7px; padding: 11px 13px; border-radius: 10px; background: var(--wait-tint); color: var(--ink); font-size: 0.8125rem; }
+.moved > .strong { display: flex; gap: 9px; }
+.moved > .strong .ic { padding-top: 0.125rem; color: var(--wait); }
+.moved > ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0 0 0 25px; list-style: none; overflow-wrap: anywhere; }
+.moved .how { padding-left: 25px; color: var(--ink); }
+.moved .commits { background: var(--card); }
+
+@media (max-width: 780px) {
+  dialog:has(.question) { width: 100%; }
+  .question .ask-body { padding-bottom: 12px; }
+  .question .foot { margin: 0 -18px; padding: 12px 18px 0; }
+  .question .foot .btn { flex: 1 1 auto; }
+  .known > div { grid-template-columns: 5.75rem minmax(0, 1fr); gap: 0 12px; }
+}
+@media (max-width: 780px) and (min-height: 561px) {
+  .question .lead { touch-action: none; }
+}
+@media (pointer: coarse) {
+  .option { min-height: 44px; padding: 11px 13px; }
+}
+/* A phone on its side has no room for anything that stays: all of it goes by, but for the buttons. */
+@media (max-height: 560px) {
+  .question { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0; }
+  .question .ask-body { flex: none; overflow: visible; animation: none; }
+  .question .foot { position: sticky; bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); background: var(--card); }
+}

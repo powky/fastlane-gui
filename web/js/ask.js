@@ -1,49 +1,28 @@
-// The question before running something: which app, what goes out, for whom, and from which code.
+// The question before running something. It tells first: what is about to happen, in a sentence, and what is new in it.
+// What it goes with is a line that opens, because it is almost always the same as the last time. What nobody has chosen
+// yet, or can't be known, is in the open.
 
 import { duration } from '../shared/format.mjs';
-import { t } from '../shared/i18n.mjs';
+import { aheadOf, codeOf, factsBefore, NO_NOTES, sentenceOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { SLOTS, t, written } from '../shared/i18n.mjs';
+import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { api } from './api.js';
-import { $, button, h, raw, remember, remembered, swap, toast, write } from './dom.js';
+import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
+import { factList, factsOfStore, phrase } from './facts.js';
+import { inputField } from './inputs.js';
+import { lackButton } from './lacks.js';
 import { notesBox } from './notes.js';
-import { appIcon, nextVersion, segmented } from './parts.js';
+import { appIcon } from './parts.js';
 import { openDialog } from './sheet.js';
-import { keepRun, S } from './state.js';
+import { appOf, keepRun, listen, S } from './state.js';
 
-/** The answers to one question: side by side when they fit, or in a list. */
-function choice(input, value, onChange) {
-  const few = input.options.length <= 4 && input.options.reduce((sum, option) => sum + t(option.label).length, 0) <= 46;
-  const control = few
-    ? segmented(input.options, value, onChange, input.label)
-    : h('select', { 'aria-label': input.label, onchange: (event) => onChange(event.target.value) }, input.options.map((option) => h('option', { value: option.value, selected: option.value === value }, option.label)));
-  return h(few ? 'div' : 'label', { class: 'field' }, h('span', { class: 'label' }, input.label), control, input.help && h('small', {}, input.help));
-}
-
-/** Which code to build: your folder as it is, or a branch, which goes to a copy of its own. `detail` says its commit. */
-function branchChoice(app, input, value, onChange, detail) {
-  const select = h('select', { 'aria-label': input.label, onchange: (event) => onChange(event.target.value) });
-  const draw = (branches) => {
-    input.options = branches;
-    const now = app.git ? `Your folder as it is now (${app.git.branch})` : 'Your folder as it is now';
-    const list = (remote) => branches.filter((branch) => branch.remote === remote).map((branch) => h('option', { value: branch.value, selected: branch.value === (select.value || value) }, raw(branch.label)));
-    const [here, there] = [list(false), list(true)];
-    swap(select, h('option', { value: '' }, now), here.length > 0 && h('optgroup', { label: 'Branches on this Mac' }, here), there.length > 0 && h('optgroup', { label: 'Branches on the server' }, there));
-  };
-  const look = button('Look for new branches', { kind: 'link', small: true, onclick: async () => {
-    look.disabled = true;
-    try {
-      // The first time, the Mac asks whether the panel can build what comes from the server.
-      if (!input.options.some((branch) => branch.remote)) toast('If your Mac asks something on its screen, answer it there');
-      draw((await api.post(`/api/apps/${app.id}/branches`)).branches);
-      toast('The branches are up to date');
-    } catch (error) {
-      toast(error.message);
-    }
-    look.disabled = false;
-  } });
-  draw(input.options);
-  return h('div', { class: 'field' }, h('span', { class: 'label' }, input.label), select, detail, h('small', {}, "A branch is built in a copy of its own: your folder isn't touched. ", app.git && look));
-}
+const [A] = SLOTS;
+/** What the sentence already says of a ready-made action: the line of choices doesn't repeat it. */
+const SAID = new Set(['track', 'format', 'phones', 'method']);
+/** What a lane says of who gets it, which the sentence says too. Something else that somebody wrote for it is shown. */
+const USUAL = new Set(['This reaches everyone.', 'This reaches your testers.']);
+const ENTER = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘↵' : 'Ctrl ↵';
 
 /** What the button of an action says. One made here to build says so. What a lane of the project does, only it knows. */
 export const verbOf = (action) => RECIPES[action.recipe]?.verb ?? (['release', 'ota'].includes(action.group) || action.audience === 'everyone' ? 'Publish' : action.recipe && action.group === 'build' ? 'Build' : 'Run');
@@ -54,109 +33,241 @@ export const asksFirst = (action) => ['release', 'ota', 'build'].includes(action
 /** The question before running something: which app, what goes out, for whom, and from which code. `given` is what another
  *  run was asked with, and `version` the one it was of: its notes say nothing about a different one. */
 export function askToRun(app, action, given = null, { ask = false, version = null } = {}) {
-  // Yesterday's answer is a good first one, except for the branch: that one always starts at your folder.
-  const last = given ? null : JSON.parse(remembered(`last:${app.id}:${action.id}`, '{}'));
-  const values = Object.fromEntries(action.inputs.map((input) => {
-    const said = given?.[input.id] ?? (input.type === 'choice' ? last?.[input.id] : undefined);
-    const good = said !== undefined && (input.type === 'notes' ? version === app.versions.version : input.type === 'text' || said === '' || input.options.some((option) => option.value === said));
-    return [input.id, good ? said : input.default ?? ''];
-  }));
+  /** The app as the panel tells it: somebody can go on working in its folder with this open. */
+  let now = app;
+  /** What is known of the branch that was chosen, once the Mac says it. */
+  let branch = null;
+  /** Without anybody saying otherwise, it starts from the last answers, wherever they were given. The panel knows them. */
+  const startOf = (input) => {
+    const said = given?.[input.id];
+    const good = said !== undefined && { notes: () => version === app.versions.version, text: () => true, branch: () => said === '' || input.options.some((one) => one.value === said), choice: () => input.options.some((one) => one.value === said) }[input.type]();
+    return good ? said : input.default ?? (input.type === 'choice' ? null : '');
+  };
+  const values = Object.fromEntries(action.inputs.map((input) => [input.id, startOf(input)]));
   const everyone = action.audience === 'everyone';
   const verb = verbOf(action);
-  const needsQuestion = ask || asksFirst(action);
-  /** The text of the version that goes out, which is the same one as in the page of the app. */
-  const notes = new Map(action.inputs.filter((input) => input.type === 'notes').map((input) => [input.id, notesBox(app, { platform: action.platform ?? 'both', given: values[input.id], max: input.max, required: input.required })]));
-
-  const start = async () => {
-    const go = $('#dialog .go');
-    const long = [...notes.values()].map((box) => box.problem).find(Boolean);
-    if (long) return write($('#dialog .ask > .problem'), long);
-    if (go) go.disabled = true;
-    try {
-      for (const [id, box] of notes) {
-        await box.save(true);
-        values[id] = box.text;
-      }
-      const { run } = await api.post('/api/runs', { app: app.id, action: action.id, inputs: values });
-      remember(`last:${app.id}:${action.id}`, JSON.stringify(Object.fromEntries(action.inputs.filter((input) => input.type === 'choice').map((input) => [input.id, values[input.id]]))));
-      keepRun(run);
-      if ($('#dialog').open) $('#dialog').close();
-      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-      location.hash = `#/run/${run.id}`;
-    } catch (error) {
-      if (!go) return toast(error.message);
-      go.disabled = false;
-      write($('#dialog .ask > .problem'), error.message);
-    }
+  const withCode = takesCode(app, action);
+  const run = (inputs, more = {}) => api.post('/api/runs', { app: app.id, action: action.id, inputs, ...more });
+  const started = (one) => {
+    keepRun(one);
+    if ($('#dialog').open) $('#dialog').close();
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    location.hash = `#/run/${one.id}`;
   };
-  if (!needsQuestion) return start();
+  if (!ask && !asksFirst(action)) return run(values).then((answer) => started(answer.run), (error) => toast(error.message));
 
-  const fact = (label, ...value) => h('div', {}, h('dt', {}, label), h('dd', {}, ...value));
-  const facts = h('dl', { class: 'facts' });
-  const code = action.inputs.some((input) => input.type === 'branch') ? h('span', { class: 'commit' }) : null;
+  // ── what it asks ───────────────────────────────────────────────────────────
+
+  let drawn = false;
+  const notes = action.inputs.find((input) => input.type === 'notes');
+  /** The text of the version that goes out, which is the same one as in the page of the app. */
+  const box = notes && notesBox(app, { platform: action.platform ?? 'both', given: values[notes.id], max: notes.max, required: notes.required, asked: true, onChange: () => drawn && draw() });
+  const others = action.inputs.filter((input) => input !== notes);
+  /** What nobody answered yet goes in the open, and so does what an action that builds nothing is all about. */
+  const isOpen = (input) => input.type === 'text' || (input.type === 'choice' && (!withCode || values[input.id] === null || (!given && input.open)));
+  const why = (input) => (!withCode || input.type === 'text' ? null : input.default === null ? 'Nobody has chosen it for this action yet, so say which one.' : 'Nobody has chosen it yet: this is only the first one of your project.');
+  const front = others.filter(isOpen);
+  const behind = others.filter((input) => !front.includes(input));
+  const fields = new Map(others.map((input) => [input.id, inputField(app, input, values[input.id], (value) => {
+    values[input.id] = value;
+    if (input.type === 'branch') pickBranch(input, value);
+    draw();
+  }, front.includes(input) ? why(input) : null)]));
+
+  // ── what it says ───────────────────────────────────────────────────────────
+
+  const lead = h('p', { class: 'lead', id: 'question-lead', 'aria-live': 'polite' });
+  const facts = h('div', { class: 'told' });
+  const none = h('span', { class: 'none wait' }, NO_NOTES);
+  const summary = h('span', { class: 'main' });
+  const choices = behind.length > 0 && h('details', { class: 'choices' }, h('summary', { data: { key: 'choices' } }, summary, h('span', { class: 'change' }, 'Change'), icon('down', 'chevron')), h('div', { class: 'choices-list' }, behind.map((input) => fields.get(input.id).el)));
+  const remarks = h('div', { class: 'remarks' });
+  const problem = h('div', { class: 'problem', role: 'alert' });
+  const waiting = h('p', { class: 'note', role: 'status', hidden: true });
+  const buttons = h('div', { class: 'buttons' });
+  const go = h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}`, 'aria-keyshortcuts': 'Meta+Enter Control+Enter' });
+  const cancel = button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() });
+  const without = button('Publish without it', { onclick: () => start(true) });
+
+  /** The code that goes out: the folder as it is right now, or the branch as the Mac says that it is. */
+  const code = () => (values.branch ? branch ?? codeOf(now, values) : now.git ?? null);
+  const versions = () => (!values.branch ? now.versions : branch?.versions ? versionsOver(now.versions, branch.versions, action.bumps) : null);
+
+  let told = null;
+  function drawFacts() {
+    const known = { code: code(), versions: versions() };
+    const sentence = sentenceOf(now, action, values, known);
+    // It is read aloud each time that it says something else, and only then.
+    if (written(sentence) !== told) swap(lead, phrase(sentence, 'b'));
+    told = written(sentence);
+    swap(facts, factList([
+      ...factsBefore(now, action, values, known),
+      ...factsOfStore(now, action, values),
+      ...(action.estimateMs ? [{ id: 'time', label: 'Usually takes', lines: [{ text: A, data: [duration(action.estimateMs)], kind: 'num' }] }] : []),
+    ]));
+    facts.hidden = !facts.querySelector('dt');
+    // Nobody finds out in the store that a version went out without a word.
+    none.hidden = !box || box.writing || notes.required || Boolean(box.text.trim());
+  }
+
+  /** What it goes with, in a line. What the sentence says isn't said again, unless there is nothing else. */
+  function drawChoices() {
+    if (!choices) return;
+    const said = behind.filter((input) => input.type === 'choice' && !(action.recipe && SAID.has(input.id))).map((input) => {
+      const option = input.options.find((one) => one.value === values[input.id]);
+      return h('span', {}, `${t(input.label)}: `, h('b', {}, option?.label === option?.value ? raw(option?.label) : option?.label));
+    });
+    const source = values.branch ? 'The code of that branch' : 'Your folder as it is now';
+    swap(summary, said.length ? said.flatMap((one, i) => (i ? [raw(' · '), one] : [one])) : source);
+  }
+
+  /** What can go wrong, or make it wait. It doesn't stop anybody. */
+  function drawRemarks() {
+    const { maybe } = lacksOf(now, action);
+    const ahead = aheadOf({ place: action.where, takes: withCode && !values.branch }, S.active, (id) => appOf(id)?.name ?? id);
+    const said = (...content) => h('p', { class: 'note' }, ...content);
+    swap(remarks,
+      action.confirm && !app.system && !USUAL.has(action.confirm) && said(action.confirm),
+      maybe.length > 0 && h('div', { class: 'note with-button' }, h('span', {}, `${reasonOf(maybe)}, and this may need it.`), lackButton(maybe, askToRun, { kind: 'quiet', small: true })),
+      !S.agent.online
+        ? said("Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")
+        : ahead && said(phrase(ahead)));
+    remarks.hidden = !remarks.childNodes.length;
+  }
+
+  /** The buttons say what can be done now: publish, wait for the text or go without it, or install what is missing. */
+  function drawButtons() {
+    const { keys, tools } = lacksOf(now, action);
+    const writing = Boolean(box?.writing) && !keys.length && !tools.length;
+    const label = app.system ? 'Install' : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verb;
+    go.disabled = writing || sending;
+    swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
+    write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');
+    waiting.hidden = !waiting.textContent;
+    const next = keys.length ? h('a', { class: 'btn primary', href: `#/app/${app.id}/configure` }, 'Set it up') : tools.length ? lackButton(tools, askToRun) : go;
+    // The same ones stay in their place: whoever is on one of them goes on there.
+    const wanted = [cancel, writing && !notes.required && without, next].filter(Boolean);
+    if (wanted.length !== buttons.children.length || wanted.some((one, i) => one !== buttons.children[i])) buttons.replaceChildren(...wanted);
+  }
+
+  function draw() {
+    drawFacts();
+    drawChoices();
+    drawRemarks();
+    drawButtons();
+  }
+
   let asked = 0;
-  function drawFacts(branch = null) {
-    // A number that already went out is never repeated, even when the branch is behind.
-    const versions = branch?.versions ? { ...branch.versions, ...Object.fromEntries(action.bumps.map((one) => [one, Math.max(branch.versions[one] ?? 0, app.versions[one] ?? 0) || null])) } : app.versions;
-    const version = nextVersion({ versions }, action);
-    const git = branch ? { branch: branch.label, commit: branch.commit, subject: branch.subject, changes: 0 } : app.git;
-    const commit = git && [h('span', { class: 'mono' }, raw([!code && git.branch, git.commit?.slice(0, 7)].filter(Boolean).join(' · '))), (branch || code) && git.subject && h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)];
-    if (code) swap(code, commit);
-    swap(
-      facts,
-      version && fact('Version', h('span', { class: 'num strong' }, raw(version))),
-      action.audience && fact('Who gets it', h('span', { class: everyone ? 'bad strong' : '' }, everyone ? 'Everyone' : 'Your testers')),
-      git && !code && fact('Code', ...commit.filter(Boolean)),
-      action.estimateMs && fact('Usually takes', duration(action.estimateMs)),
-    );
-    facts.hidden = !facts.children.length;
-  }
   async function pickBranch(input, value) {
-    values.branch = value;
-    const branch = input.options.find((option) => option.value === value) ?? null;
-    drawFacts(branch);
+    branch = null;
+    const chosen = input.options.find((option) => option.value === value) ?? null;
     const turn = ++asked;
-    if (!branch) for (const box of notes.values()) box.show({ branch: null, version: app.versions.version ?? '' }, app.notes);
-    if (!branch || !app.git) return;
-    const more = await api.get(`/api/apps/${app.id}/branch?ref=${encodeURIComponent(value)}`).catch(() => null);
+    if (!chosen) return box?.show({ branch: null, label: null, version: now.versions.version ?? '' }, now.notes);
+    const more = now.git ? await api.get(`/api/apps/${app.id}/branch?ref=${encodeURIComponent(value)}`).catch(() => null) : null;
     if (!more || turn !== asked) return;
-    drawFacts({ ...branch, ...more });
-    if (!notes.size) return;
+    branch = { branch: chosen.label, changes: 0, ...more };
+    draw();
+    if (!box) return;
     // A branch can be of another version, with a text of its own.
-    const version = more.versions?.version ?? '';
-    const kept = await api.get(`/api/apps/${app.id}/notes?version=${encodeURIComponent(version)}`).catch(() => null);
-    if (kept && turn === asked) for (const box of notes.values()) box.show({ branch: value, version }, kept.notes);
+    const of = more.versions?.version ?? '';
+    const kept = await api.get(`/api/apps/${app.id}/notes?version=${encodeURIComponent(of)}`).catch(() => null);
+    if (kept && turn === asked) box.show({ branch: value, label: chosen.label, version: of }, kept.notes);
   }
-  drawFacts();
-  // The text goes on its own side: which version it is of depends on everything else.
-  const field = (input) =>
-    input.type === 'choice'
-      ? choice(input, values[input.id], (value) => (values[input.id] = value))
-      : input.type === 'branch'
-      ? branchChoice(app, input, values.branch, (value) => pickBranch(input, value), code)
-      : h('label', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')),
-          h('textarea', { rows: 3, maxlength: input.max, required: input.required, value: values[input.id], oninput: (event) => (values[input.id] = event.target.value) }), input.help && h('small', {}, input.help));
-  const text = (input) => h('div', { class: 'field' }, h('span', { class: 'label' }, input.label, !input.required && h('span', { class: 'optional' }, ' optional')), notes.get(input.id).el, input.help && h('small', {}, input.help));
-  const [texts, asks] = [action.inputs.filter((input) => notes.has(input.id)), action.inputs.filter((input) => !notes.has(input.id))];
-  openDialog(
-    h(
-      'form',
-      {
-        class: `ask ${texts.length ? 'wide' : ''}`.trim(),
-        onsubmit: (event) => {
-          event.preventDefault();
-          start();
-        },
-      },
-      h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system ? action.label : [verb === 'Run' ? 'Run in' : verb, ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, action.label))),
-      h('div', { class: 'ask-body' },
-        h('div', { class: 'ask-side' }, asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
-        texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text))),
-      h('p', { class: 'problem', role: 'alert' }),
-      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : app.system ? 'Install' : verb)),
-    ),
-    () => notes.forEach((box) => box.save()),
+
+  // ── sending it ─────────────────────────────────────────────────────────────
+
+  let sending = false;
+  /** The first thing that is wrong, said next to it. What is behind the line comes to the front. */
+  function isWrong() {
+    for (const input of others) {
+      const value = values[input.id];
+      const wrong = input.type === 'choice' && value === null ? 'Choose one of them' : input.type === 'text' && input.required && !value.trim() ? 'This one is needed' : null;
+      if (!wrong) continue;
+      if (behind.includes(input)) choices.open = true;
+      fields.get(input.id).fail(wrong);
+      return true;
+    }
+    return false;
+  }
+
+  /** `bare` is without what is new, because somebody said so while it was being written. */
+  async function start(bare = false) {
+    if (sending || (go.disabled && !bare) || !(bare || go.isConnected) || isWrong()) return;
+    write(problem, '');
+    if (!bare && box?.problem) return box.fail();
+    sending = true;
+    drawButtons();
+    try {
+      if (box && !bare) await box.save(true);
+      // For everybody, this button is already the yes: it is to the code that is in front.
+      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, everyone && withCode ? { seen: stampOf(code()) } : {});
+      started(one);
+    } catch (error) {
+      sending = false;
+      drawButtons();
+      const field = fields.get(error.body?.input);
+      if (field) return field.fail(error.message);
+      swap(problem, error.message, error.body?.run && [' ', h('a', { href: `#/run/${error.body.run}` }, 'See it')]);
+    }
+  }
+
+  const field = (input) => fields.get(input.id).el;
+  const dialog = openDialog(
+    h('form', { class: 'ask question', novalidate: true, onsubmit: (event) => {
+      event.preventDefault();
+      start();
+    } },
+    h('header', {}, appIcon(app, 52), h('div', {},
+      // One that takes no code is about something else than the app: its own name says it.
+      h('h2', {}, withCode ? [verb === 'Run' ? 'Run in' : verb, ' ', raw(app.name)] : action.label),
+      !app.system && h('p', { class: 'sub' }, withCode ? action.label : raw(app.name)))),
+    // What is about to happen is always in sight, as the button that does it is. What is between them goes by.
+    lead,
+    h('div', { class: 'ask-body' },
+      facts,
+      front.length > 0 && h('div', { class: 'front' }, front.map(field)),
+      box && h('div', { class: 'field' }, h('span', { class: 'label' }, notes.label, none), box.el),
+      choices, remarks),
+    h('div', { class: 'foot' }, problem, waiting, buttons)),
+    () => {
+      left.abort();
+      stop();
+      grows.disconnect();
+      box?.save();
+      dialog.removeAttribute('aria-describedby');
+      dialog.style.height = '';
+    },
   );
+  dialog.setAttribute('aria-describedby', lead.id);
+
+  const left = new AbortController();
+  const on = (type, work, options) => dialog.addEventListener(type, work, { ...options, signal: left.signal });
+  // From the keyboard it takes two presses: the one that opens it, and this one.
+  on('keydown', (event) => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.repeat) return;
+    event.preventDefault();
+    start();
+  });
+  // The list of what changed opens inside of the window, which stays as it is: what somebody was reading doesn't move.
+  on('click', (event) => event.target.closest?.('.since > summary') && (dialog.style.height = getComputedStyle(dialog).height), { capture: true });
+  addEventListener('resize', () => (dialog.style.height = ''), { signal: left.signal });
+  /** What somebody just opened comes in sight as it grows, until they do something else. */
+  let opened = null;
+  for (const type of ['pointerdown', 'wheel', 'keydown']) on(type, () => (opened = null), { passive: true, capture: true });
+  on('toggle', (event) => (opened = event.target.open ? event.target : null), { capture: true });
+  const grows = new ResizeObserver((all) => all.some(({ target }) => target === opened) && opened.scrollIntoView({ block: 'nearest' }));
+  for (const one of dialog.querySelectorAll('details')) grows.observe(one);
+
+  const stop = listen((change) => {
+    if (!['all', 'apps', 'ai', 'agent', 'run'].includes(change.type)) return;
+    now = appOf(app.id) ?? now;
+    box?.sync(now);
+    draw();
+  });
+  drawn = true;
+  draw();
   const from = action.inputs.find((input) => input.type === 'branch');
   if (values.branch) pickBranch(from, values.branch);
+  // It says how the folder is now, and what the Mac said last can be a minute old.
+  if (withCode) api.post('/api/refresh').catch(() => {});
 }

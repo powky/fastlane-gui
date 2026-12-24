@@ -5,10 +5,12 @@
 import { ADDONS } from '../../shared/addons.mjs';
 import { duration, PLATFORM, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
+import { lacksOf, reasonOf } from '../../shared/lacks.mjs';
 import { STORE, storesOf } from '../../shared/notes.mjs';
 import { api } from '../api.js';
 import { asksFirst, askToRun, verbOf } from '../ask.js';
 import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
+import { lackButton } from '../lacks.js';
 import { notesBox } from '../notes.js';
 import { appIcon, AUDIENCE, groupLine, historyList, jobList, LONG, nextVersion, platformTag, segmented } from '../parts.js';
 import { appOf, S } from '../state.js';
@@ -27,23 +29,27 @@ function lastLineOf(action) {
   return h('a', { class: action.last.status === 'failed' ? 'bad' : '', href: `#/run/${action.last.id}` }, STATUS[action.last.status], ' ', when(action.last.at));
 }
 
-const missingFor = (app, action) => app.keys.filter((key) => action.keys.includes(key.id) && !key.ok);
-
-/** What an action can't run without, in one line. */
-const missingLine = (missing) => h('p', { class: 'wait' }, raw(missing.map((key) => `${t(`Missing: ${key.label}`)}${key.hint ? `: ${t(key.hint)}` : key.missing.length && key.missing[0] !== 'not chosen' ? ` (${key.missing.map(t).join(', ')})` : ''}`).join('. ')));
+/** Why an action can't run, in one line: the keys that it lacks, or the programs of the Mac. Null when it can. */
+function missingLine(app, action) {
+  const { keys, tools } = lacksOf(app, action);
+  if (!keys.length && !tools.length) return null;
+  // One that isn't installed from here says how it is done.
+  const how = tools.find((tool) => tool.how)?.how;
+  return h('p', { class: 'wait' }, keys.length ? raw(keys.map((key) => `${t(`Missing: ${key.label}`)}${key.hint ? `: ${t(key.hint)}` : key.missing.length && key.missing[0] !== 'not chosen' ? ` (${key.missing.map(t).join(', ')})` : ''}`).join('. ')) : [reasonOf(tools), how && ['. ', how]]);
+}
 
 function runButton(app, action, kind) {
   const label = verbOf(action);
   const run = S.active.find((r) => r.app === app.id && r.action === action.id);
   if (run) return h('a', { class: 'btn quiet', href: `#/run/${run.id}`, data: { key: `go-${action.id}` } }, icon(run.status === 'running' ? 'spinner' : 'clock', run.status === 'running' ? 'spin' : ''), run.status === 'running' ? 'Running' : STATUS[run.status]);
-  const missing = missingFor(app, action);
+  const { keys: missing, tools } = lacksOf(app, action);
   // Where it can be solved, the button takes there. One that can't be pressed would leave them with nothing to do.
+  if (tools.length && !missing.length && !app.problem) return lackButton(tools, askToRun, { kind, of: action.label });
   if (missing.some((key) => key.need)) return h('a', { class: `btn ${kind}`, href: `#/app/${app.id}/configure`, 'aria-label': `${t('Set it up')}: ${t(action.label)}`, data: { key: `go-${action.id}` } }, 'Set it up');
   return button(label, { icon: label === 'Publish' && kind === 'primary' ? 'up' : 'play', kind, disabled: Boolean(missing.length || app.problem), onclick: () => askToRun(app, action), 'aria-label': `${t(label)}: ${t(action.label)}`, data: { key: `go-${action.id}` } });
 }
 
 export function releaseRow(app, action) {
-  const missing = missingFor(app, action);
   const version = nextVersion(app, action);
   const details = [
     version && h('span', { class: 'num' }, 'Next is ', h('b', {}, raw(version))),
@@ -59,7 +65,7 @@ export function releaseRow(app, action) {
       { class: 'main' },
       h('div', { class: 'line' }, h('h3', {}, action.label), platformTag(action.platform)),
       action.description && h('p', { class: 'sub' }, action.description),
-      missing.length ? missingLine(missing) : h('div', { class: 'details' }, details),
+      missingLine(app, action) ?? h('div', { class: 'details' }, details),
     ),
     runButton(app, action, 'primary'),
   );
@@ -67,7 +73,6 @@ export function releaseRow(app, action) {
 
 /** One line of everything else. With `tidy`, taking another branch goes first: hidden, it leaves no gap before the button. */
 export function commandRow(app, action, { tidy = false } = {}) {
-  const missing = missingFor(app, action);
   const last = lastLineOf(action);
   const elsewhere = !asksFirst(action) && action.inputs.some((input) => input.type === 'branch') && button('', { icon: 'branch', kind: 'ghost', title: 'Run it on another branch', 'aria-label': `${t('Run it on another branch')}: ${t(action.label)}`, onclick: () => askToRun(app, action, null, { ask: true }) });
   return h(
@@ -79,15 +84,19 @@ export function commandRow(app, action, { tidy = false } = {}) {
       h('div', { class: 'line' }, h('span', { class: 'strong' }, action.label), platformTag(action.platform), action.audience === 'everyone' && h('span', { class: 'tag bad' }, 'reaches everyone')),
       // Its command only speaks for it when nobody described it.
       action.description ? h('p', { class: 'sub' }, action.description) : !action.recipe && h('code', { class: 'mono' }, raw(action.command)),
-      missing.length > 0 && missingLine(missing),
+      missingLine(app, action),
     ),
     h('div', { class: 'side' }, tidy ? [elsewhere, last] : [last, elsewhere], runButton(app, action, 'quiet')),
   );
 }
 
-/** The programs that the app needs and are not on the Mac, with the button that installs them. */
-export function toolsCard(app) {
-  const missing = app.tools.filter((tool) => tool.missing);
+/**
+ * The programs that the app needs and are not on the Mac, with the button that installs them. What already stops one of the
+ * actions that are in front, `rows`, is said there.
+ */
+export function toolsCard(app, rows = []) {
+  const said = rows.flatMap((action) => lacksOf(app, action).tools);
+  const missing = app.tools.filter((tool) => tool.missing && !said.includes(tool));
   if (!missing.length) return null;
   const install = (tool) => tool.installs && S.mac?.actions.find((action) => action.id === `install-${tool.id}`);
   const all = missing.length > 1 && missing.every(install) && S.mac.actions.find((action) => action.id === 'install-missing');
@@ -273,7 +282,9 @@ export function appView([id]) {
     for (const part of [facts, releaseSection, commandSection, tools, addons]) part.hidden = !app;
     news.draw(app);
     if (!app) return swap(head, h('h1', {}, raw(id)));
-    for (const [card, content] of [[tools, toolsCard(app)], [addons, addonsCard(app)]]) {
+    const first = firstGroup(app);
+    const actions = app.actions.filter((a) => !a.hidden && a.group === first);
+    for (const [card, content] of [[tools, toolsCard(app, actions)], [addons, addonsCard(app)]]) {
       card.hidden = !content;
       swap(card, content ?? []);
     }
@@ -290,8 +301,6 @@ export function appView([id]) {
     swap(keys, keysReady(app));
     swap(inviteBox, inviteCard(app));
     inviteBox.hidden = !inviteBox.childNodes.length;
-    const first = firstGroup(app);
-    const actions = app.actions.filter((a) => !a.hidden && a.group === first);
     write(heading, first === 'build' ? 'Build' : 'Publish');
     swap(releases, actions.length ? actions.map((a) => releaseRow(app, a)) : noWayOut());
     drawCommands();
