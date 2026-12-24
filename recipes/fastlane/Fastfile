@@ -333,7 +333,7 @@ def explain_google(error, to_everyone: false)
     end
     stop!(
       "Google Play doesn't let that account into #{android_package}. Invite its email in Play Console → Users and permissions, with 'Release apps to testing tracks'.",
-      "Google Play no deja entrar a #{android_package} con esa cuenta. Invita su correo en Play Console → Usuarios y permisos, con «Lanzar apps a los segmentos de pruebas»."
+      "Google Play no deja entrar a #{android_package} con esa cuenta. Invita su correo en Play Console → Usuarios y permisos, con «Lanzar apps para segmentos de prueba»."
     )
   else
     raise error

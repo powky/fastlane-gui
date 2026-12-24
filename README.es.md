@@ -329,9 +329,9 @@ y `fastlane-gui accounts check mi-app`.
    ejemplo en `~/llaves/`, con `chmod 600`.
 4. En [Play Console](https://play.google.com/console), **Usuarios y permisos → Invitar a usuarios nuevos**, con el correo
    de la cuenta de servicio, que el panel te enseña con un botón para copiarlo. Dale solo las apps que va a publicar, y
-   solo el permiso **Lanzar apps a los segmentos de pruebas**: con ese no puede publicar en producción. Para llevar
+   solo el permiso **Lanzar apps para segmentos de prueba**: con ese no puede publicar en producción. Para llevar
    versiones ahí desde el panel, también necesita **Lanzar a producción, excluir dispositivos y usar la firma de apps de
-   Play**, y para cambiar su ficha en la tienda, **Gestionar la presencia en Play Store**.
+   Play**, y para cambiar su ficha en la tienda, **Administrar la presencia en Play Store**.
 5. **La primera versión de una app nueva se sube a mano** en Play Console. Hasta entonces la API no la conoce.
 
 Para comprobarlo, corre **Qué hay en Google Play** en la app: no cambia nada.

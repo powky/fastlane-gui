@@ -57,7 +57,7 @@ rescue StandardError => e
   when /permission|forbidden|unauthorized/i
     stop!(
       "Google Play doesn't let that account change the listing of #{app}. In Play Console → Users and permissions, give its email 'Manage store presence' for this app.",
-      "Google Play no deja que esa cuenta cambie la ficha de #{app}. En Play Console → Usuarios y permisos, dale a su correo «Gestionar la presencia en Play Store» en esta app."
+      "Google Play no deja que esa cuenta cambie la ficha de #{app}. En Play Console → Usuarios y permisos, dale a su correo «Administrar la presencia en Play Store» en esta app."
     )
   else
     raise
