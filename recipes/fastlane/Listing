@@ -170,11 +170,12 @@ def app_store_version(app)
   )
 end
 
-# The name and the subtitle aren't of a version, but they also have a copy that can be edited while one of them can.
+# The name and the subtitle aren't of a version, but they also have a copy that can be edited while one of them can. It is
+# only one for all the systems of the app: with a version of another one in review, nobody can touch it.
 def app_store_info(app)
-  Spaceship::ConnectAPI.get_app_infos(app_id: app.id).to_models.find { |one| !%w[READY_FOR_DISTRIBUTION REPLACED_WITH_NEW_INFO].include?(one.state) } || stop!(
-    "The App Store doesn't let the name be changed now: it needs a version that can be edited.",
-    "La App Store no deja cambiar el nombre ahora: hace falta una versión que se pueda editar."
+  Spaceship::ConnectAPI.get_app_infos(app_id: app.id).to_models.find { |one| !%w[READY_FOR_DISTRIBUTION REPLACED_WITH_NEW_INFO IN_REVIEW PENDING_RELEASE].include?(one.state) } || stop!(
+    "The App Store doesn't let the name be changed now: it needs a version that can be edited, and none of another system of this app in review. Nothing was published.",
+    "La App Store no deja cambiar el nombre ahora: hace falta una versión que se pueda editar, y ninguna de otro sistema de esta app en revisión. No se publicó nada."
   )
 end
 
@@ -182,41 +183,56 @@ def app_store_key(shot)
   shot.source_file_checksum.to_s.match?(/\A\h{32}\z/) ? shot.source_file_checksum.downcase : "id:#{shot.id}"
 end
 
-# Waits until Apple has looked at the screenshots that just went up.
-def app_store_ready!(set, ids)
+# Waits until Apple has looked at the screenshots that just went up. `how` says how that device is when it turns one down.
+def app_store_ready!(set, ids, how)
   limit = Time.now + 20 * 60
   loop do
     shots = Spaceship::ConnectAPI::AppScreenshotSet.get(app_screenshot_set_id: set.id).app_screenshots.select { |shot| ids.include?(shot.id) }
     bad = shots.find(&:error?)
-    stop!("Apple turned down the screenshot #{bad.file_name}: #{bad.error_messages.join(', ')}", "Apple rechazó la captura #{bad.file_name}: #{bad.error_messages.join(', ')}") if bad
+    stop!("Apple turned down the screenshot #{bad.file_name}: #{bad.error_messages.join(', ')}. #{how[0]}", "Apple rechazó la captura #{bad.file_name}: #{bad.error_messages.join(', ')}. #{how[1]}") if bad
     return if shots.length == ids.length && shots.all?(&:complete?)
     stop!("Apple didn't finish with the screenshots in 20min. Try again in a while.", "Apple no terminó con las capturas en 20min. Prueba otra vez en un rato.") if Time.now > limit
     sleep(5)
   end
 end
 
-# Leaves a kind of device with the screenshots of the list, in its order. The new ones go up first, as long as they fit: if
-# Apple turns one down, what was there is still there.
+# Leaves a kind of device with the screenshots of the list, in its order. The new ones go up first, all the ones that fit: if
+# Apple turns one down, what was there is still there. When there is no room for more, they go one by one, and each one takes
+# the place of only one of before: whatever happens, that device is never left without any.
 def app_store_screenshots(set, list)
   return set.delete! if list["after"].empty?
   drop = ->(ids) { ids.each { |id| Spaceship::ConnectAPI.delete_app_screenshot(app_screenshot_id: id) } }
   there = (set.app_screenshots || []).map { |shot| [app_store_key(shot), shot.id] }
-  gone = there.reject { |key, _| list["after"].include?(key) }.map(&:last)
-  first = [there.length + list["files"].length - APP_STORE_MOST, 0].max
-  drop.call(gone.take(first))
+  # The same one can be there twice, and each of them counts: https://github.com/fastlane/fastlane/issues/30159
+  stay = list["after"].dup
+  gone = there.reject { |key, _| (at = stay.index(key)) && stay.delete_at(at) }.map(&:last)
+  extra = gone.dup
+  files = list["files"].to_a
+  room = APP_STORE_MOST - there.length
   fresh = {}
-  begin
-    list["files"].each { |key, file| fresh[key] = set.upload_screenshot(path: listing_file(file), wait_for_processing: false).id }
-    app_store_ready!(set, fresh.values) if fresh.any?
-  rescue StandardError
-    begin
-      drop.call(fresh.values)
-    rescue StandardError
-      nil
+  until files.empty?
+    how = ["What there was stays as it was.", "Lo que había sigue como estaba."]
+    unless room.positive?
+      drop.call([extra.shift])
+      # Apple takes a moment to notice, and until then it says that there is no room.
+      patiently { Spaceship::ConnectAPI::AppScreenshotSet.get(app_screenshot_set_id: set.id).app_screenshots.length < APP_STORE_MOST }
+      how = ["There was no room for it next to the ones of before, so one of those is gone, and the rest stay. Read the store again to see how that device is.", "No cabía junto a las de antes, así que una de esas ya no está, y las demás siguen. Vuelve a leer la tienda para ver cómo quedó ese dispositivo."]
     end
-    raise
+    batch = files.shift([room, 1].max)
+    begin
+      batch.each { |key, file| fresh[key] = set.upload_screenshot(path: listing_file(file), wait_for_processing: false).id }
+      app_store_ready!(set, fresh.values_at(*batch.map(&:first)), how)
+    rescue StandardError
+      begin
+        drop.call(fresh.values_at(*batch.map(&:first)).compact)
+      rescue StandardError
+        nil
+      end
+      raise
+    end
+    room = [room - batch.length, 0].max
   end
-  drop.call(gone.drop(first))
+  drop.call(extra)
   left = there.dup
   wanted = list["after"].map { |key| fresh[key] || left.delete_at(left.index { |one, _| one == key }).last }
   # The new ones went up behind the ones that were there.
@@ -271,6 +287,8 @@ platform :ios do
       changed.each do |change|
         change["pictures"].each do |kind, list|
           set = sets[change["language"]].find { |one| one.screenshot_display_type == kind }
+          # A language can be only in the name of the app, which another system of it brought. This version gets it now.
+          texts[:version] << version.create_app_store_version_localization(attributes: { "locale" => change["language"] }) if list["after"].any? && !place.call(:version, change["language"])
           set ||= place.call(:version, change["language"]).create_app_screenshot_set(attributes: { screenshotDisplayType: kind }) if list["after"].any?
           app_store_screenshots(set, list) if set
           UI.message("#{change['language']}: #{kind}, #{list['after'].length}")
@@ -283,11 +301,6 @@ platform :ios do
       finish("It is saved in version #{version.version_string} of the App Store. People see it when that version goes out", "Quedó guardado en la versión #{version.version_string} de la App Store. La gente lo ve cuando esa versión salga")
     end
   rescue StandardError => e
-    # fastlane tells some of these with an error of its own, that has the one of Apple inside.
-    raise unless e.message.match?(/forbidden for security reasons|does not allow this request/i)
-    stop!(
-      "That App Store Connect key can't change the listing of an app. Make another one with the role 'App Manager', in App Store Connect → Users and Access → Integrations.",
-      "Esa llave de App Store Connect no puede cambiar la ficha de una app. Haz otra con el rol «App Manager», en App Store Connect → Usuarios y acceso → Integraciones."
-    )
+    explain_apple!(e, "App Manager")
   end
 end

@@ -476,18 +476,20 @@ check("without the right role, it says which one the key needs", publish("ios", 
 apple!
 APPLE[:closed] = "Team ID: 'AB12CD34EF' is not associated with an active membership. To check your teams membership status, sign in your account on the developer website."
 trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] } })
-check("a membership that ended isn't a role that is missing", trouble.to_s.match?(/membership/i) && !trouble.to_s.include?("App Manager"))
+check("a membership that ended isn't a role that is missing", trouble.to_s.start_with?("The membership of that team in the Apple Developer Program isn't active") && !trouble.to_s.include?("App Manager"))
 
 # The name is of the whole app, so another system that is being reviewed closes it. Its states are the ones of AppInfo.
 apple!
 APPLE[:infos].last.state = "IN_REVIEW"
 APPLE[:locked] = APPLE[:infos].last.names
 trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."], "subtitle" => ["Maps", "Trails"] } })
-check("when the name can't change now, it is known before the first change", !trouble.nil? && page_of("2.4.0", "en-US").description == "Walk." && CALLS.empty?)
+check("when the name can't change now, it is known before the first change", trouble.to_s.include?("none of another system of this app in review. Nothing was published.") && page_of("2.4.0", "en-US").description == "Walk." && CALLS.empty?)
+trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] } })
+check("and what isn't of the name goes out all the same", trouble.nil? && page_of("2.4.0", "en-US").description == "Run.")
 
 apple!
 trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] }, "es-MX" => { "description" => ["Walk.", "Camina \u{1F97E}"] } })
-check("what the App Store doesn't take in a text is said with its language, and not with an error of fastlane", trouble.to_s.include?("es-MX") && !trouble.to_s.include?("An exception has occurred"))
+check("what the App Store doesn't take in a text is said with its language, and not with an error of fastlane", trouble.to_s.start_with?("App Store Connect didn't take the text in es-MX. It says: An attribute value has invalid characters. ") && trouble.to_s.end_with?("Change it, and launch this again."))
 
 apple!
 page_of("2.4.0", "es-MX").keywords = "other"
@@ -501,7 +503,7 @@ check("the ones of the other language keep their order, whatever they are called
 
 apple!
 trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [[W, X, "id:en-US-2"], [W, sum_of("wrong")], { sum_of("wrong") => "wrong" }] } })
-check("when Apple turns one down, what was there is still there", trouble.to_s.include?("IMAGE_INCORRECT_DIMENSIONS") && prints_of("en-US") == [W, X, "en-US-2"])
+check("when Apple turns one down, what was there is still there", trouble.to_s.include?("IMAGE_INCORRECT_DIMENSIONS. What there was stays as it was.") && prints_of("en-US") == [W, X, "en-US-2"])
 
 apple!
 page_of("2.4.0", "en-US").sets.first.app_screenshots = 10.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
@@ -513,7 +515,18 @@ apple!
 page_of("2.4.0", "en-US").sets.first.app_screenshots = 10.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
 files = [*9.times.map { |i| "new #{i}" }, "wrong"].to_h { |text| [sum_of(text), text] }
 trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [all, files.keys, files] } })
-check("with ten of them, one that Apple turns down doesn't leave that device without any", trouble.to_s.include?("IMAGE_INCORRECT_DIMENSIONS") && prints_of("en-US").any?)
+check("with ten of them, one that Apple turns down doesn't leave that device without any", trouble.to_s.include?("IMAGE_INCORRECT_DIMENSIONS. There was no room for it next to the ones of before, so one of those is gone, and the rest stay.") && prints_of("en-US") == files.keys.first(9))
+files = ["wrong", *9.times.map { |i| "new #{i}" }].to_h { |text| [sum_of(text), text] }
+apple!
+page_of("2.4.0", "en-US").sets.first.app_screenshots = 10.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
+publish("ios", version: next_one, pictures: { "en-US" => { KIND => [all, files.keys, files] } })
+check("and when it is the first one, only one of before is gone", prints_of("en-US") == all.drop(1))
+
+apple!
+page_of("2.4.0", "en-US").sets.first.app_screenshots = 8.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
+eight, four = 8.times.map { |i| sum_of("s#{i}") }, 4.times.map { |i| "new #{i}" }.to_h { |text| [sum_of(text), text] }
+trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [eight, [*four.keys, *eight.drop(4)], four] } })
+check("the ones that fit go up together, and the rest one by one", trouble.nil? && prints_of("en-US") == [*four.keys, *eight.drop(4)] && CALLS == ["upload 0.png", "upload 1.png", "delete s0", "upload 2.png", "delete s1", "upload 3.png", "delete s2", "delete s3", "reorder en-US #{KIND}"])
 
 # deliver leaves some of them there twice, up to filling the ten: https://github.com/fastlane/fastlane/issues/30159
 apple!
@@ -525,7 +538,7 @@ check("one that is there twice can stay only once", trouble.nil? && prints_of("e
 apple!
 APPLE[:infos].last.names << Spaceship::ConnectAPI::Name.new(locale: "fr-FR", name: "Sentier")
 trouble = publish("ios", version: next_one, pictures: { "fr-FR" => { KIND => [[], [Y], { Y => "y" }] } })
-check("a language that only the name has gets its screenshots, or says what it is missing", trouble.nil? ? prints_of("fr-FR") == [Y] : !trouble.include?("undefined method"))
+check("a language that only the name has gets its screenshots", trouble.nil? && prints_of("fr-FR") == [Y])
 
 apple!
 trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [[W, X, "id:en-US-2"], [], {}], "APP_IPAD_PRO_3GEN_129" => [[], [Y], { Y => "y" }] } })
