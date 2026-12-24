@@ -13,7 +13,9 @@ import { pipeline } from 'node:stream/promises';
 import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/definition.mjs';
 import { phasesOf, PRESETS } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
+import { codeOf, movedOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
+import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { Store } from './store.mjs';
@@ -30,6 +32,9 @@ const PARALLEL_LIGHT = 3;
 const SLOW = 120_000;
 /** And an AI takes its time to write. */
 const WRITING = 175_000;
+/** What the Mac said last can be a minute old. One that doesn't say it again in this time is like one that is offline. */
+const FRESH = 10_000;
+const LOOK_AGAIN = 'The code changed a moment ago. Look at what goes out now before you say yes';
 const PLATFORMS = ['android', 'ios', 'both'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -40,7 +45,7 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
+const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'going.mjs', 'i18n.mjs', 'lacks.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
 
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -144,10 +149,19 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
   // ── what the web sees ─────────────────────────────────────────────────────
 
+  /** What each key of an app is for, and whether it is on the Mac. */
+  function keysIn({ definition, facts }) {
+    const status = new Map((facts.keys ?? []).map((k) => [k.id, k]));
+    return definition.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, need: k.need, ok: status.get(k.id)?.ok ?? false, missing: status.get(k.id)?.missing ?? [] }));
+  }
+
+  /** What is new in a version while somebody writes it on the Mac, by app: [{ platform, version, branch, how }]. */
+  const writing = new Map();
+
   function appView(app) {
     const { definition: d, facts } = app;
     const last = store.lastByAction(app.id);
-    const status = new Map((facts.keys ?? []).map((k) => [k.id, k]));
+    const answers = store.answers(app.id);
     return {
       id: app.id,
       name: d.name,
@@ -166,9 +180,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       addons: facts.addons ?? [],
       notes: store.notes(app.id, facts.versions?.version),
       olderNotes: store.olderNotes(app.id, facts.versions?.version),
-      keys: d.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, need: k.need, ok: status.get(k.id)?.ok ?? false, missing: status.get(k.id)?.missing ?? [] })),
+      writing: writing.get(app.id) ?? [],
+      keys: keysIn(app),
       actions: d.actions.map((a) => ({
-        id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsFor(d, a, facts.options ?? {}), audience: a.audience,
+        id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsFor(d, a, facts.options ?? {}, answers[a.id]), audience: a.audience,
         confirm: a.confirm, bumps: a.bumps, keys: a.keys, files: a.artifacts.map((f) => f.kind), hidden: a.hidden, phases: phasesOf({ ...d, kind: facts.kind }, a).map(([label]) => label),
         estimateMs: store.estimate(app.id, a.id), last: last[a.id] ?? null,
       })),
@@ -237,20 +252,29 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     if (!app) throw new HttpError(404, `There is no app “${appId}”`);
     const action = app.definition.actions.find((a) => a.id === actionId);
     if (!action) throw new HttpError(404, `${app.definition.name} doesn't have the action “${actionId}”`);
+    // What no other answer solves goes first.
+    if (app.facts.problem) throw new HttpError(409, app.facts.problem);
+    const lacks = lacksOf(whatIsThere(app), action);
+    refuse(lacks);
+    const { versions = {}, options = {}, git = null } = app.facts;
     let values;
     try {
-      const asks = inputsFor(app.definition, action, app.facts.options ?? {});
+      const asks = inputsFor(app.definition, action, options, store.answers(app.id)[action.id]);
       const given = { ...inputs };
-      // The notes that this version already has, unless somebody says others. Of a branch, its version isn't known here.
-      if (!given.branch) for (const input of asks) if (input.type === 'notes') given[input.id] ??= store.notes(app.id, app.facts.versions?.version)[action.platform ?? 'both']?.text;
+      const platform = action.platform ?? 'both';
+      const branch = given.branch && options.branches?.find((one) => [one.value, one.label, one.also].includes(given.branch))?.value;
+      for (const input of asks) {
+        if (input.type !== 'notes' || given[input.id] != null) continue;
+        // Whoever says nothing about what is new expects what there is, and it isn't there yet.
+        const going = (writing.get(app.id) ?? []).some((one) => one.platform === platform && (branch ? one.branch === branch : one.version === (versions.version ?? '')));
+        if (going) throw new HttpError(409, "What's new is being written now. Wait to read it before it goes out, or publish without it", { writing: true });
+        // The notes that this version already has. Of a branch, its version isn't known here.
+        if (!given.branch) given[input.id] = store.notes(app.id, versions.version)[platform]?.text;
+      }
       values = checkInputs(action, given, asks);
     } catch (error) {
-      if (error instanceof InputError) throw new HttpError(400, error.message);
+      if (error instanceof InputError) throw new HttpError(400, error.message, error.input ? { input: error.input } : {});
       throw error;
-    }
-    if (app.facts.problem) throw new HttpError(409, app.facts.problem);
-    for (const key of appView(app).keys) {
-      if (action.keys.includes(key.id) && !key.ok) throw new HttpError(409, `“${key.label}” is missing${key.hint ? `: ${key.hint}` : key.missing.length ? ` (${key.missing.join(', ')})` : ''}`);
     }
     const same = store.active().find((r) => r.app === app.id && r.action === action.id);
     if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
@@ -259,10 +283,41 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const run = store.addRun({
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
+      // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
+      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id) },
     });
     announceRun(run);
+    // Its answers are the ones that the next one starts from, on any device.
+    announceApp(app.id);
     if (!waits) agent.send({ type: 'wake' });
     return run;
+  }
+
+  const whatIsThere = (app) => ({ system: app.definition.system, keys: keysIn(app), tools: app.facts.tools ?? [] });
+
+  /** What is known to fail doesn't start: it costs minutes to find it out. */
+  function refuse({ keys: [key], tools }) {
+    if (key) throw new HttpError(409, `“${key.label}” is missing${key.hint ? `: ${key.hint}` : key.missing.length ? ` (${key.missing.join(', ')})` : ''}`);
+    if (tools.length) throw new HttpError(409, reasonOf(tools), { missing: tools.map(({ id, label, how = null, link = null }) => ({ id, label, how, link })), install: installOf(tools) });
+  }
+
+  /** The versions of a branch are only on the Mac: they are asked for as soon as there is a job of it. */
+  async function askVersions(run) {
+    if (!run.inputs.branch || !run.asked?.git || !agent.online) return run;
+    const { versions } = await agent.ask('branch', { app: run.app, branch: run.inputs.branch }, FRESH);
+    return announceRun(store.updateRun(run.id, { asked: { ...run.asked, versions: versionsOver(store.app(run.app)?.facts.versions, versions, run.bumps) } }));
+  }
+
+  /**
+   * Whether the code of a job is still the one that this panel was showing, after asking the Mac again. A person says yes
+   * to what they read, and in the meantime somebody can go on working in that folder.
+   */
+  async function stillThere(id, inputs) {
+    if (!agent.online) return true;
+    const look = () => ({ git: codeOf(store.app(id)?.facts ?? {}, inputs) });
+    const seen = look();
+    await agent.ask('sync', {}, FRESH).catch(() => {});
+    return !movedOf(seen, look()).length;
   }
 
   /** The next run the Mac should start, already marked as running, or null. */
@@ -281,6 +336,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       }
       // Its file or its folder isn't right now: it keeps its place until it is, or until it expires.
       if (app.facts.problem) continue;
+      // Something went missing while it waited: it is said now, and not after building for a while.
+      const action = app.definition.actions.find((a) => a.id === run.action);
+      try {
+        if (action) refuse(lacksOf(whatIsThere(app), action));
+      } catch (error) {
+        announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: error.message }));
+        continue;
+      }
       return announceRun(store.updateRun(run.id, { status: 'running', startedAt: now() }));
     }
     return null;
@@ -310,9 +373,16 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return announceRun(updated);
   }
 
-  function approveRun(id) {
-    const run = theRun(id);
-    if (run.status !== 'waiting') throw new HttpError(409, 'It no longer waits for permission');
+  async function approveRun(id) {
+    const waiting = () => {
+      const run = theRun(id);
+      if (run.status !== 'waiting') throw new HttpError(409, 'It no longer waits for permission');
+      return run;
+    };
+    const { app, inputs } = waiting();
+    const same = await stillThere(app, inputs);
+    waiting();
+    if (!same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
     const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now() }));
     agent.send({ type: 'wake' });
     return updated;
@@ -340,17 +410,34 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return { version: of, note };
   }
 
+  /** The ones that are being written now, of one version. */
+  const writingOf = (id, version) => (writing.get(id) ?? []).filter((one) => one.version === version);
+
   /** What changed since the version that people have, as the Mac says it. With `how`, also written and kept. */
-  async function changesFor(id, { platform, branch, since, how, language }) {
-    appIn(id);
+  async function changesFor(id, { platform, branch, since, how, language, version }) {
+    const app = appIn(id);
     const where = platformIn(platform);
     const asked = { app: id, platform: where, branch: branch || null, since: since || null, language: language || null, runs: store.releases(id, where) };
     if (!how) return agent.ask('changes', asked, SLOW);
-    const found = await agent.ask('write', { ...asked, how }, WRITING);
-    const { base, why, count, platform: from } = found;
-    const note = store.setNote(id, String(found.version ?? '').slice(0, 40), where, { text: String(found.text ?? '').slice(0, 4000), writer: found.writer ? String(found.writer).slice(0, 40) : 'list', since: { base, why, count, platform: from } });
-    announceApp(id);
-    return { ...found, note };
+    // Meanwhile whoever has that version in front knows it, on any device: nobody publishes without its text by accident.
+    // Of a branch, only who asks knows the version.
+    const mine = { platform: where, version: branch ? (version == null ? null : versionIn(app, version)) : versionIn(app), branch: asked.branch, how };
+    const tell = (list) => {
+      if (list.length) writing.set(id, list);
+      else writing.delete(id);
+      announceApp(id);
+    };
+    tell([...(writing.get(id) ?? []), mine]);
+    try {
+      const found = await agent.ask('write', { ...asked, how }, WRITING);
+      const { base, why, count, platform: from } = found;
+      // Two branches can be of the same version, and share its text: it stays written from which one it comes.
+      const source = (branch ? (app.facts.options?.branches ?? []).find(({ value }) => value === branch)?.label : app.facts.git?.branch) ?? null;
+      const note = store.setNote(id, String(found.version ?? '').slice(0, 40), where, { text: String(found.text ?? '').slice(0, 4000), writer: found.writer ? String(found.writer).slice(0, 40) : 'list', since: { base, why, count, platform: from, branch: source } });
+      return { ...found, note };
+    } finally {
+      tell((writing.get(id) ?? []).filter((one) => one !== mine));
+    }
   }
 
   async function setPassword(next) {
@@ -595,16 +682,33 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }],
     ['POST', '/api/runs', 'user', async ({ req, who }) => {
       const body = await readJson(req);
+      const request = async () => {
+        const run = requestRun(body, who.kind);
+        return { run: await askVersions(run).catch(() => run) };
+      };
+      const id = String(body.app ?? '');
+      const everyone = store.app(id)?.definition.actions.find((a) => a.id === body.action)?.audience === 'everyone';
+      // A command often comes right after a commit, and it is about that one. In the page, the button of what reaches
+      // everyone is already the yes: it is to what was in front.
+      const same = who.kind === 'web' && !everyone ? true : await stillThere(id, body.inputs);
+      if (who.kind === 'web' && !same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
       try {
-        return { run: requestRun(body, who.kind) };
+        return await request();
       } catch (error) {
-        // A branch made a moment ago isn't in what the Mac said last: it is asked again before saying no.
-        if (error.status !== 400 || !body.inputs?.branch || !agent.online) throw error;
-        await agent.ask('sync');
-        return { run: requestRun(body, who.kind) };
+        // A branch made a moment ago isn't in what the Mac said last, and neither is a program that somebody installed by
+        // hand: it is asked again before saying no.
+        const again = error.extra?.input === 'branch' ? 'sync' : error.extra?.missing ? 'look' : null;
+        if (!again || !agent.online) throw error;
+        await agent.ask(again, {}, SLOW).catch(() => {});
+        return request();
       }
     }],
     ['GET', `/api/runs/${RUN}`, 'user', ({ params: [id] }) => ({ run: theRun(id) })],
+    ['GET', `/api/runs/${RUN}/moved`, 'user', ({ params: [id] }) => {
+      const { app, asked, inputs } = theRun(id);
+      if (!asked?.git?.commit) throw new HttpError(409, "It isn't known which code it was asked with");
+      return agent.ask('moved', { app, commit: asked.git.commit, branch: inputs.branch || null });
+    }],
     ['GET', `/api/runs/${RUN}/log`, 'user', ({ res, url, params: [id] }) => {
       const found = store.log(id, Math.max(0, Number(url.searchParams.get('from')) || 0));
       if (!found) throw new HttpError(404, "That job doesn't exist");
@@ -615,7 +719,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     // accident.
     ['POST', `/api/runs/${RUN}/approve`, 'user', async ({ req, who, params: [id] }) => {
       if (who.kind !== 'web' && (await readJson(req, 4096)).person !== true) throw new HttpError(403, 'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve');
-      return { run: approveRun(id) };
+      return { run: await approveRun(id) };
     }],
     ['POST', `/api/runs/${RUN}/files/${FILE}`, 'user', ({ who, params: [id, name] }) => {
       const artifact = store.artifact(id, name);
@@ -661,7 +765,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['GET', `/api/apps/${APP}/branch`, 'user', ({ url, params: [id] }) => agent.ask('branch', { app: id, branch: String(url.searchParams.get('ref') ?? '').slice(0, 300) })],
     ['GET', `/api/apps/${APP}/notes`, 'user', ({ url, params: [id] }) => {
       const version = versionIn(appIn(id), url.searchParams.get('version'));
-      return { version, notes: store.notes(id, version) };
+      const going = writingOf(id, version);
+      return { version, notes: store.notes(id, version), ...(going.length ? { writing: going } : {}) };
     }],
     ['PUT', `/api/apps/${APP}/notes`, 'user', async ({ req, params: [id] }) => keepNote(id, await readJson(req))],
     ['POST', `/api/apps/${APP}/changes`, 'user', async ({ req, params: [id] }) => changesFor(id, { ...(await readJson(req)), how: null })],
@@ -671,6 +776,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }],
     ['POST', '/api/ai', 'user', async ({ req }) => agent.ask('ai', { writer: String((await readJson(req)).id ?? '').slice(0, 40) })],
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
+    // Whoever is about to press a button reads how the folder is: they don't wait for the next minute.
+    ['POST', '/api/refresh', 'user', () => (agent.online ? agent.ask('sync', {}, FRESH) : { ok: false })],
 
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
     ['POST', '/mac/password', 'mac', async ({ req }) => {

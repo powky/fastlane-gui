@@ -75,6 +75,12 @@ function search(text, { fixed, shapes }) {
   return text;
 }
 
+/**
+ * The places, inside of one of our texts, of what isn't ours: a branch, a commit, the name that somebody gave to
+ * something. Each one is a character that nobody writes, so a text is translated whole and they aren't: see `pieces`.
+ */
+export const SLOTS = Array.from({ length: 6 }, (_, i) => String.fromCharCode(0xe000 + i));
+
 /** The same text in the language in use, or as it is when it isn't one of ours. */
 export function t(text) {
   const table = TABLES[current];
@@ -89,3 +95,12 @@ export function t(text) {
   }
   return machine(found);
 }
+
+/**
+ * A text with things inside, `{ text, data }`, in pieces and in the order of the language in use: ours, translated, and
+ * each thing as `show` leaves it.
+ */
+export const pieces = ({ text, data = [] }, show = (one) => one) =>
+  t(text).split(/([\ue000-\ue005])/).filter(Boolean).map((part) => (SLOTS.includes(part) ? show(data[SLOTS.indexOf(part)]) : part));
+/** The same, as one text. A plain one is only translated. */
+export const written = (phrase) => (typeof phrase === 'string' ? t(phrase) : pieces(phrase).join(''));

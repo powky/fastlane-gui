@@ -8,10 +8,11 @@ import path from 'node:path';
 import { buildCommand, checkInputs, inputsFor } from '../shared/definition.mjs';
 import { PLATFORM } from '../shared/format.mjs';
 import { language } from '../shared/i18n.mjs';
+import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { addonsEnv } from './addons.mjs';
 import { expand, writeFile } from './config.mjs';
-import { versionsIn, versionsNow } from './facts.mjs';
+import { toolsOf, versionsIn, versionsNow } from './facts.mjs';
 import { branchesOf, gitOf, headOf, repositoryOf } from './git.mjs';
 import { recipeCommand } from './recipe-run.mjs';
 
@@ -31,6 +32,9 @@ export async function planRun({ app, action, given, dir, base, env: terminal, qu
     if (recipe && own) throw new Error(`Couldn't read that project: ${error.message}`);
     return null;
   });
+  // The panel already looked at it, with what this Mac said last. Here is where it is known.
+  const lacking = lacksOf({ system: app.system, tools: toolsOf(app, project, toolbox) }, action).tools;
+  if (lacking.length) throw new Error(reasonOf(lacking));
   const branches = own ? await branchesOf(folder, { server: last.server }) : [];
   const inputs = checkInputs(action, given, inputsFor(app, action, { ...project?.options, branches }));
 

@@ -5,6 +5,7 @@
 // asked at any time is its history, which with these options runs nothing.
 
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -24,11 +25,41 @@ function run(folder, args, options = {}) {
   });
 }
 
+/** Of what isn't committed, how many files are said by their name. */
+const MOST_NAMES = 12;
+
+/** What isn't committed, out of `git status -z`: [{ state, name }]. A rename says its old name apart, right after. */
+function looseIn(status) {
+  const parts = status.split('\0').filter(Boolean);
+  const loose = [];
+  for (let i = 0; i < parts.length; i++) {
+    loose.push({ state: parts[i].slice(0, 2), name: parts[i].slice(3) });
+    if (/[RC]/.test(parts[i].slice(0, 2))) i++;
+  }
+  return loose;
+}
+
+/** What tells whether the uncommitted changes are still the same ones, without reading what is in them. */
+function markOf(folder, loose) {
+  const { top } = repositoryOf(folder) ?? { top: folder };
+  const hash = createHash('sha256');
+  for (const { state, name } of loose.slice(0, 2000)) {
+    const about = fs.statSync(path.join(top, name), { throwIfNoEntry: false });
+    hash.update(`${state} ${name}\0${about ? `${about.size} ${about.mtimeMs}` : ''}\0`);
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+/** Where the code of a folder is: its branch, its commit, and how many changes there are in no commit, with their names. */
 export async function gitOf(folder) {
-  const [branch, head, status] = await Promise.all([run(folder, ['rev-parse', '--abbrev-ref', 'HEAD']), run(folder, ['log', '-1', '--format=%h%x00%s%x00%ct']), run(folder, ['status', '--porcelain'])]);
+  const [branch, head, status] = await Promise.all([run(folder, ['rev-parse', '--abbrev-ref', 'HEAD']), run(folder, ['log', '-1', '--format=%h%x00%s%x00%ct']), run(folder, ['status', '--porcelain', '-z'])]);
   if (!branch || !head) return null;
   const [commit, subject, time] = head.trim().split('\0');
-  return { branch: branch.trim(), commit, subject: printable(subject.slice(0, 200)), committedAt: Number(time) * 1000, changes: status ? status.split('\n').filter(Boolean).length : 0 };
+  const loose = looseIn(status ?? '');
+  return {
+    branch: branch.trim(), commit, subject: printable(subject.slice(0, 200)), committedAt: Number(time) * 1000, changes: loose.length,
+    ...(loose.length ? { files: loose.slice(0, MOST_NAMES).map(({ name }) => printable(name.slice(0, 200))), mark: markOf(folder, loose) } : {}),
+  };
 }
 
 /** The folder with the repository of a project, going up from it, or null. For a worktree, the one they share. */

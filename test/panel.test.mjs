@@ -15,6 +15,7 @@ import { lanesOf } from '../agent/detect.mjs';
 import { hashPassword, isOldHash } from '../server/auth.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
+import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -71,7 +72,7 @@ const DEFINITION = {
 const script = (name, text) => fs.writeFileSync(path.join(project, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
 
 async function newAgent() {
-  const one = new Agent({ config: { url: url(''), token: TOKEN, tunnel: false, grace: 700, queue: QUEUE, projects: [path.join(box, 'dev')] }, base, env: { ...process.env }, confirm: async (title, text) => (asked.push(text), allow), log: () => {} });
+  const one = new Agent({ config: { url: url(''), token: TOKEN, tunnel: false, grace: 700, queue: QUEUE, projects: [path.join(box, 'dev')] }, base, env: programsIn(path.join(box, 'programs')), confirm: async (title, text) => (asked.push(text), allow), log: () => {} });
   one.show = async (file) => shown.push(file);
   await one.start();
   await until(() => one.connected, 'the Mac to connect');
