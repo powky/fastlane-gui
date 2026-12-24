@@ -24,7 +24,7 @@ const ROUTES = [
   [/^\/run\/([\w-]+)$/, runView, () => (!view?.app ? '#/' : appOf(view.app)?.system ? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
-  [/^\/settings$/, settingsView, () => '#/'],
+  [/^\/settings(?:\/(phone|accounts))?$/, settingsView, () => '#/'],
 ];
 
 let view = null;
@@ -57,7 +57,7 @@ function drawShell() {
       return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, raw(app.name)), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
     })),
     item('#/add', path === '/add' || path.startsWith('/new/'), icon('plus'), 'Add an app'),
-    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('gear'), 'Settings'), h('a', { href: guide(), class: 'item', target: '_blank', rel: 'noreferrer', data: { key: 'side-help' } }, icon('help'), 'Help')),
+    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path.startsWith('/settings'), icon('gear'), 'Settings'), h('a', { href: guide(), class: 'item', target: '_blank', rel: 'noreferrer', data: { key: 'side-help' } }, icon('help'), 'Help')),
   );
   const up = back?.();
   swap(

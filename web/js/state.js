@@ -67,6 +67,9 @@ function onMessage(message) {
   } else if (message.type === 'agent') {
     S.agent = message.agent;
     tell({ type: 'agent' });
+  } else if (message.type === 'door') {
+    Object.assign(S, { hasPassword: message.hasPassword, reach: message.reach });
+    tell({ type: 'door' });
   }
 }
 

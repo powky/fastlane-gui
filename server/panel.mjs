@@ -585,7 +585,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       await setPassword(next);
       return closeSessions(() => store.dropOtherSessions(who.session));
     }],
-    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies() })],
+    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies(), reach: reach() })],
     ['DELETE', '/api/sessions/(\\d+)', 'user', ({ params: [id] }) => closeSessions(() => store.dropSession(Number(id)))],
 
     ['GET', '/api/state', 'user', state],
