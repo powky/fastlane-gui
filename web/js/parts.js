@@ -105,7 +105,7 @@ async function cancelRun(run) {
 /** Why a queued run hasn't started. */
 export function waitingFor(run) {
   if (!S.agent.online) return "Starts when your Mac connects, if it's back within 12h";
-  const ahead = firstOf({ id: run.id, app: run.app, place: run.place, stores: run.asked?.stores }, S.active.filter((one) => one.status === 'running'));
+  const ahead = firstOf({ id: run.id, place: run.place, stores: run.asked?.stores }, S.active.filter((one) => one.status === 'running'));
   if (ahead) return `Waiting for “${ahead.label}” in ${appOf(ahead.app)?.name ?? ahead.app} to finish`;
   return 'Starting…';
 }

@@ -298,7 +298,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
       asked: {
-        versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), stores: talksTo(action),
+        versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), stores: talksTo(app.definition, action),
         // While it waits, the store is asked again: what is old now would only say that it isn't that one any more.
         ...(isStep(action) ? { goes: waits && storeAnswers.isOld(app) ? null : goesOf(app, action, values) } : {}),
       },
@@ -373,7 +373,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (run.status !== 'queued') continue;
       if (run.place === 'mac' && running.some((r) => r.place === 'mac')) continue;
       if (run.place !== 'mac' && running.filter((r) => r.place !== 'mac').length >= PARALLEL_LIGHT) continue;
-      if (firstOf({ id: run.id, app: run.app, place: run.place, stores: run.asked?.stores }, running)) continue;
+      if (firstOf({ id: run.id, place: run.place, stores: run.asked?.stores }, running)) continue;
       const app = store.app(run.app);
       if (!app) {
         announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: 'The app is no longer in the panel.' }));

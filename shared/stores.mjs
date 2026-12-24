@@ -43,14 +43,14 @@ const storeOf = (recipe) => Object.keys(STEPS).find((platform) => STEPS[platform
 export const isStep = (action) => storeOf(action?.recipe) !== null;
 
 /**
- * The stores that an action talks to, to publish something or only to look: ['android'], ['ios'], both or none. What only
- * signs a file talks to none. Of a lane of theirs that publishes, only its platform is known.
+ * The stores that an action of an app talks to, to publish something or only to look, each with the app that it is there:
+ * ['android com.example.trail']. What only signs a file talks to none. Of a lane of theirs that publishes, only its platform
+ * is known.
  */
-export function talksTo({ recipe = null, group = null, platform = null } = {}) {
+export function talksTo({ id, packages }, { recipe = null, group = null, platform = null }) {
   const known = Object.hasOwn(RECIPES, recipe ?? '') ? RECIPES[recipe] : null;
-  if (known) return known.needs.includes('google') ? ['android'] : known.needs.includes('apple') && known.group === 'release' ? ['ios'] : [];
-  if (group !== 'release') return [];
-  return ['android', 'ios'].includes(platform) ? [platform] : ['android', 'ios'];
+  const both = known ? { android: known.needs.includes('google'), ios: known.needs.includes('apple') && known.group === 'release' } : { android: group === 'release' && platform !== 'ios', ios: group === 'release' && platform !== 'android' };
+  return ['android', 'ios'].filter((one) => both[one]).map((one) => `${one} ${packages?.[one] ?? id}`);
 }
 
 const STATUS = ['completed', 'inProgress', 'halted', 'draft'];

@@ -429,18 +429,21 @@ test('what goes first on the Mac is said: until then the folder can change', () 
 
 test('and so is what goes first in a store, whatever it does there', () => {
   // A build for the testers, that is going, and one that nobody has allowed yet.
-  const active = [{ id: 'a', app: 'trail', label: 'Closed testing', place: 'mac', status: 'running', asked: { stores: ['android'] } }, { id: 'b', app: 'trail', label: 'Later', place: 'mac-light', status: 'waiting', asked: { stores: ['ios'] } }];
-  const first = (one) => firstOf({ place: 'mac-light', app: 'trail', ...one }, active)?.id ?? null;
-  assert.deepEqual([first({ stores: ['android'] }), first({ stores: ['android', 'ios'] }), first({ stores: ['ios'] }), first({ stores: [] }), first({ app: 'orchard', stores: ['android'] }), first({ id: 'a', stores: ['android'] })], ['a', 'a', null, null, null, null]);
+  const [play, connect, other] = ['android com.example.trail', 'ios com.example.trail', 'android com.example.orchard'];
+  const active = [{ id: 'a', app: 'trail', label: 'Closed testing', place: 'mac', status: 'running', asked: { stores: [play] } }, { id: 'b', app: 'trail', label: 'Later', place: 'mac-light', status: 'waiting', asked: { stores: [connect] } }];
+  const first = (stores, id = null) => firstOf({ id, place: 'mac-light', stores }, active)?.id ?? null;
+  assert.deepEqual([first([play]), first([play, connect]), first([connect]), first([other]), first([]), first(undefined), first([play], 'a')], ['a', 'a', null, null, null, null, null]);
   // One that is still in the queue goes first only if it was there before.
-  const [mine, queued] = [{ id: 'm', app: 'trail', place: 'mac-light', status: 'waiting', asked: { stores: ['android'] } }, { ...active[0], status: 'queued' }];
-  const before = (list, id = 'm') => firstOf({ id, place: 'mac-light', app: 'trail', stores: ['android'] }, list)?.id ?? null;
+  const [mine, queued] = [{ id: 'm', app: 'trail', place: 'mac-light', status: 'waiting', asked: { stores: [play] } }, { ...active[0], status: 'queued' }];
+  const before = (list, id = 'm') => firstOf({ id, place: 'mac-light', stores: [play] }, list)?.id ?? null;
   assert.deepEqual([before([queued, mine]), before([mine, queued]), before([queued], null)], ['a', null, 'a']);
-  assert.equal(written(aheadOf({ app: 'trail', place: 'mac-light', stores: ['android'], takes: false }, active, () => 'Trail')), '“Closed testing” in Trail goes first. This starts when it ends.');
-  // Without the ready-made one, a lane that publishes can be for both.
-  const talks = (one) => talksTo(one).join(' ');
-  assert.deepEqual([talks({ recipe: 'google-play' }), talks({ recipe: 'google-play-listing' }), talks({ recipe: 'google-play-status' }), talks({ recipe: 'testflight' }), talks({ recipe: 'app-store-release' })], ['android', 'android', 'android', 'ios', 'ios']);
-  assert.deepEqual([talks({ recipe: 'android-build' }), talks({ recipe: 'ios-build' }), talks({ recipe: 'apple-device' }), talks({ group: 'checks' }), talks({ group: 'release' }), talks({ group: 'release', platform: 'ios' })], ['', '', '', '', 'android ios', 'ios']);
+  assert.equal(written(aheadOf({ place: 'mac-light', stores: [play], takes: false }, active, () => 'Trail')), '“Closed testing” in Trail goes first. This starts when it ends.');
+  // The same app can be twice in the panel, from two folders. Without the ready-made one, a lane that publishes can be for both stores.
+  const talks = (action, app = { id: 'trail', packages: { android: 'com.example.trail', ios: 'com.example.trail' } }) => talksTo(app, action);
+  for (const recipe of ['google-play', 'google-play-listing', 'google-play-status', 'google-play-rollout']) assert.deepEqual(talks({ recipe }), [play], recipe);
+  for (const recipe of ['testflight', 'app-store-release', 'app-store-listing']) assert.deepEqual(talks({ recipe }), [connect], recipe);
+  for (const action of [{ recipe: 'android-build' }, { recipe: 'ios-build' }, { recipe: 'apple-device' }, { group: 'checks' }]) assert.deepEqual(talks(action), [], JSON.stringify(action));
+  assert.deepEqual([talks({ group: 'release' }), talks({ group: 'release', platform: 'ios' }), talks({ group: 'release', platform: 'both' }, { id: 'x', packages: {} })], [[play, connect], [connect], ['android x', 'ios x']]);
 });
 
 test('at the terminal a person reads the same before saying yes, and reads it again if it changes meanwhile', { skip: !HAS_TERMINAL && 'there is no terminal here' }, async () => {

@@ -230,7 +230,7 @@ test('while a job of an app is talking to Google Play, the next one waits for it
   assert.equal(lane, 'app_store_release');
   // And the queue says which one it waits for.
   const { status, asked: about, place } = active.find((run) => run.id === second);
-  assert.deepEqual([status, about.stores, firstOf({ id: second, app: 'shop', place, stores: about.stores }, active)?.id], ['queued', ['android'], first]);
+  assert.deepEqual([status, about.stores, firstOf({ id: second, place, stores: about.stores }, active)?.id], ['queued', ['android com.example.shop'], first]);
   asked();
 });
 

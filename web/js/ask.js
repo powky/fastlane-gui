@@ -143,7 +143,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   /** What can go wrong, or make it wait. It doesn't stop anybody. */
   function drawRemarks() {
     const { maybe } = lacksOf(now, action);
-    const ahead = aheadOf({ app: app.id, place: action.where, stores: talksTo(action), takes: withCode && !values.branch }, S.active, (id) => appOf(id)?.name ?? id);
+    const ahead = aheadOf({ place: action.where, stores: talksTo(app, action), takes: withCode && !values.branch }, S.active, (id) => appOf(id)?.name ?? id);
     const said = (...content) => h('p', { class: 'note' }, ...content);
     swap(remarks,
       action.confirm && !app.system && !USUAL.has(action.confirm) && said(action.confirm),

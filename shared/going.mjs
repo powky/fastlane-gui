@@ -146,10 +146,10 @@ export const stampOf = (code) => (code ? [code.branch, code.commit?.slice(0, 7),
  * draft of whoever was in it, and a version could go to Apple with half of its screenshots. `stores` are the ones that it talks
  * to: see `talksTo` in stores.mjs.
  */
-export function firstOf({ id = null, app = null, place, stores = [] }, active) {
+export function firstOf({ id = null, place, stores = [] }, active) {
   const mine = active.findIndex((one) => one.id === id);
   const isBefore = (one, i) => one.id !== id && (one.status === 'running' || (one.status === 'queued' && (mine < 0 || i < mine)));
-  const isInTheWay = (one) => (place === 'mac' && one.place === 'mac') || (one.app === app && (one.asked?.stores ?? []).some((store) => stores.includes(store)));
+  const isInTheWay = (one) => (place === 'mac' && one.place === 'mac') || (one.asked?.stores ?? []).some((store) => stores.includes(store));
   return active.find((one, i) => isBefore(one, i) && isInTheWay(one)) ?? null;
 }
 
@@ -157,8 +157,8 @@ export function firstOf({ id = null, app = null, place, stores = [] }, active) {
  * What goes before a job, said, or null. What goes out is the folder at the moment that it starts, and until then it can
  * change. `active` are the jobs that there are, and `nameOf` says the name of an app.
  */
-export function aheadOf({ id = null, app = null, place, stores = [], takes }, active, nameOf) {
-  const first = firstOf({ id, app, place, stores }, active);
+export function aheadOf({ id = null, place, stores = [], takes }, active, nameOf) {
+  const first = firstOf({ id, place, stores }, active);
   if (!first) return null;
   return { text: takes ? `“${A}” in ${B} goes first. This starts when it ends, with your folder as it is then.` : `“${A}” in ${B} goes first. This starts when it ends.`, data: [t(first.label), t(nameOf(first.app))] };
 }
@@ -187,7 +187,7 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
     ].filter(Boolean),
     moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : step && asked?.goes && versionThatGoes(app.stores, action.recipe, run.inputs) !== versionName(asked.goes) ? [{ text: `The version was ${A}.`, data: [versionName(asked.goes)] }] : [],
     commit: asked?.git && code && !sameCommit(asked.git.commit, code.commit) ? code.commit : null,
-    ahead: aheadOf({ id: run.id, app: run.app, place: run.place, stores: asked?.stores, takes: takes && !ofBranch }, active, nameOf),
+    ahead: aheadOf({ id: run.id, place: run.place, stores: asked?.stores, takes: takes && !ofBranch }, active, nameOf),
     // Of what takes a version further in a store, what is in front is that version: '' when nobody knows which one it is.
     seen: takes ? stampOf(app && codeOf(app, run.inputs)) : step ? versionThatGoes(app.stores, action.recipe, run.inputs) : '',
   };
