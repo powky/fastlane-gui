@@ -10,6 +10,7 @@ import path from 'node:path';
 import { appStore } from '../agent/apple.mjs';
 import { withDraft } from '../agent/google.mjs';
 import { inAppStore, inGooglePlay } from '../agent/stores.mjs';
+import { cleanStores, pathOf } from '../shared/stores.mjs';
 
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fg-stores-')));
 const write = (name, text) => {
@@ -23,7 +24,8 @@ async function instead(answers, work) {
   const asked = [];
   globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
     asked.push({ method, url: String(url), headers, body: body ? String(body) : '' });
-    const said = answers.find(([address]) => address.test(`${method} ${url}`))?.[1];
+    const answer = answers.find(([address]) => address.test(`${method} ${url}`))?.[1];
+    const said = typeof answer === 'function' ? answer(new URL(url)) : answer;
     if (said instanceof Error) throw said;
     if (method === 'DELETE') return new Response(null, { status: 204 });
     return said?.status ? Response.json(said.body, { status: said.status }) : Response.json(said ?? {});
@@ -116,6 +118,21 @@ test('an answer of Google that is not the one that was expected does not go for 
   assert.deepEqual([tracks, error], [[], null], 'an app without anything yet is not a mistake');
 });
 
+test('what Google is still reviewing, or turned down, reaches nobody yet', async () => {
+  // Since March 2026 it says how each release is: https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases
+  const says = async (state) => {
+    let said;
+    const answers = [
+      ...GOOGLE, [/\/edits\/draft\/tracks$/, { tracks: [{ track: 'production', releases: [{ name: '57 (2.3.0)', versionCodes: ['57'], status: 'inProgress', userFraction: 0.1 }, { name: '55 (2.2.0)', versionCodes: ['55'], status: 'completed' }] }] }],
+      [/\/applications\/com\.example\.app\/tracks\/production\/releases/, { releases: [{ releaseName: '57 (2.3.0)', track: 'production', activeArtifacts: [{ versionCode: 57 }], releaseLifecycleState: `RELEASE_LIFECYCLE_STATE_${state}` }, { releaseName: '55 (2.2.0)', track: 'production', activeArtifacts: [{ versionCode: 55 }], releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_PUBLISHED' }] }],
+    ];
+    await instead(answers, async () => (said = await inGooglePlay('com.example.app', play)));
+    return pathOf('android', cleanStores({ android: said }).android).at(-1).stops[0].says;
+  };
+  assert.equal(await says('PUBLISHED'), 'Reaches 10%');
+  for (const state of ['IN_REVIEW', 'NOT_SENT_FOR_REVIEW', 'APPROVED_NOT_PUBLISHED', 'NOT_APPROVED']) assert.notEqual(await says(state), 'Reaches 10%', state);
+});
+
 const offline = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
 const late = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
 
@@ -155,10 +172,11 @@ const connect = ({ builds = [], uploads = [], versions = [], sent = [], shop = [
     ...more,
     [/itunes/, { results: shop }],
     [/\/v1\/apps\?/, { data: [{ id: '77', attributes: { bundleId: 'com.example.app', name: 'App', primaryLocale: 'en-US' } }] }],
-    [/\/v1\/builds\?/, {
-      data: builds.map(([, build, attributes], i) => ({ type: 'builds', id: `b${i}`, attributes: { version: build, uploadedDate: '2026-12-20T10:00:00-07:00', expired: false, processingState: 'VALID', ...attributes }, relationships: { preReleaseVersion: link('preReleaseVersions', `p${i}`), buildBetaDetail: link('buildBetaDetails', `d${i}`) } })),
+    // The last ones that were uploaded, and no more than the ones that somebody asks for.
+    [/\/v1\/builds\?/, ({ searchParams }) => ({
+      data: builds.slice(0, Number(searchParams.get('limit')) || 50).map(([, build, attributes], i) => ({ type: 'builds', id: `b${i}`, attributes: { version: build, uploadedDate: '2026-12-20T10:00:00-07:00', expired: false, processingState: 'VALID', ...attributes }, relationships: { preReleaseVersion: link('preReleaseVersions', `p${i}`), buildBetaDetail: link('buildBetaDetails', `d${i}`) } })),
       included: builds.flatMap(([version, , , internal, external], i) => [{ type: 'preReleaseVersions', id: `p${i}`, attributes: { version } }, { type: 'buildBetaDetails', id: `d${i}`, attributes: { internalBuildState: internal, externalBuildState: external } }]),
-    }],
+    })],
     [/\/v1\/apps\/77\/buildUploads\?/, { data: uploads.map(([version, build, state, uploadedDate, ...errors]) => ({ type: 'buildUploads', attributes: { cfBundleShortVersionString: version, cfBundleVersion: build, uploadedDate, state: { state, errors: errors.map((description) => ({ code: '90683', description })), warnings: [], infos: [] } } })) }],
     [/\/v1\/apps\/77\/appStoreVersions\?/, {
       data: versions.map(([version, state, attributes, , phased], i) => ({ type: 'appStoreVersions', id: `v${i}`, attributes: { versionString: version, appVersionState: state, releaseType: 'AFTER_APPROVAL', ...attributes }, relationships: { build: link('builds', `vb${i}`), appStoreVersionPhasedRelease: phased ? link('appStoreVersionPhasedReleases', `f${i}`) : { data: null } } })),
@@ -235,6 +253,35 @@ test('what Apple says comes together: builds, versions, when each one was sent, 
     { version: '2.4.0', build: 9, state: 'review', release: 'manual', phased: null, on: null, notes: null, at: Date.parse('2026-12-23T17:20:00Z') },
     { version: '2.2.0', build: 58, state: 'live', release: 'phased', phased: { state: 'active', day: 4 }, on: null, notes: 'Trails', at: Date.parse('2026-11-29T08:00:00Z') },
   ]);
+});
+
+/** The builds that the path offers to send to review. */
+const canGo = async (what) => {
+  const { said } = await inStore(what);
+  return pathOf('ios', cleanStores({ ios: said }).ios).flatMap((place) => place.stops).filter((stop) => stop.next.some((one) => one.recipe === 'app-store-review')).map((stop) => `${stop.version} (${stop.build})`);
+};
+const LIVE = ['2.2.0', 'READY_FOR_DISTRIBUTION', {}, '58'];
+
+test('the one that can be sent to review is the one that the lane sends, however many came after it', async () => {
+  // The lane takes the newest build of the newest version, among all the ones that did not expire. These ones are of a fix.
+  const fixes = Array.from({ length: 10 }, (_, i) => ['2.2.1', `${80 - i}`, { uploadedDate: `2026-12-22T${20 - i}:00:00-07:00` }, 'IN_BETA_TESTING']);
+  assert.deepEqual(await canGo({ builds: [...fixes, ['2.3.0', '61', {}, 'IN_BETA_TESTING']], versions: [LIVE] }), ['2.3.0 (61)']);
+});
+
+test('a version that was turned down for its listing can go again with the same build', async () => {
+  // «Edit the metadata to resolve the issue, and reply to the message from App Review»: https://developer.apple.com/help/app-store-connect/reference/app-information/app-and-submission-statuses
+  assert.deepEqual(await canGo({ builds: [['2.3.0', '61', {}, 'IN_BETA_TESTING']], versions: [['2.3.0', 'METADATA_REJECTED', {}, '61'], LIVE] }), ['2.3.0 (61)']);
+});
+
+test('a version that no store shows does not reach everyone', async () => {
+  // «Accepted and is ready for distribution» is how it stays when the app is not for sale. Where it is, only the shop says.
+  const { said } = await inStore({ versions: [LIVE], shop: [] });
+  assert.notEqual(pathOf('ios', cleanStores({ ios: said }).ios).at(-1).stops[0].says, 'Reaches everyone');
+});
+
+test('a build that is only for the team is not offered to send to review', async () => {
+  // «You can’t submit them for external testing or to customers»: https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers
+  assert.deepEqual(await canGo({ builds: [['2.3.0', '61', { buildAudienceType: 'INTERNAL_ONLY' }, 'IN_BETA_TESTING']], versions: [LIVE] }), []);
 });
 
 test('without knowing when it was sent, or with the shop closed, everything else is still there', async () => {

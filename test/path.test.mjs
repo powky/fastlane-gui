@@ -103,6 +103,21 @@ test('a watch has a path of its own', () => {
   assert.deepEqual(seen('android', play({ production: [release(55)], 'tv:production': [release(9)] })).map(([place]) => place), ['Internal testing', 'Production', 'Production (Android TV)'], 'with only the places that it uses');
 });
 
+test('a staged release of a watch is not raised, stopped or resumed with what moves the one of the phones', () => {
+  // The lane looks for what goes out little by little in «production», and never in «wear:production».
+  for (const status of ['inProgress', 'halted']) {
+    const path = pathOf('android', play({ production: [release(57, 'inProgress', { fraction: 0.2 }), release(55)], 'wear:production': [release(9, status, { fraction: 0.1 }), release(8)] }), NOW);
+    const next = path.find((place) => place.id === 'wear:production').stops.flatMap((stop) => stop.next);
+    assert.deepEqual(next.filter((one) => one.recipe).map((one) => [one.label, one.given.to]), [], `${status}: it would do it to 57, the one of the phones`);
+  }
+});
+
+test('of several that not everyone gets, only the one that the lane takes can be moved', () => {
+  // One that everyone had was stopped, and a newer one goes out over it: https://developers.google.com/android-publisher/tracks
+  const { stops } = pathOf('android', play({ production: [release(58, 'inProgress', { fraction: 0.1 }), release(57, 'halted'), release(55)] }), NOW).at(-1);
+  assert.deepEqual(stops.map((stop) => [stop.build, stop.next.filter((one) => one.recipe).map((one) => one.given.to).join(' ')]), [[58, '25 halt'], [57, ''], [55, '']], 'to resume 57 at 100% would give 58 to everyone');
+});
+
 const build = (number, state = 'ready', more = {}) => ({ version: number >= 60 ? '2.3.0' : '2.2.0', build: number, state, ...more });
 const version = (number, state, more = {}) => ({ version: number >= 60 ? '2.3.0' : '2.2.0', build: number, state, ...more });
 
