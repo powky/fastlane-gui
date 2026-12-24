@@ -9,10 +9,12 @@ import { button, h, icon, raw, swap, toast, write } from '../dom.js';
 import { appIcon, groupLine, LONG, platformTag, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { appOf, S } from '../state.js';
+import { appTop, inTabs } from './app-tabs.js';
 import { busy, commandList, field, foundCard, input, KINDS, needRows, recipePicker, taskPicker } from './form.js';
 
 export function configureView([id]) {
-  const el = h('div', { class: 'page narrow' });
+  const tabs = inTabs();
+  const el = h('div', { class: tabs ? 'page' : 'page narrow' });
   const app = appOf(id);
   if (!app) {
     el.append(h('h1', {}, "That app isn't in the panel"));
@@ -37,8 +39,13 @@ export function configureView([id]) {
     touched();
   };
 
+  /** A section. In tabs its title goes on the side, where there is room to say what it is for. */
+  const part = (label, about, ...content) => (tabs
+    ? h('section', { class: 'part' }, h('div', { class: 'part-about' }, label && h('h2', {}, label), about && h('p', { class: 'sub' }, about)), h('div', { class: 'section steps' }, ...content))
+    : h('section', { class: 'section steps' }, h('h2', {}, label), ...content));
+
   const needs = needRows(draft, touched);
-  const needsSection = h('section', { class: 'section steps' }, h('h2', {}, "What it's published with"), needs.el);
+  const needsSection = part("What it's published with", 'The accounts of the stores and its signature.', needs.el);
   const drawNeeds = () => {
     needs.update(new Set([...app.actions.filter((action) => action.recipe && !removed.has(action.id)).map((action) => action.recipe), ...recipes]));
     needsSection.hidden = needs.empty;
@@ -183,22 +190,29 @@ export function configureView([id]) {
 
   drawNeeds();
   drawFacts();
+  const top = tabs && appTop(id, 'configure');
+  const where = [app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)];
+  const what = tabs ? part('Your project', h('span', {}, ...where), facts) : facts;
+  // In tabs, what it is was already said above: what can be changed goes first, unless something about it is missing.
+  const known = tabs && platforms.every((platform) => draft.packages[platform]);
+  const leave = h('div', { class: 'card row leave' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, 'Take it out of the panel'), h('span', { class: 'sub' }, 'Its folder is not touched and its history stays.')), button('Remove…', { kind: 'stop', small: true, onclick: askToRemove }));
   el.append(
-    h('header', { class: 'page-head' }, appIcon(app, 64), h('div', { class: 'title' }, h('h1', {}, `Configure ${app.name}`), h('p', { class: 'sub' }, app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)))),
-    facts,
+    top ? top.el : h('header', { class: 'page-head' }, appIcon(app, 64), h('div', { class: 'title' }, h('h1', {}, `Configure ${app.name}`), h('p', { class: 'sub' }, ...where))),
+    ...(known ? [] : [what]),
     needsSection,
-    h('section', { class: 'section steps' }, h('h2', {}, 'Actions'), actionList(), more),
-    ...(app.addons.length ? [h('section', { class: 'section steps' }, h('h2', {}, 'Build faster'), h('div', { class: 'card list' }, app.addons.map(({ id: one, on, missing }) =>
+    part(tabs ? 'Change its actions' : 'Actions', 'What each one is called, where it goes and who gets it.', actionList(), more),
+    ...(app.addons.length ? [part('Build faster', 'It changes how it builds, never your project.', h('div', { class: 'card list' }, app.addons.map(({ id: one, on, missing }) =>
       h('div', { class: 'row task' }, h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked: on, onchange: (event) => {
         addons[one] = event.target.checked;
         touched();
       } }), h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, ADDONS[one].label), missing && h('span', { class: 'tag' }, 'not installed')), h('span', { class: 'sub' }, ADDONS[one].description))))))) ] : []),
-    h('section', { class: 'section' }, h('div', { class: 'card row leave' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, 'Take it out of the panel'), h('span', { class: 'sub' }, 'Its folder is not touched and its history stays.')), button('Remove…', { kind: 'stop', small: true, onclick: askToRemove }))),
+    ...(known ? [what] : []),
+    tabs ? part(null, null, leave) : h('section', { class: 'section' }, leave),
     bar,
   );
   // A field that somebody writes in, or a list that changes: whatever it is, now there is something to save.
   needsSection.addEventListener('input', touched);
   facts.addEventListener('input', touched);
   more.addEventListener('input', touched);
-  return { el, title: `Configure ${app.name}`, app: id, update() {} };
+  return { el, title: `Configure ${app.name}`, app: id, update: () => top && top.draw() };
 }

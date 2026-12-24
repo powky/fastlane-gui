@@ -1,5 +1,6 @@
-// One app: what is going on in it, what it can publish, what is new, everything else that it can run, and its history.
-// What is there for later is a line that opens, so what somebody comes for is in sight.
+// One app, all in one page: what is going on in it, what it can publish, what is new, everything else that it can run,
+// and its history. What is there for later is a line that opens, so what somebody comes for is in sight.
+// Its pieces are shared with app-tabs.js, which has the same things in tabs.
 
 import { ADDONS } from '../../shared/addons.mjs';
 import { duration, PLATFORM, STATUS, when } from '../../shared/format.mjs';
@@ -15,7 +16,7 @@ import { inviteLine } from './form.js';
 const GROUPS = [['build', 'Build'], ['ota', 'OTA updates'], ['versions', 'Versions'], ['checks', 'Checks'], ['tests', 'Tests'], ['other', 'Other']];
 
 /** What goes first and big: publishing, or building in an app that doesn't publish from here. */
-function firstGroup(app) {
+export function firstGroup(app) {
   const has = (group) => app.actions.some((action) => !action.hidden && action.group === group);
   return !has('release') && has('build') ? 'build' : 'release';
 }
@@ -40,7 +41,7 @@ function runButton(app, action, kind) {
   return button(label, { icon: label === 'Publish' && kind === 'primary' ? 'up' : 'play', kind, disabled: Boolean(missing.length || app.problem), onclick: () => askToRun(app, action), 'aria-label': `${t(label)}: ${t(action.label)}`, data: { key: `go-${action.id}` } });
 }
 
-function releaseRow(app, action) {
+export function releaseRow(app, action) {
   const missing = missingFor(app, action);
   const version = nextVersion(app, action);
   const details = [
@@ -63,8 +64,11 @@ function releaseRow(app, action) {
   );
 }
 
-function commandRow(app, action) {
+/** One line of everything else. With `tidy`, taking another branch goes first: hidden, it leaves no gap before the button. */
+export function commandRow(app, action, { tidy = false } = {}) {
   const missing = missingFor(app, action);
+  const last = lastLineOf(action);
+  const elsewhere = !asksFirst(action) && action.inputs.some((input) => input.type === 'branch') && button('', { icon: 'branch', kind: 'ghost', title: 'Run it on another branch', 'aria-label': `${t('Run it on another branch')}: ${t(action.label)}`, onclick: () => askToRun(app, action, null, { ask: true }) });
   return h(
     'div',
     { class: 'row command' },
@@ -76,14 +80,12 @@ function commandRow(app, action) {
       action.description ? h('p', { class: 'sub' }, action.description) : !action.recipe && h('code', { class: 'mono' }, raw(action.command)),
       missing.length > 0 && missingLine(missing),
     ),
-    h('div', { class: 'side' }, lastLineOf(action),
-      !asksFirst(action) && action.inputs.some((input) => input.type === 'branch') && button('', { icon: 'branch', kind: 'ghost', title: 'Run it on another branch', 'aria-label': `${t('Run it on another branch')}: ${t(action.label)}`, onclick: () => askToRun(app, action, null, { ask: true }) }),
-      runButton(app, action, 'quiet')),
+    h('div', { class: 'side' }, tidy ? [elsewhere, last] : [last, elsewhere], runButton(app, action, 'quiet')),
   );
 }
 
 /** The programs that the app needs and are not on the Mac, with the button that installs them. */
-function toolsCard(app) {
+export function toolsCard(app) {
   const missing = app.tools.filter((tool) => tool.missing);
   if (!missing.length) return null;
   const install = (tool) => tool.installs && S.mac?.actions.find((action) => action.id === `install-${tool.id}`);
@@ -98,7 +100,7 @@ function toolsCard(app) {
 }
 
 /** The ways to build it faster that it doesn't use yet, behind one line. One that isn't wanted doesn't come back. */
-function addonsCard(app) {
+export function addonsCard(app) {
   const offered = app.addons.filter((addon) => !addon.on && !addon.dismissed);
   if (!offered.length) return null;
   const change = async (id, on, control) => {
@@ -126,7 +128,7 @@ function addonsCard(app) {
 }
 
 /** What is new in the version that goes out next, for each store that the app goes to. */
-function newsSection() {
+export function newsSection() {
   const title = h('h2', {});
   const help = h('p', { class: 'sub' });
   const tabs = h('div', { class: 'tabs' });
@@ -183,6 +185,40 @@ function newsSection() {
     save: () => box?.save(),
   };
 }
+
+/** What it is right now: its version, the last build of each platform, and the code that a build would take. */
+export function factsOf(app) {
+  const v = app.versions;
+  const { git } = app;
+  const cell = (label, value, note) => h('div', {}, h('dt', {}, label), h('dd', {}, h('span', { class: 'value num' }, value ?? '—'), note && h('span', { class: 'sub' }, note)));
+  return [
+    app.problem && h('p', { class: 'problem' }, app.problem),
+    h(
+      'dl',
+      {},
+      cell('Version', v.version, v.runtime && v.runtime !== v.version && `runtime ${v.runtime}`),
+      ['android', 'ios'].map((platform) => {
+        // Only what publishes raises the number.
+        const raises = app.actions.some((action) => action.bumps.includes(platform));
+        return (v[platform] != null || raises) && cell(PLATFORM[platform], v[platform], raises && (v[platform] != null ? `next is ${v[platform] + 1}` : 'no number yet'));
+      }),
+      git && h('div', { class: 'wide' }, h('dt', {}, 'Code', h('span', { class: 'only-wide' }, ' on your Mac')), h('dd', {}, h('span', { class: 'value mono' }, raw(git.branch)), h('span', { class: 'sub' }, h('span', { class: 'mono' }, raw(git.commit?.slice(0, 7))), git.subject && raw(` ${git.subject}`)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`))),
+    ),
+  ];
+}
+
+/** When everything is there it is said once. What is missing says it each action that needs it. */
+export const keysReady = (app) => app.keys.length > 0 && app.keys.every((key) => key.ok) && h('span', { class: 'key ready', title: app.keys.map((key) => t(key.label)).join(', ') }, icon('check'), 'Accounts and signing ready');
+
+/** The address to invite in Play Console, until something went well there once. */
+export function inviteCard(app) {
+  const google = S.accounts.find((a) => a.type === 'google' && a.id === app.setup?.google);
+  // Only what went well once has an estimate, even if the last time it didn't.
+  const never = !app.actions.some((a) => ['google-play', 'google-play-status'].includes(a.recipe) && (a.last?.status === 'ok' || a.estimateMs));
+  return google?.email && never && [h('p', { class: 'strong' }, 'Before the first time'), inviteLine(google.email), h('p', { class: 'sub' }, "Only to this app, with “Release apps to testing tracks”. Then run “What's on Google Play” to check it.")];
+}
+
+export const noWayOut = () => h('div', { class: 'empty' }, h('p', {}, 'This app has no way to reach the stores yet.'), h('p', { class: 'sub' }, 'Add one from “Configure”, with “Add more actions”.'));
 
 export function appView([id]) {
   const jobs = jobList({ app: id });
@@ -249,36 +285,14 @@ export function appView([id]) {
         app.links.map((link) => h('a', { class: 'btn ghost small', href: link.url, target: '_blank', rel: 'noreferrer' }, link.label, icon('link')))),
     );
 
-    const v = app.versions;
-    const { git } = app;
-    const cell = (label, value, note) => h('div', {}, h('dt', {}, label), h('dd', {}, h('span', { class: 'value num' }, value ?? '—'), note && h('span', { class: 'sub' }, note)));
-    swap(
-      facts,
-      app.problem && h('p', { class: 'problem' }, app.problem),
-      h(
-        'dl',
-        {},
-        cell('Version', v.version, v.runtime && v.runtime !== v.version && `runtime ${v.runtime}`),
-        ['android', 'ios'].map((platform) => {
-          // Only what publishes raises the number.
-          const raises = app.actions.some((action) => action.bumps.includes(platform));
-          return (v[platform] != null || raises) && cell(PLATFORM[platform], v[platform], raises && (v[platform] != null ? `next is ${v[platform] + 1}` : 'no number yet'));
-        }),
-        git && h('div', { class: 'wide' }, h('dt', {}, 'Code', h('span', { class: 'only-wide' }, ' on your Mac')), h('dd', {}, h('span', { class: 'value mono' }, raw(git.branch)), h('span', { class: 'sub' }, h('span', { class: 'mono' }, raw(git.commit?.slice(0, 7))), git.subject && raw(` ${git.subject}`)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`))),
-      ),
-    );
-
-    // When everything is there it is said once. What is missing says it each action that needs it.
-    swap(keys, app.keys.length > 0 && app.keys.every((key) => key.ok) && h('span', { class: 'key ready', title: app.keys.map((key) => t(key.label)).join(', ') }, icon('check'), 'Accounts and signing ready'));
-    const google = S.accounts.find((a) => a.type === 'google' && a.id === app.setup?.google);
-    // Only what went well once has an estimate, even if the last time it didn't.
-    const never = !app.actions.some((a) => ['google-play', 'google-play-status'].includes(a.recipe) && (a.last?.status === 'ok' || a.estimateMs));
-    swap(inviteBox, google?.email && never && [h('p', { class: 'strong' }, 'Before the first time'), inviteLine(google.email), h('p', { class: 'sub' }, "Only to this app, with “Release apps to testing tracks”. Then run “What's on Google Play” to check it.")]);
+    swap(facts, factsOf(app));
+    swap(keys, keysReady(app));
+    swap(inviteBox, inviteCard(app));
     inviteBox.hidden = !inviteBox.childNodes.length;
     const first = firstGroup(app);
     const actions = app.actions.filter((a) => !a.hidden && a.group === first);
     write(heading, first === 'build' ? 'Build' : 'Publish');
-    swap(releases, actions.length ? actions.map((a) => releaseRow(app, a)) : h('div', { class: 'empty' }, h('p', {}, 'This app has no way to reach the stores yet.'), h('p', { class: 'sub' }, 'Add one from “Configure”, with “Add more actions”.')));
+    swap(releases, actions.length ? actions.map((a) => releaseRow(app, a)) : noWayOut());
     drawCommands();
   }
 

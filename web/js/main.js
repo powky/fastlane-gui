@@ -8,6 +8,7 @@ import { appIcon, macLine } from './parts.js';
 import { appOf, connect, listen, S } from './state.js';
 import { addView, newView } from './views/add.js';
 import { appView } from './views/app.js';
+import { inTabs, tabsView } from './views/app-tabs.js';
 import { configureView } from './views/configure.js';
 import { homeView } from './views/home.js';
 import { loginView } from './views/login.js';
@@ -16,10 +17,10 @@ import { applyTheme, settingsView } from './views/settings.js';
 
 const ROUTES = [
   [/^\/?$/, homeView, null],
-  [/^\/app\/([a-z0-9-]+)$/, appView, () => '#/'],
+  [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, (which) => (inTabs() ? tabsView : appView)(which), () => '#/'],
   // «edit» is what it was called before.
-  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)$/, configureView, (id) => `#/app/${id}`],
-  [/^\/run\/([\w-]+)$/, runView, () => (view?.app ? `#/app/${view.app}` : '#/')],
+  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
+  [/^\/run\/([\w-]+)$/, runView, () => (view?.app ? cameFrom.get(view.app) ?? `#/app/${view.app}` : '#/')],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
   [/^\/settings$/, settingsView, () => '#/'],
@@ -33,6 +34,8 @@ const bar = h('header', { class: 'bar' });
 const main = h('main', { id: 'main', tabindex: '-1' });
 /** How far down each screen was, to find it like that when coming back. */
 const places = new Map();
+/** The tab of each app that was open last: a run goes back to it. */
+const cameFrom = new Map();
 let here = null;
 let returning = false;
 globalThis.navigation?.addEventListener('navigate', (event) => (returning = event.navigationType === 'traverse'));
@@ -74,17 +77,19 @@ function go() {
   const isBack = here !== null && (returning || back?.() === `#${path}`);
   returning = false;
   const first = here === null;
+  const byTab = Boolean(document.activeElement?.closest('.app-tabs'));
   here = null;
   view?.dispose?.();
   const [found, make, up] = route ?? [[], homeView, null];
   back = up && (() => up(...found.slice(1)));
   view = make(found.slice(1));
+  if (/^\/app\/[^/]+(\/(actions|history))?$/.test(path)) cameFrom.set(view.app, `#${path}`);
   main.replaceChildren(view.el);
   scrollTo(0, isBack ? places.get(path) ?? 0 : 0);
   here = path;
   drawShell();
   // Whoever goes with the keyboard, or listens to the page, goes on from the new screen.
-  if (!first) main.focus({ preventScroll: true });
+  if (!first) ((byTab && main.querySelector('.app-tabs [aria-current]')) || main).focus({ preventScroll: true });
   // On a phone the bar takes the title when the one of the page goes out of sight.
   heading.disconnect();
   bar.classList.remove('scrolled');

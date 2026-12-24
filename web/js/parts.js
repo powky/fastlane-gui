@@ -232,8 +232,9 @@ export function runRow(run, { showApp = true } = {}) {
 
 const MAIN_GROUPS = 'release,build,ota,versions';
 
-/** The history of an app, or of all of them, that grows as runs end. It starts with a few, and brings more when asked. */
-export function historyList({ app = null, first = 10 } = {}) {
+/** The history of an app, or of all of them, that grows as runs end. It starts with a few, and brings more when asked.
+ *  Without `titled` its name is only read aloud, for where something above already says it. */
+export function historyList({ app = null, first = 10, titled = true } = {}) {
   let all = false;
   let runs = null;
   let more = false;
@@ -244,7 +245,7 @@ export function historyList({ app = null, first = 10 } = {}) {
     all = value === 'all';
     fetchPage(first);
   }, 'What to show');
-  const el = h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, 'History'), filter), list, foot);
+  const el = h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', { class: titled ? null : 'sr' }, 'History'), filter), list, foot);
   const fits = (run) => (!app || run.app === app) && (all || MAIN_GROUPS.split(',').includes(run.group));
 
   /** The latest ones, that many, or without a number the ones that come after what is there. */

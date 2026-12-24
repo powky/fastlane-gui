@@ -415,6 +415,50 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .command code { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command .side { all: unset; display: flex; align-items: center; gap: 14px; font-size: 0.8125rem; color: var(--ink-3); }
 
+/* ── an app, in tabs ─────────────────────────────────────────────────────── */
+
+.app-top { display: flex; flex-direction: column; gap: 16px; }
+.app-tabs { position: relative; display: flex; margin: 0 -12px; }
+.app-tabs::before { content: ''; position: absolute; inset: auto 12px 0; height: 1px; background: var(--line-2); }
+.app-tabs a { position: relative; padding: 9px 12px 11px; border-radius: 9px 9px 0 0; color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; transition: color 120ms; }
+.app-tabs a::after { content: ''; position: absolute; inset: auto 12px 0; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
+@media (hover: hover) { .app-tabs a:hover { color: var(--ink); } }
+.app-tabs a:active, .app-tabs [aria-current] { color: var(--ink); }
+.app-tabs [aria-current]::after { background: var(--ink); }
+.tab { display: flex; flex-direction: column; gap: 32px; }
+
+/* The menu opens under its button, and grows from there. */
+.menu { position: absolute; inset: auto; min-width: 220px; margin: 0; padding: 5px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: 0 12px 32px light-dark(rgb(20 23 31 / 0.14), rgb(0 0 0 / 0.5)); transform-origin: top right; opacity: 0; transform: scale(0.97); transition: opacity 120ms ease-out, transform 160ms var(--out), overlay 160ms allow-discrete, display 160ms allow-discrete; }
+.menu:popover-open { opacity: 1; transform: none; }
+@starting-style { .menu:popover-open { opacity: 0; transform: scale(0.97); } }
+.menu a { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 36px; padding: 0 10px; border-radius: 8px; font-weight: 500; }
+.menu a .ic { color: var(--ink-3); }
+@media (hover: hover) { .menu a:hover { background: var(--fill); } }
+.menu a:active { background: var(--fill); }
+.menu a:focus-visible { outline-offset: -2px; }
+
+/* What each part is for goes on its side, and stays there while its actions go by. */
+.parts { display: flex; flex-direction: column; gap: 32px; }
+.part { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px 32px; align-items: start; }
+.part-about { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 3px; padding-top: 13px; }
+/* A command that nobody described goes next to its name: it is short, and there are many. */
+.part .command .main:has(> code:last-child) { flex-direction: row; align-items: baseline; gap: 12px; }
+.part .command code { min-width: 0; }
+.part-about .sub { max-width: 40ch; text-wrap: pretty; }
+.part .fold { border-top: 1px solid var(--line); }
+.btn.all { width: 100%; justify-content: flex-start; min-height: 46px; padding: 0 18px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink-2); }
+@media (hover: hover) { .btn.all:hover:not(:disabled) { background: color-mix(in srgb, var(--fill) 55%, transparent); color: var(--ink); } }
+.btn.all:active:not(:disabled) { transform: none; background: var(--fill); }
+.btn.all:focus-visible { outline-offset: -2px; border-radius: 0 0 var(--radius) var(--radius); }
+/* Taking another branch is for once in a while: with a mouse it shows up on the row that somebody looks at. */
+@media (hover: hover) and (pointer: fine) {
+  .part .command .ghost { opacity: 0; }
+  .part .command:is(:hover, :focus-within) .ghost { opacity: 1; }
+}
+.find { position: relative; margin-left: 232px; }
+.find > .ic { position: absolute; left: 13px; top: 0; bottom: 0; align-items: center; color: var(--ink-3); pointer-events: none; }
+.find input[type='search'] { padding-left: 38px; }
+
 /* ── one run ─────────────────────────────────────────────────────────────── */
 
 .run-page { max-width: 1320px; gap: 22px; }
@@ -580,6 +624,11 @@ dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
 /* ── phones and narrow windows ───────────────────────────────────────────── */
 
 @media (max-width: 1000px) {
+  .part { grid-template-columns: minmax(0, 1fr); }
+  .part-about { position: static; padding-top: 0; }
+  .part-about:empty { display: none; }
+  .part-about .sub { max-width: none; }
+  .find { margin-left: 0; }
   .run-body { grid-template-columns: 1fr; }
   .output { height: 68dvh; }
   .run-body aside .tools { display: none; }
@@ -618,6 +667,16 @@ dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
   .page-head { gap: 14px; }
   .page-head .title { min-width: 0; }
   .links { width: 100%; }
+  .app-top { gap: 8px; }
+  .app-top .page-head { flex-wrap: nowrap; }
+  /* The four of them fit, each one with its share, also in a small phone. */
+  .app-tabs { justify-content: space-between; margin: 0 -16px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; }
+  .app-tabs::before { inset: auto 0 0; }
+  .app-tabs a { flex: 1 1 auto; padding: 11px 4px 12px; text-align: center; white-space: nowrap; }
+  .app-tabs a:focus-visible { outline-offset: -3px; }
+  .app-tabs a::after { inset: auto 8px 0; }
+  .tab { gap: 26px; }
+  .btn.all { padding: 0 14px; }
   .strip > :first-child { order: 0; }
   .only-wide { display: none; }
   /* Where there is no room for the word, its icon is enough. */
@@ -658,6 +717,7 @@ dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
   .release .details { flex-direction: column; gap: 0; text-wrap: balance; }
   .command .side { grid-area: 1 / 2; gap: 6px; }
   .command code { white-space: normal; overflow-wrap: anywhere; }
+  .part .command .main:has(> code:last-child) { display: contents; }
   /* When it last went well is in its history. */
   .release .details a:not(.bad), .command .side > a:not(.btn) { display: none; }
   /* What it is goes in two lines, without a box of its own. The number that comes next is in what publishes it. */
@@ -706,6 +766,10 @@ dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
   dialog .toast:not(.show) { transform: translate(-50%, -12px); }
 }
 
+@media (max-width: 350px) {
+  .app-tabs a { padding-inline: 3px; font-size: 0.8125rem; }
+}
+
 /* A narrow window or a touch screen, however wide: a phone on its side and a tablet are not the desktop either. */
 @media (max-width: 780px), (pointer: coarse) {
   .only-desktop { display: none; }
@@ -723,7 +787,7 @@ dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
 }
 
 @media (pointer: coarse) {
-  .item { min-height: 44px; }
+  .item, .menu a { min-height: 44px; }
   .secret .see { width: 44px; }
   .btn { min-height: 44px; }
   .btn.small { min-height: 38px; }
