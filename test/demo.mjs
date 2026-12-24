@@ -6,6 +6,7 @@
 //   PAUSE=2            seconds between lines, to see a run go by
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
+//   DEMO_ASLEEP=1      the Mac goes to sleep once everything is there, to see the pages without it
 //   DEMO_FIRST=1       the first day: one app that only gets built, and no account in any store
 //   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
 //   DEMO_LAN=container as one in Docker, which is open to the network and doesn't know its own address
@@ -442,6 +443,10 @@ while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50))
 panel.store.orderApps(['trail', 'roast', ...(BIG ? ['harbor'] : [])]);
 // Somebody already looked at each app, so the list knows what is going on in the stores.
 await Promise.all(definitions.map(({ id }) => fetch(`http://127.0.0.1:${PORT}/api/apps/${id}/stores`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })));
+if (process.env.DEMO_ASLEEP) {
+  await agent.stop();
+  while (panel.agent.online) await new Promise((resolve) => setTimeout(resolve, 200));
+}
 console.log(`The demo is at http://localhost:${PORT}, and its password is: demo demo demo`);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
