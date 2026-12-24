@@ -135,7 +135,9 @@ function announce({ run, before }) {
 }
 
 async function enter() {
-  root.replaceChildren(h('div', { class: 'shell' }, side, h('div', { class: 'content' }, bar, main)));
+  // With the keyboard, the list of apps is a dozen presses before anything of the page.
+  const skip = button('Skip to the page', { kind: 'primary', small: true, class: 'skip', onclick: () => main.focus() });
+  root.replaceChildren(h('div', { class: 'shell' }, skip, side, h('div', { class: 'content' }, bar, main)));
   main.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'card list' }, [1, 2, 3].map(() => h('div', { class: 'row skeleton' }, h('i'), h('span'))))));
   let started = false;
   listen((change) => {
@@ -166,6 +168,15 @@ whenSignedOut(() => door('Your session ended. Sign in again.'));
 setInterval(() => {
   for (const el of document.querySelectorAll('.ago[data-ts]')) el.textContent = t(when(Number(el.dataset.ts)));
 }, 30_000);
+
+// «/» goes to what looks for something in the page, as in most tools of whoever writes code.
+addEventListener('keydown', (event) => {
+  if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || $('#dialog').open || ['input', 'textarea', 'select'].includes(event.target.localName)) return;
+  const search = [...main.querySelectorAll('input[type="search"]')].find((one) => one.checkVisibility());
+  if (!search) return;
+  event.preventDefault();
+  search.focus();
+});
 
 addEventListener('beforeunload', (event) => view?.unsaved && event.preventDefault());
 

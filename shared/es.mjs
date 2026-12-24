@@ -665,6 +665,7 @@ export const ES = {
   'Leave without saving': 'Salir sin guardar',
   'Release ready': 'Publicación lista',
   'A release needs attention': 'Una publicación necesita atención',
+  'Skip to the page': 'Saltar a la página',
   'Your session ended. Sign in again.': 'Tu sesión terminó. Entra otra vez.',
 
   // web/js/notes.js
