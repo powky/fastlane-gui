@@ -7,7 +7,7 @@ import { aboutFile, answersOf, APK_WARNING, commandOf, forYourAi, nameOfFile, ne
 import { lastLineOf, relevantPart } from '../../shared/phases.mjs';
 import { failureOf, isAsking, waysOf } from '../../shared/troubles.mjs';
 import { api } from '../api.js';
-import { approvalFacts } from '../approval.js';
+import { allowButton, approvalFacts } from '../approval.js';
 import { askToRun } from '../ask.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
 import { terminal, textOf, watch } from '../log.js';
@@ -192,7 +192,7 @@ export function runView([id]) {
       h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && time)),
       waits && [
         h('p', { class: 'note' }, askedFor(run)), approvalFacts(run),
-        h('div', { class: 'buttons' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), button('Allow and publish', { kind: 'danger', onclick: () => api.post(`/api/runs/${id}/approve`).catch((error) => toast(error.message)), data: { key: 'allow' } })),
+        h('div', { class: 'buttons' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), allowButton(run)),
       ],
       run.status === 'running' && !run.note && far.el,
       run.status === 'queued' && h('p', { class: 'note' }, waitingFor(run)),
@@ -380,7 +380,8 @@ export function runView([id]) {
         run.status !== 'waiting' && asked.length > 0 && short('Requested', asked.map((one) => h('span', {}, one))),
         over && !app?.system && answersOf(run, action).map(([label, answer]) => short(label, answer)),
         git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
-        text && fact("What's new", h('span', { class: 'notes' }, raw(text))),
+        // While it waits for a yes, it is with what goes out.
+        text && run.status !== 'waiting' && fact("What's new", h('span', { class: 'notes' }, raw(text))),
         same && fact('The same from a terminal', h('span', { class: 'with-copy' }, commandLine(same), button('Copy', { icon: 'copy', kind: 'ghost', small: true, class: 'tight', 'aria-label': `${t('Copy')}: ${same}`, title: 'Copy', onclick: () => copyText(same, 'Command copied'), data: { key: 'same' } }))),
         run.command && run.command !== '—' && !(over && app?.system) && fact(over ? 'What it started on your Mac' : 'Command', commandLine(run.command)),
       ),

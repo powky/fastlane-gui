@@ -17,6 +17,7 @@ import { ES } from '../shared/es.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES, recipesFor } from '../shared/recipes.mjs';
 import { suggested } from '../shared/tasks.mjs';
+import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -110,7 +111,8 @@ require('node:fs').writeFileSync(process.argv.at(-1), JSON.stringify({ result: {
   ({ port } = server.address());
   socket = http.createServer(panel.handle).on('connection', (connection) => (connection.fromSocket = true));
   await new Promise((resolve) => socket.listen(path.join(base, 'panel.sock'), resolve));
-  agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${tools}:${process.env.PATH}` }, confirm: async () => true, log: () => {} });
+  const programs = programsIn(path.join(box, 'programs'));
+  agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...programs, PATH: `${tools}:${programs.PATH}` }, confirm: async () => true, log: () => {} });
   await agent.start();
   await until(() => agent.connected && agent.toolbox.known?.checkedAt, 'the agent');
   const { code } = await (await fetch(`http://127.0.0.1:${port}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json();

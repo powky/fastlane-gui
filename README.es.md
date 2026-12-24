@@ -80,11 +80,14 @@ cd fastlane-gui
 
 ## Qué hace
 
-- **Publica con un botón** en las pruebas de Google Play y en TestFlight. Antes de empezar te enseña qué versión sale,
-  quién la recibe y de qué commit.
+- **Publica con un botón** en la prueba interna o la cerrada de Google Play, y en TestFlight. Antes de empezar te dice en
+  una frase qué versión sale, desde qué código y a quién le llega. Empieza con lo que elegiste la última vez, en cualquier
+  aparato.
+- **No empieza lo que va a fallar.** Si a tu Mac le falta un programa que esa compilación necesita, el botón lo instala.
 - **La lleva el resto del camino.** La versión que tus testers probaron pasa [a todo el
   mundo](#de-tus-testers-a-todo-el-mundo) en Google Play, o a la revisión de la App Store, sin volver a compilarla.
-  Siempre espera el sí de una persona.
+  Siempre espera el sí de una persona, que antes lee su versión, su commit, lo que no tiene commit y lo que cambió desde
+  que se pidió.
 - **Redacta las novedades** de cada versión [con tus commits](#las-novedades-salen-de-tus-commits) y la IA que ya usas, y
   tú tienes la última palabra.
 - **Se llena solo.** Elige la carpeta de una app: su icono, sus identificadores, su versión, su rama y su firma salen de
@@ -406,7 +409,8 @@ curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | ba
 No hay puerto ni servicio: el comando arranca lo que necesita, y tras media hora sin nada que hacer se cierra. También
 funciona donde no hay systemd, como un contenedor o un runner de CI. `./install.sh --page` trae la página de vuelta.
 
-Lo que llega a todo el mundo sigue necesitando el sí de una persona, en la página o en el teclado: `fastlane-gui approve`.
+Lo que llega a todo el mundo sigue necesitando el sí de una persona, en la página o en el teclado: `fastlane-gui approve`,
+que enseña lo mismo que la página antes de preguntar.
 
 Para actualizarlo todo, `fastlane-gui update`. Para quitarlo, `./install.sh --uninstall`: deja tus datos en
 `~/.fastlane-gui`.

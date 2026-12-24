@@ -5,18 +5,29 @@
 export const NOTES_LIMIT = { android: 500, ios: 4000 };
 const NOTES = { id: 'notes', type: 'notes', label: "What's new", help: 'It goes with this version to Google Play.', max: NOTES_LIMIT.android };
 const IOS_NOTES = { id: 'notes', type: 'notes', label: "What's new", help: 'Your testers see it in TestFlight. It stays with the version, for when you send it to the App Store.', max: NOTES_LIMIT.ios };
-const TRACK = { id: 'track', type: 'choice', label: 'Track', options: [{ value: 'internal', label: 'Internal' }, { value: 'alpha', label: 'Closed' }], default: 'internal' };
+// Each answer says what it means to somebody who never did it: that is what the page shows next to it.
+const TRACK = {
+  id: 'track', type: 'choice', label: 'Where it goes', default: 'internal', options: [
+    { value: 'internal', label: 'Internal testing', help: 'Up to 100 people that you invite. They usually get it in minutes, without waiting for Google to review it.' },
+    { value: 'alpha', label: 'Closed testing', help: 'As many people as you invite, by email or with a Google group. Google reviews it first: it can take hours, and some days in a new app.' },
+  ],
+};
 const FORMAT = {
-  id: 'format', type: 'choice', label: 'File', options: [{ value: 'apk', label: 'APK' }, { value: 'aab', label: 'AAB' }, { value: 'both', label: 'APK and AAB' }], default: 'apk',
-  help: 'An APK installs straight on a phone. An AAB is what Google Play takes.',
+  id: 'format', type: 'choice', label: 'File', default: 'apk', options: [
+    { value: 'apk', label: 'APK', help: 'It installs straight on a phone.' }, { value: 'aab', label: 'AAB', help: "It is what Google Play takes. It doesn't install on a phone." }, { value: 'both', label: 'APK and AAB', help: 'One of each.' },
+  ],
 };
 const PHONES = {
-  id: 'phones', type: 'choice', label: 'Processors', options: [{ value: 'all', label: 'All' }, { value: 'arm64', label: 'arm64 only' }], default: 'all',
-  help: 'With arm64 only it builds much faster and weighs less, and it still runs on any phone from recent years.',
+  id: 'phones', type: 'choice', label: 'For which phones', default: 'all', options: [
+    { value: 'all', label: 'Any phone', help: 'Also the old ones, and emulators. It brings the code of every processor, so it weighs more and takes longer.' },
+    { value: 'arm64', label: 'Recent phones (arm64)', help: 'Only the processor of the phones of recent years. It builds much faster and weighs less.' },
+  ],
 };
 const METHOD = {
-  id: 'method', type: 'choice', label: 'For', options: [{ value: 'ad-hoc', label: 'Registered devices' }, { value: 'development', label: 'Development' }, { value: 'app-store', label: 'The App Store' }], default: 'ad-hoc',
-  help: 'Registered devices are the ones in your Apple Developer account.',
+  id: 'method', type: 'choice', label: 'Who can install it', default: 'ad-hoc', options: [
+    { value: 'ad-hoc', label: 'Registered devices', help: 'The iPhones and iPads that you registered in your Apple Developer account.' }, { value: 'development', label: 'Development', help: 'The same devices, to debug it from Xcode.' },
+    { value: 'app-store', label: 'The App Store', help: 'Nobody by hand: it is the file that App Store Connect takes.' },
+  ],
 };
 
 const PRODUCTION_FROM = {
@@ -29,6 +40,7 @@ const PRODUCTION_FROM = {
 /** How many people each part of a release in stages is. */
 const PARTS = { 5: '5 of every 100 people who have the app.', 10: '10 of every 100 people who have the app.', 25: '1 of every 4 people who have the app.', 50: 'Half of the people who have the app.' };
 const parts = (...all) => all.map((n) => ({ value: String(n), label: `${n}%`, help: PARTS[n] }));
+const partOf = (value) => (value === '100' ? 'everyone' : `${value}% of the people who have the app`);
 const ROLLOUT = {
   id: 'rollout', type: 'choice', label: 'Who gets it', default: '10', options: [...parts(5, 10, 25, 50), { value: '100', label: 'Everyone', help: 'All of them at once.' }],
   help: 'With a percentage, the rest wait until you give it to more: if something is wrong with it, few people have it. When the version before is still going out like that, this one takes its place.',
@@ -64,59 +76,86 @@ const DEVICE = [
   { id: 'udid', type: 'text', label: 'UDID', help: 'The number that only that iPhone has. With it connected to your Mac, open Finder and press on the line under its name until it shows up.', max: 60, required: true },
 ];
 
+const ONLY_YOU = 'Only you. Nothing is uploaded: the file stays here, to download it.';
+
 /**
  * `asks` are the questions that depend on the project: its flavors, its schemes… They only show up when it has more
  * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose. `verb` is
  * what its button says, when it isn't «Publish», «Build» or «Run». `later` is one that makes no sense until testers have a
  * version: an app that is being added doesn't start with it. And the answers to a `fresh` one are of that moment: the next
  * time it doesn't start from them.
+ *
+ * The question before running it says what is about to happen in a sentence (going.mjs), and each one finishes it with its
+ * answers: `leaves` is the file that comes out, `goes` is where a version goes, and `who` is who gets it and when. One that
+ * builds nothing `says` the whole sentence.
  */
 export const RECIPES = {
   'google-play': {
     lane: ['android', 'google_play'], platform: 'android', group: 'release', where: 'mac', audience: 'testers', label: 'Google Play testing',
-    description: 'Builds the bundle, signs it and publishes it to the testing track you choose.', needs: ['google', 'signing'], bumps: ['android'], phases: 'android-release', files: ['aab'], inputs: [TRACK, NOTES],
+    description: 'Builds the bundle, signs it and publishes it to internal or closed testing.', needs: ['google', 'signing'], bumps: ['android'], phases: 'android-release', files: ['aab'], inputs: [TRACK, NOTES],
     asks: ['flavor', 'buildType', 'profile'],
+    goes: ({ track }) => (track === 'alpha' ? 'closed testing on Google Play' : 'internal testing on Google Play'), who: ({ track }) => TRACK.options.find(({ value }) => value === track)?.help,
   },
   testflight: {
     lane: ['ios', 'testflight_beta'], platform: 'ios', group: 'release', where: 'mac', audience: 'testers', label: 'TestFlight',
     description: 'Archives the app, signs it and uploads it to TestFlight.', needs: ['apple'], bumps: ['ios'], phases: 'ios-release', files: ['ipa'], inputs: [IOS_NOTES], asks: ['scheme', 'configuration', 'profile'],
+    goes: () => 'TestFlight', who: () => 'Your team in App Store Connect first, once Apple finishes processing it: a few minutes. You send it to the rest from TestFlight.',
   },
   'android-build': {
     lane: ['android', 'signed_build'], platform: 'android', group: 'build', where: 'mac', audience: null, label: 'Signed Android app',
     description: 'An APK to install by hand, the AAB of Google Play, or both. Signed with your key and without uploading anything.', needs: ['signing'], bumps: [], phases: 'android-build', files: ['apk', 'aab'], inputs: [FORMAT, PHONES],
     asks: ['flavor', 'buildType', 'profile'],
+    leaves: ({ format, phones }) => (phones === 'arm64'
+      ? { apk: 'An APK for recent phones', aab: 'An AAB for Google Play, only for recent phones,', both: 'An APK and an AAB for recent phones' }
+      : { apk: 'An APK for any phone', aab: 'An AAB for Google Play', both: 'An APK for any phone and an AAB for Google Play' })[format],
+    who: () => ONLY_YOU,
   },
   'ios-build': {
     lane: ['ios', 'signed_build'], platform: 'ios', group: 'build', where: 'mac', audience: null, label: 'Signed iOS app',
     description: 'An IPA signed with your team, without uploading anything.', needs: ['apple'], bumps: [], phases: 'ios-build', files: ['ipa'], inputs: [METHOD], asks: ['scheme', 'configuration', 'profile'],
+    leaves: ({ method }) => ({ 'ad-hoc': 'An IPA for your registered devices', development: 'An IPA for development', 'app-store': 'An IPA for the App Store' })[method], who: () => ONLY_YOU,
   },
   'ios-simulator': {
     lane: ['ios', 'simulator_build'], platform: 'ios', group: 'build', where: 'mac', audience: null, label: 'App for the simulator',
     description: 'A .app to drag onto the iOS Simulator. It needs no Apple account.', needs: [], bumps: [], phases: 'ios-simulator', files: ['zip'], inputs: [], asks: ['scheme', 'configuration', 'profile'],
+    leaves: () => 'An app for the simulator', who: () => ONLY_YOU,
   },
   'google-play-status': {
     lane: ['android', 'google_play_status'], platform: 'android', group: 'checks', where: 'mac-light', audience: null, label: "What's on Google Play",
-    description: 'What each track has. It changes nothing, and tells whether the account has access.', needs: ['google'], bumps: [], phases: [], files: [], inputs: [], asks: [], inside: false,
+    description: 'What there is in production and in each kind of testing. It changes nothing, and tells whether the account has access.', needs: ['google'], bumps: [], phases: [], files: [], inputs: [], asks: [], inside: false,
   },
   // The rest of the way, for a version that testers already have. They only talk to the stores: nothing is built.
   'google-play-production': {
     lane: ['android', 'google_play_production'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Release it', label: 'Google Play production',
     description: 'Takes a version from your testers to everyone, or to a part of the people first, without building it again. Google reviews it before it goes out: it usually takes hours, and sometimes days.', needs: ['google'], bumps: [], phases: 'google-production', files: [],
     inputs: [PRODUCTION_FROM, ROLLOUT, { id: 'notes', type: 'text', label: "What's new", help: 'Leave it empty and it goes out with what it already says to your testers.', max: NOTES_LIMIT.android }], asks: [], inside: false, later: true,
+    says: ({ from, rollout }) => `The newest version in ${{ internal: 'internal testing', alpha: 'closed testing', beta: 'open testing' }[from]} goes out on Google Play for ${partOf(rollout)}, once Google reviews it: usually in hours, sometimes in days.`,
   },
   'google-play-rollout': {
     lane: ['android', 'google_play_rollout'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Change', label: 'Staged release on Google Play',
     description: 'Changes how many people get the version that is going out little by little: more of them, everyone, or nobody else.', needs: ['google'], bumps: [], phases: 'google-rollout', files: [], inputs: [ROLLOUT_TO], asks: [], inside: false, later: true, fresh: true,
+    says: ({ to }) => (to === 'halt' ? 'The version that is going out little by little on Google Play stops: nobody else gets it.' : `The version that is going out little by little on Google Play is now for ${partOf(to)}.`),
   },
   'app-store-review': {
     lane: ['ios', 'app_store_review'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Send to review', label: 'App Store review',
     description: 'Sends the newest build of TestFlight to Apple, which looks at every version before it goes to the App Store. It usually takes less than a day.', needs: ['apple'], bumps: [], phases: 'app-store-review', files: [], inputs: [COMES_OUT, REVIEW_NOTES],
     asks: [], inside: false, later: true,
+    says: ({ release }) => ({
+      auto: 'The newest build of TestFlight goes to Apple to be reviewed, usually in less than a day. When they approve it, everyone gets it without you doing anything else.',
+      manual: 'The newest build of TestFlight goes to Apple to be reviewed, usually in less than a day. When they approve it, it waits for you to release it.',
+      phased: 'The newest build of TestFlight goes to Apple to be reviewed, usually in less than a day. When they approve it, it goes out little by little, over 7 days.',
+    })[release],
   },
   'app-store-release': {
     lane: ['ios', 'app_store_release'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Do it', label: 'App Store release',
     description: 'Releases a version that Apple approved and that waits for you. With one that already comes out little by little, it pauses it, resumes it, or gives it to everyone.', needs: ['apple'], bumps: [], phases: 'app-store-release', files: [], inputs: [WHAT],
     asks: [], inside: false, later: true, fresh: true,
+    says: ({ what }) => ({
+      release: 'The version that Apple approved goes out on the App Store.',
+      pause: 'The version that is going out little by little on the App Store is paused: no other phone updates to it.',
+      resume: 'The version that was paused on the App Store goes on, from the day when it was paused.',
+      everyone: 'The version that is going out little by little on the App Store goes to the rest of the phones now.',
+    })[what],
   },
   'apple-device': {
     lane: ['ios', 'apple_device'], platform: 'ios', group: 'build', where: 'mac-light', audience: null, verb: 'Register', label: 'Register an iPhone',

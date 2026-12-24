@@ -2,16 +2,18 @@
 // commits. Either way it stays with the version, so the next build finds it written.
 
 import { locale, t } from '../shared/i18n.mjs';
-import { changeCount, countedFrom, pointName, STORE } from '../shared/notes.mjs';
+import { changeCount, countedFrom, pointName, STORE, writtenElsewhere } from '../shared/notes.mjs';
 import { NOTES_LIMIT } from '../shared/recipes.mjs';
 import { api } from './api.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from './dom.js';
+import { phrase } from './facts.js';
 import { appOf, S } from './state.js';
 
 const SAVE_AFTER = 700;
 /** The panel keeps texts up to here, even if a store takes less. */
 const MOST = 4000;
 
+let made = 0;
 /** What is on its way to the panel: a box that opens meanwhile starts from it. */
 const pending = new Map();
 const keyOf = ({ app, version, platform }) => `${app} ${version} ${platform}`;
@@ -21,10 +23,13 @@ const day = (at) => new Date(at).toLocaleDateString(locale(), { day: 'numeric', 
 /**
  * The box of one version. `given` is a text to start with when the version has none, and `max` what its action takes.
  * Whoever uses it calls `show` to move it, with the texts that there are of that version, `sync` when the panel has
- * news, and `save` before leaving.
+ * news, and `save` before leaving. In a question, `asked`, what there is to say of the text goes before it, which is where
+ * somebody who is about to let it out reads it, and `onChange` hears of anything that changes in it.
  */
-export function notesBox(app, { platform, given = null, max = null, required = false }) {
-  let at = { app: app.id, platform, version: app.versions.version ?? '', branch: null };
+export function notesBox(app, { platform, given = null, max = null, required = false, asked = false, onChange = () => {} }) {
+  let at = { app: app.id, platform, version: app.versions.version ?? '', branch: null, label: null };
+  /** The app as the panel tells it. */
+  let known = app;
   let note = null;
   /** The point to count from, when a person picks it. */
   let since = null;
@@ -33,13 +38,17 @@ export function notesBox(app, { platform, given = null, max = null, required = f
   /** What is being written: where it goes, and how. Somebody may look at another store meanwhile. */
   let writing = null;
   const isHere = (where) => where !== null && ['platform', 'version', 'branch'].every((one) => where[one] === at[one]);
+  /** The one that is writing this same text now, from here, from another box or from another device: the text is of the version. */
+  const writer = (from = known) => (isHere(writing) ? writing : (from.writing ?? []).find((one) => one.platform === at.platform && (one.version === null ? one.branch === at.branch : one.version === at.version)) ?? null);
   let saved = false;
+  /** Somebody tried to go on without a text that is needed. From then on it is said. */
+  let tried = false;
   /** What the box started with. Closing it without touching it leaves everything as it was. */
   let initial = '';
   let timer = null;
 
   const area = h('textarea', {
-    rows: 5, maxlength: MOST, required, 'aria-label': "What's new", placeholder: 'What is new for the people who use the app',
+    rows: 5, maxlength: MOST, required, 'aria-label': "What's new", 'aria-describedby': `news-${++made}`, placeholder: 'What is new for the people who use the app',
     oninput: () => {
       saved = false;
       drawState();
@@ -48,14 +57,16 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     },
     onblur: () => save(),
   });
-  const state = h('p', { class: 'sub', role: 'status' });
+  const state = h('p', { class: 'sub', id: `news-${made}`, role: 'status' });
   const count = h('span', { class: 'count num' });
+  const shared = h('p', { class: 'sub wait shared', hidden: true });
   const problem = h('div', { class: 'note trouble-note', role: 'alert', hidden: true });
   const tools = h('div', { class: 'news-tools' });
   const summary = h('span', {});
   const list = h('div', { class: 'since-list' });
   const changes = h('details', { class: 'how since', ontoggle: (event) => event.target.open && !found && look() }, h('summary', {}, summary, icon('down', 'chevron')), list);
-  const el = h('div', { class: 'news' }, area, h('div', { class: 'news-foot' }, tools, count), state, problem, changes);
+  const foot = (first) => h('div', { class: 'news-foot' }, first, count);
+  const el = h('div', { class: 'news' }, asked ? [state, area, foot(tools), shared] : [area, foot(state), shared, tools], problem, changes);
 
   const limit = () => max ?? NOTES_LIMIT[at.platform] ?? NOTES_LIMIT.android;
   const tooLong = () => (area.value.length > limit() ? `${t(STORE[at.platform])} takes up to ${limit()} characters` : null);
@@ -64,7 +75,7 @@ export function notesBox(app, { platform, given = null, max = null, required = f
   async function save(all = false) {
     clearTimeout(timer);
     const [where, text] = [at, area.value];
-    if (isHere(writing) || text === (note?.text ?? '') || (!all && text === initial)) return;
+    if (writer() || text === (note?.text ?? '') || (!all && text === initial)) return;
     initial = text;
     pending.set(keyOf(where), text);
     try {
@@ -114,7 +125,7 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     trouble = null;
     draw();
     try {
-      const answer = await api.post(`/api/apps/${where.app}/notes/write`, { platform: where.platform, branch: where.branch, since, how });
+      const answer = await api.post(`/api/apps/${where.app}/notes/write`, { platform: where.platform, branch: where.branch, version: where.version, since, how });
       keep(where, answer.note);
       if (isHere(where)) [note, found] = [answer.note, answer];
     } catch (error) {
@@ -148,22 +159,33 @@ export function notesBox(app, { platform, given = null, max = null, required = f
 
   function drawState() {
     const text = area.value.trim();
-    const busy = isHere(writing);
+    const going = writer();
+    const busy = going !== null;
     const long = tooLong();
+    const wrong = long ?? (tried && required && !text ? 'This one is needed' : null);
     const ai = S.ai.label;
+    // The text doesn't move under whoever is typing it, when what is above has less to say.
+    state.style.minHeight = asked && document.activeElement === area ? getComputedStyle(state).height : '';
     write(state, busy
-      ? (writing.how === 'list' || !ai ? 'Reading the commits' : `${ai} is reading the commits and writing. It can take a minute.`)
-      : long ? long
+      ? (going.how === 'list' || !ai ? 'Reading the commits' : `${ai} is reading the commits and writing. It can take a minute.`)
+      : wrong ? wrong
+      : !text && asked ? (ai ? `${ai} can write it from your commits.` : 'It can start from the list of your commits.')
       : !text ? (ai ? `“Collect the changes” reads the commits since the version that people have, and ${ai} writes them up. You have the last word.` : '“Collect the changes” lists the commits since the version that people have.')
       : text !== (note?.text ?? '').trim() ? ''
       : note?.writer === 'list' ? 'These are your commits as they are. Put them in the words of your people.'
       : note?.writer ? `Written by ${note.writer}. Read it before you publish.`
       : saved ? 'Saved' : '');
-    state.classList.toggle('bad', Boolean(long) && !busy);
+    state.classList.toggle('bad', Boolean(wrong) && !busy);
+    area.setAttribute('aria-invalid', String(Boolean(wrong) && !busy));
     count.textContent = `${area.value.length}/${limit()}`;
     count.classList.toggle('bad', Boolean(long));
     area.readOnly = busy;
     area.setAttribute('aria-busy', String(busy));
+
+    // Two branches of the same version share its text, and what is new in one may not be in the other.
+    const other = busy || !text ? null : writtenElsewhere(note, { here: at.branch ? at.label : known.git?.branch, version: at.version, shared: Boolean(at.branch) && at.version === (known.versions.version ?? '') });
+    shared.hidden = !other;
+    if (other) swap(shared, phrase(other, 'b'));
 
     problem.hidden = !trouble;
     if (trouble) {
@@ -177,16 +199,17 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     const from = found ?? note?.since;
     swap(summary, from ? [h('span', {}, countedFrom(from)), raw(' · '), h('span', {}, changeCount(from.count))] : 'See what changed');
     const here = appOf(at.app);
-    const other = !text && ['android', 'ios'].filter((one) => one !== at.platform).map((one) => ({ from: t(STORE[one]), text: here?.notes?.[one]?.text })).find((one) => one.text);
+    const twin = !text && ['android', 'ios'].filter((one) => one !== at.platform).map((one) => ({ from: t(STORE[one]), text: here?.notes?.[one]?.text })).find((one) => one.text);
     const older = !text && here?.olderNotes?.[at.platform];
     swap(
       tools,
-      button(busy ? 'Collecting' : note?.since ? 'Collect them again' : 'Collect the changes', { icon: busy ? 'spinner' : 'commit', small: true, class: busy ? 'busy' : '', disabled: Boolean(writing), onclick: () => collect(ai ? 'ai' : 'list'), data: { key: 'collect' } }),
-      text && !busy && button('Copy', { icon: 'copy', kind: 'ghost', small: true, class: 'tight', onclick: () => copyText(area.value), data: { key: 'copy' } }),
+      button(busy ? 'Collecting' : note?.since ? 'Collect them again' : 'Collect the changes', { icon: busy ? 'spinner' : 'commit', small: true, class: busy ? 'busy' : '', disabled: busy || Boolean(writing), onclick: () => collect(ai ? 'ai' : 'list'), data: { key: 'collect' } }),
+      !asked && text && !busy && button('Copy', { icon: 'copy', kind: 'ghost', small: true, class: 'tight', onclick: () => copyText(area.value), data: { key: 'copy' } }),
       note?.before && !busy && text === (note.text ?? '').trim() && button('Back to the text before', { kind: 'link', small: true, onclick: goBack, data: { key: 'back' } }),
-      other && !busy && button(`Use the one of ${other.from}`, { kind: 'link', small: true, onclick: () => use(other.text) }),
+      twin && !busy && button(`Use the one of ${twin.from}`, { kind: 'link', small: true, onclick: () => use(twin.text) }),
       older && !busy && button(`Use the one of ${older.version}`, { kind: 'link', small: true, onclick: () => use(older.text) }),
     );
+    onChange();
   }
 
   function drawChanges() {
@@ -215,14 +238,14 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     drawChanges();
   }
 
-  /** Moves to another store, version or branch. What was being written stays with the one it was for. */
-  function show(where, known) {
+  /** Moves to another store, version or branch, whose name is `label`. What was being written stays with the one it was for. */
+  function show(where, texts) {
     const next = { ...at, ...where };
     if (['platform', 'version', 'branch'].every((one) => next[one] === at[one])) return;
     save();
     at = next;
     [since, found, trouble, saved] = [null, null, null, false];
-    note = known?.[at.platform] ?? null;
+    note = texts?.[at.platform] ?? null;
     changes.open = false;
     swap(list);
     start();
@@ -238,6 +261,15 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     }
   }
 
+  /** The text of a version that isn't the one of the folder, which the panel doesn't tell with the app. */
+  async function load() {
+    const where = at;
+    const kept = await api.get(`/api/apps/${where.app}/notes?version=${encodeURIComponent(where.version)}`).catch(() => null);
+    if (!kept || where !== at || writer()) return;
+    note = kept.notes[at.platform] ?? null;
+    draw();
+  }
+
   note = app.notes?.[platform] ?? null;
   start();
 
@@ -248,17 +280,32 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     get text() {
       return area.value;
     },
+    /** Whether its text is being written now, from anywhere. */
+    get writing() {
+      return writer() !== null;
+    },
     /** Why it can't go like this, or null. */
     get problem() {
-      return tooLong();
+      return tooLong() ?? (required && !area.value.trim() ? 'This one is needed' : null);
+    },
+    /** Says it next to the text, and goes there. */
+    fail() {
+      tried = true;
+      drawState();
+      area.focus();
     },
     /** The panel has news: another device wrote, the project is in another version, or the AI is another one. */
     sync(now) {
-      if (at.branch) return drawState();
+      const before = writer();
+      // Somebody starts to write it from somewhere else: what was half typed here goes first, and stays aside to go back to it.
+      if (!before && writer(now)) save();
+      known = now;
       const version = now.versions.version ?? '';
-      if (version !== at.version) return show({ version }, now.notes);
+      if (!at.branch && version !== at.version) return show({ version }, now.notes);
+      const ended = before && !writer();
+      if (at.version !== version) return ended ? load() : drawState();
       // What is being written here is newer than what the panel says.
-      if (area.value !== (note?.text ?? '') || isHere(writing)) return drawState();
+      if (isHere(writing) || (!ended && area.value !== (note?.text ?? ''))) return drawState();
       note = now.notes?.[at.platform] ?? null;
       draw();
     },

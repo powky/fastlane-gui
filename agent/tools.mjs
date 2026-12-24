@@ -121,11 +121,12 @@ export function findAndroidSdk(env = process.env) {
   };
 }
 
+const XCODE = /^Xcode.*\.app$/;
 /** Every Xcode of this Mac: [{ developer, version }]. The first is the one in use. */
 export async function findXcodes() {
   if (!MAC) return [];
   const selected = (await run('/usr/bin/xcode-select', ['-p']))?.trim() ?? '';
-  const others = namesIn('/Applications').filter((name) => /^Xcode.*\.app$/.test(name)).sort(newest).map((name) => path.join('/Applications', name, 'Contents/Developer'));
+  const others = namesIn('/Applications').filter((name) => XCODE.test(name)).sort(newest).map((name) => path.join('/Applications', name, 'Contents/Developer'));
   const out = [];
   for (const developer of [...new Set([selected, ...others])]) {
     const version = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)/.exec(readText(path.join(developer, '../version.plist')) ?? '')?.[1];
@@ -162,9 +163,12 @@ export function managed(tool, wanted) {
 const brew = (...packages) => ({ brew: packages });
 const cask = (...packages) => ({ cask: packages });
 
-/** Each program: its name, what it is for, and how Homebrew calls it. `how` is for what nobody can install for you. */
+/**
+ * Each program: its name, what it is for, and how Homebrew calls it. `platform` is the one that needs it, when it isn't
+ * for both, and `how` is for what nobody can install for you.
+ */
 export const TOOLS = {
-  xcode: { label: 'Xcode', what: 'Builds and signs iOS apps', how: 'Install it from the App Store, open it once and accept its license.', link: 'https://apps.apple.com/app/xcode/id497799835' },
+  xcode: { label: 'Xcode', platform: 'ios', what: 'Builds and signs iOS apps', how: 'Install it from the App Store, open it once and accept its license.', link: 'https://apps.apple.com/app/xcode/id497799835' },
   brew: { label: 'Homebrew', what: 'Installs everything else', how: 'Paste in the terminal the command of its page.', link: 'https://brew.sh' },
   git: { label: 'git', what: 'Reads the branch and the commit of each build', command: 'git', install: brew('git') },
   node: { label: 'Node', what: 'Builds the JavaScript of the app', command: 'node', install: brew('node') },
@@ -174,14 +178,14 @@ export const TOOLS = {
   bun: { label: 'Bun', what: 'Installs the packages of the project', command: 'bun', install: brew('oven-sh/bun/bun') },
   fastlane: { label: 'fastlane', what: 'Builds, signs and uploads', command: 'fastlane', install: brew('fastlane') },
   bundler: { label: 'Bundler', what: "Runs the project's own fastlane and CocoaPods", command: 'bundle', install: brew('ruby') },
-  java: { label: 'Java', what: 'Runs Gradle, which builds Android' },
-  'android-sdk': { label: 'Android SDK', what: 'Builds Android apps', link: 'https://developer.android.com/tools/sdkmanager' },
-  'android-tools': { label: 'Android command-line tools', what: 'With them Flutter also checks each bundle', link: 'https://developer.android.com/tools/sdkmanager' },
+  java: { label: 'Java', platform: 'android', what: 'Runs Gradle, which builds Android' },
+  'android-sdk': { label: 'Android SDK', platform: 'android', what: 'Builds Android apps', link: 'https://developer.android.com/tools/sdkmanager' },
+  'android-tools': { label: 'Android command-line tools', platform: 'android', what: 'With them Flutter also checks each bundle', link: 'https://developer.android.com/tools/sdkmanager' },
   flutter: { label: 'Flutter', what: 'Builds Flutter apps', command: 'flutter', install: cask('flutter'), link: 'https://docs.flutter.dev/get-started/install' },
-  cocoapods: { label: 'CocoaPods', what: 'Installs the iOS libraries of the project', command: 'pod', install: brew('cocoapods') },
-  carthage: { label: 'Carthage', what: 'Installs the iOS libraries of the project', command: 'carthage', install: brew('carthage') },
-  xcodegen: { label: 'XcodeGen', what: 'Makes the Xcode project', command: 'xcodegen', install: brew('xcodegen') },
-  tuist: { label: 'Tuist', what: 'Makes the Xcode project', command: 'tuist', install: brew('tuist') },
+  cocoapods: { label: 'CocoaPods', platform: 'ios', what: 'Installs the iOS libraries of the project', command: 'pod', install: brew('cocoapods') },
+  carthage: { label: 'Carthage', platform: 'ios', what: 'Installs the iOS libraries of the project', command: 'carthage', install: brew('carthage') },
+  xcodegen: { label: 'XcodeGen', platform: 'ios', what: 'Makes the Xcode project', command: 'xcodegen', install: brew('xcodegen') },
+  tuist: { label: 'Tuist', platform: 'ios', what: 'Makes the Xcode project', command: 'tuist', install: brew('tuist') },
   ccache: { label: 'ccache', what: 'Remembers the C++ that was already compiled', command: 'ccache', install: brew('ccache') },
 };
 /** Handy, but nothing stops without them. */
@@ -296,15 +300,34 @@ export class Toolbox {
     return Object.keys(TOOLS).filter((id) => (id !== 'xcode' && id !== 'cocoapods') || MAC);
   }
 
-  /** The state of everything that a project needs: [{ id, label, ok, missing, version, … }]. */
-  report(needs) {
+  /** The state of everything that a project of a kind needs: [{ id, label, platform, ok, missing, version, … }]. */
+  report(needs, kind = null) {
     return Object.entries(needs).map(([id, need]) => {
       const state = this.check(id, need);
       // The licenses of the Android SDK are accepted by a person, in a terminal and after reading them.
       const licenses = !state.ok && canInstall(id) && id.startsWith('android-') && !this.known?.android?.licensed;
       const how = licenses ? { how: 'Run this in a terminal of your Mac, where you can read and accept the licenses of the Android SDK: fastlane-gui doctor --fix' } : byHand(id);
-      return { id, label: TOOLS[id].label, what: TOOLS[id].what, installs: canInstall(id) && !licenses, ...how, ...state, missing: !state.ok && !EXTRAS.has(id) };
+      // In Kotlin Multiplatform the iOS app is built with Gradle too.
+      const platform = id === 'java' && kind === 'multiplatform' ? null : TOOLS[id].platform ?? null;
+      return { id, label: TOOLS[id].label, what: TOOLS[id].what, platform, installs: canInstall(id) && !licenses, ...how, ...state, missing: !state.ok && !EXTRAS.has(id) };
     });
+  }
+
+  /**
+   * Whether something that was here is gone, or something that was missing came, by the hand of somebody. It only looks at
+   * whether the files are there: nothing starts.
+   */
+  get changed() {
+    const { tools = {}, javas = [], android = null, xcodes = [] } = this.known ?? {};
+    const gone = [...Object.values(tools).map((tool) => tool.path), ...javas.map((java) => java.home), ...xcodes.map((xcode) => xcode.developer), android?.home].some((place) => place && !fs.existsSync(place));
+    if (gone) return true;
+    const folders = foldersOf(this.env);
+    const sdk = findAndroidSdk(this.env);
+    return (
+      [['brew', { command: 'brew' }], ...Object.entries(TOOLS)].some(([id, { command }]) => command && !tools[id] && which(command, folders) !== null) ||
+      findJavas(this.env).some((java) => !javas.some((one) => one.home === java.home)) || (!xcodes.length && MAC && namesIn('/Applications').some((name) => XCODE.test(name))) ||
+      Boolean(sdk && (!android || (sdk.licensed && !android.licensed)))
+    );
   }
 
   /** What a run needs in its environment to find everything, on top of the terminal's. */

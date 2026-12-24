@@ -18,7 +18,8 @@ const BIG = new Set(['flutter', 'android-sdk', 'java']);
 /** What installing one does, to read it before saying yes. */
 function warningOf(id) {
   const [first] = installSteps(id, { known: { tools: { brew: { path: 'brew' } } } }) ?? [];
-  return first && `${BIG.has(id) ? 'Homebrew installs it on your Mac, and it is big: it can take several minutes. It runs' : 'Homebrew installs it on your Mac. It runs'}: ${first.argv.join(' ')}`;
+  const command = first?.argv.join(' ');
+  return command && (BIG.has(id) ? `Homebrew installs it on your Mac, and it is big: it can take several minutes. It runs: ${command}` : `Homebrew installs it on your Mac. It runs: ${command}`);
 }
 
 export function systemApp(base) {
@@ -29,7 +30,7 @@ export function systemApp(base) {
       { id: 'install-missing', group: 'other', label: 'Install what is missing', description: 'Every program that your apps need and is not on this Mac.', confirm: 'Homebrew installs them on your Mac, one after another. Several can take many minutes.', where: 'mac', command: doctor },
       {
         id: 'free-space', group: 'other', label: 'Delete the copies of other branches', description: 'They are made to build a branch without touching your folder, and can weigh gigabytes.',
-        confirm: 'Your folders are not touched. The next build of another branch takes longer, because its copy is made again.', where: 'mac', command: [process.execPath, COMMAND, 'clean'],
+        confirm: 'The copies of other branches are deleted. Your folders are not touched, and the next build of another branch takes longer, because its copy is made again.', where: 'mac', command: [process.execPath, COMMAND, 'clean'],
       },
       ...Object.keys(TOOLS).filter(canInstall).map((id) => ({ id: `install-${id}`, group: 'other', label: `Install ${TOOLS[id].label}`, description: TOOLS[id].what, confirm: warningOf(id), where: 'mac', command: [...doctor, '--only', id] })),
     ],

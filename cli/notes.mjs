@@ -8,7 +8,7 @@ import { changeCount, countedFrom, pointName, STORE, storesOf } from '../shared/
 import { NOTES_LIMIT } from '../shared/recipes.mjs';
 import { parseCommand } from '../agent/confirm.mjs';
 import { client, config, loadState, saveConfig, theApp } from './panel.mjs';
-import { answer, bold, dim, fail, json, MARK, only, parse, say } from './text.mjs';
+import { answer, bold, dim, fail, json, MARK, only, parse, say, yellow } from './text.mjs';
 
 /** An AI takes its time. */
 const WRITING = { timeout: 185_000 };
@@ -22,7 +22,8 @@ export async function versionOfBranch(app, name) {
   return { ref: branch.value, version: versions?.version ?? '' };
 }
 
-export const notesOf = async (app, version) => (await client.get(`/api/apps/${app.id}/notes?version=${encodeURIComponent(version ?? '')}`)).notes;
+/** What is new in a version, by store, and the ones that are being written now: { notes, writing }. */
+export const notesOf = (app, version) => client.get(`/api/apps/${app.id}/notes?version=${encodeURIComponent(version ?? '')}`);
 
 /** «2.3.0», a commit, or «start» → what the panel understands. */
 async function pointFrom(app, platform, branch, wanted) {
@@ -73,7 +74,7 @@ export const NOTES = {
       if (options.collect && how === 'list' && !json) console.error(t('There is no AI on this Mac, so this is the list of the commits'));
       for (const platform of platforms) {
         if (!json && how === 'ai') console.error(dim(t(`${state.ai.label} is reading the commits and writing. It can take a minute.`)));
-        await client.post(`/api/apps/${app.id}/notes/write`, { platform, branch: ref, since: await pointFrom(app, platform, ref, options.since), how, language: options.language ?? null }, WRITING)
+        await client.post(`/api/apps/${app.id}/notes/write`, { platform, branch: ref, version, since: await pointFrom(app, platform, ref, options.since), how, language: options.language ?? null }, WRITING)
           .catch((error) => {
             const { signIn } = error.body ?? {};
             if (signIn && !json) fail(`${state.ai.label} has no session open on this Mac. Open it with “${signIn}”, or use the list of changes: --list`);
@@ -82,13 +83,15 @@ export const NOTES = {
       }
     }
 
-    const kept = await notesOf(app, version);
-    const notes = Object.fromEntries(platforms.map((platform) => [platform, { text: kept[platform]?.text ?? '', max: limitOf(platform), writer: kept[platform]?.writer ?? null, since: kept[platform]?.since ?? null }]));
+    const { notes: kept, writing = [] } = await notesOf(app, version);
+    const going = (platform) => writing.some((one) => one.platform === platform);
+    const notes = Object.fromEntries(platforms.map((platform) => [platform, { text: kept[platform]?.text ?? '', max: limitOf(platform), writer: kept[platform]?.writer ?? null, since: kept[platform]?.since ?? null, ...(going(platform) ? { writing: true } : {}) }]));
     if (json) return answer({ app: app.id, version, notes });
     for (const [platform, { text, max, writer, since }] of Object.entries(notes)) {
       say(`${bold(`${app.name} ${version}`.trim())}  ${t(STORE[platform])}  ${dim(`${text.length}/${max}`)}`);
       if (since) say(dim(`${t(countedFrom(since))} · ${t(changeCount(since.count))}`));
       if (writer && writer !== 'list') say(dim(t(`Written by ${writer}. Read it before you publish.`)));
+      if (going(platform)) say(yellow(`! ${t('It is being written again now.')}`));
       say(text ? `\n${text}\n` : dim(t(`Nothing yet. To write it from the commits: fastlane-gui notes ${app.id} --collect`)));
     }
   },

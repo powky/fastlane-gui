@@ -165,7 +165,7 @@ test('the command that does the same goes with what it was asked with', () => {
   assert.equal(commandOf({ action: 'gone', inputs: {} }, app), null);
   const mac = { system: true, actions: ['install-java', 'install-missing', 'free-space'].map((id) => ({ id, inputs: [] })) };
   assert.deepEqual(mac.actions.map(({ id }) => commandOf({ action: id, inputs: {} }, mac)), ['fastlane-gui doctor --fix --only java', 'fastlane-gui doctor --fix', 'fastlane-gui clean']);
-  assert.deepEqual(answersOf(job('android-build', { inputs: { format: 'both', phones: 'arm64', branch: 'refs/heads/x' } }), app.actions.find((one) => one.id === 'android-build')), [['File', 'APK and AAB'], ['Processors', 'arm64 only']]);
+  assert.deepEqual(answersOf(job('android-build', { inputs: { format: 'both', phones: 'arm64', branch: 'refs/heads/x' } }), app.actions.find((one) => one.id === 'android-build')), [['File', 'APK and AAB'], ['For which phones', 'Recent phones (arm64)']]);
 });
 
 test('what is pasted to an AI has everything that it would ask for', () => {

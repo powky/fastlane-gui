@@ -386,13 +386,13 @@ a.row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
 .news textarea { min-height: 132px; max-height: 420px; padding: 12px 14px; line-height: 1.55; field-sizing: content; transition: background-color 160ms, border-color 160ms, color 160ms; }
 /* While somebody else writes in it, it is a surface and not a field. What it says can still be read. */
 .news textarea[aria-busy='true'] { background: var(--fill); border-color: transparent; color: var(--ink-2); }
-.news-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
-.news-foot .count { flex: none; font-size: 0.8125rem; line-height: 30px; color: var(--ink-3); }
+.news-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-top: -4px; }
+.news-foot .count { flex: none; margin-left: auto; font-size: 0.8125rem; color: var(--ink-3); }
 .news-foot .count.bad { color: var(--bad); font-weight: 600; }
 .news-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.news > .sub { max-width: 72ch; }
-.news > .sub.bad { color: var(--bad); }
-.news > .sub:empty { display: none; }
+.news .sub { max-width: 72ch; }
+.news .sub.bad { color: var(--bad); }
+.news-foot .sub:empty { display: none; }
 .news-tools .btn.link { margin-left: 4px; }
 .trouble-note { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; background: var(--wait-tint); color: var(--ink); }
 .trouble-note code { padding: 5px 0; user-select: all; }
@@ -596,19 +596,8 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
 .ask { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 22px; }
 .ask header { flex: none; display: flex; align-items: center; gap: 14px; }
 .ask-body { min-height: 0; margin: 0 -22px; padding: 2px 22px 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.ask-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .ask > .problem, .ask > .buttons { flex: none; }
-dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
-.ask.wide .ask-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px 32px; align-items: start; }
 .ask h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.018em; }
-.commit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.commit:empty { display: none; }
-.commit .wait { font-size: 0.8125rem; }
-.ask .facts { display: flex; flex-direction: column; border-radius: 12px; background: var(--fill); }
-.ask .facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 14px; }
-.ask .facts > div + div { border-top: 1px solid var(--line); }
-.ask dt { flex: none; color: var(--ink-2); }
-.ask dd { display: flex; flex-direction: column; align-items: flex-end; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 
 .toast {
   position: fixed;
@@ -758,7 +747,7 @@ dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
   .invite { flex-direction: column; align-items: stretch; }
   /* The question is a sheet: it comes from where the thumb is, and its head is what it is pulled by. */
   html:has(dialog[open]) { overflow: hidden; }
-  dialog, dialog:has(.ask.wide) { width: 100%; }
+  dialog { width: 100%; }
   dialog { max-width: none; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); margin: auto 0 0; flex-direction: column; border-width: 1px 0 0; border-radius: 22px 22px 0 0; opacity: 1; transform: translateY(100%); transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), overlay 380ms allow-discrete, display 380ms allow-discrete; }
   dialog.held, dialog.held::backdrop { transition: none; }
   @starting-style { dialog[open] { opacity: 1; transform: translateY(100%); } }
@@ -768,7 +757,6 @@ dialog:has(.ask.wide) { width: min(900px, calc(100vw - 32px)); }
   .ask > header { touch-action: none; user-select: none; -webkit-user-select: none; }
   .ask > header img { pointer-events: none; }
   .ask-body { margin: 0 -18px; padding: 2px 18px 4px; }
-  .ask.wide .ask-body { display: flex; flex-direction: column; gap: 18px; }
   .ask > .buttons .btn { flex: 1; }
   /* Over a question it goes on top: at the bottom it would cover its buttons. */
   dialog .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
