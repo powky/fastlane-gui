@@ -10,6 +10,7 @@ import path from 'node:path';
 import { appStore } from '../agent/apple.mjs';
 import { withDraft } from '../agent/google.mjs';
 import { inAppStore, inGooglePlay } from '../agent/stores.mjs';
+import { accountFor } from '../shared/stores.mjs';
 
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fg-stores-')));
 const write = (name, text) => {
@@ -280,4 +281,13 @@ test('when App Store Connect says no, it says why, and what anybody can see is s
   }
   const { said } = await inStore({ builds: [['2.3.0', '61', {}, 'IN_BETA_TESTING']], more: [[/appStoreVersions/, { data: [null, {}, 'x', { id: 'v', attributes: {} }] }]] });
   assert.deepEqual([said.testflight.length, said.versions.map((one) => [one.version, one.state])], [1, [[null, 'unknown']]], 'what can be read is read');
+});
+
+test('a store is asked with the account of the app or, while it has none, with the only one there is', () => {
+  const [one, two, apple] = [{ type: 'google', id: 'one' }, { type: 'google', id: 'two' }, { type: 'apple', id: 'mine' }];
+  assert.equal(accountFor([one, apple], null, 'android'), one);
+  assert.equal(accountFor([one, two], null, 'android'), null, 'with two of them somebody has to say which');
+  assert.equal(accountFor([one, two], { google: 'two' }, 'android'), two);
+  assert.equal(accountFor([one], { google: 'gone' }, 'android'), null, 'another one is never taken in place of the one that was chosen');
+  assert.equal(accountFor([one, apple], {}, 'ios'), apple);
 });

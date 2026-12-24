@@ -167,7 +167,8 @@ if (fs.existsSync(${JSON.stringify(path.join(box, 'fails'))})) { console.error('
   ] });
   const app = (id, more) => write(path.join(base, `apps/${id}.json`), { id, name: id, folder, packages: { android: 'com.example.trail', ios: 'com.example.trail' }, ...more });
   app('trail', { setup: { kind: 'expo', google: 'main', apple: 'main' }, actions: [{ id: 'google-play-listing', recipe: 'google-play-listing' }, { id: 'app-store-listing', recipe: 'app-store-listing' }] });
-  app('alone', { actions: [{ id: 'x', label: 'X', group: 'checks', command: ['true'] }] });
+  app('alone', { setup: { kind: 'expo', google: 'gone', apple: 'gone' }, actions: [{ id: 'x', label: 'X', group: 'checks', command: ['true'] }] });
+  app('own', { actions: [{ id: 'x', label: 'X', group: 'checks', command: ['true'] }] });
 
   write(path.join(base, 'config.json'), { token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] });
   panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared') });
@@ -531,6 +532,8 @@ test('an app without the account of a store says so', async () => {
   assert.deepEqual([stores.android.account, stores.ios.account, stores.android.store], [null, null, null]);
   const { status, body } = await call('POST', '/api/apps/alone/listing/read', { json: { platform: 'android' } });
   assert.deepEqual([status, body.error], [409, 'This app has no account of Google Play connected']);
+  // One that never had any, like an app with lanes of its own, is read with the only one there is.
+  assert.equal(good(await call('GET', '/api/apps/own/listing')).stores.android.account?.ok, true);
   google.closed = true;
   const no = await call('POST', `${LISTINGS}/read`, { json: { platform: 'android' } });
   assert.deepEqual([no.status, /Users and permissions/.test(no.body.error)], [422, true]);

@@ -5,10 +5,11 @@ import { when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { BIGGEST, canGo, inStore, isPicture, kindFor, languageName, languagesOf, languageWord, LISTING, LONGEST, pictureIn, pictureProblems, sizesOf } from '../../shared/listing.mjs';
 import { changeCount, STORE } from '../../shared/notes.mjs';
+import { ACCOUNT, accountFor } from '../../shared/stores.mjs';
 import { api } from '../api.js';
 import { askToRun } from '../ask.js';
 import { $, button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
-import { actionOf, isListing, listingOf, NEED, picture } from '../listing.js';
+import { actionOf, isListing, listingOf, picture } from '../listing.js';
 import { sortable } from '../order.js';
 import { appIcon, jobList, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
@@ -94,7 +95,7 @@ export function listingView([id]) {
   const here = () => listing.stores?.[platform] ?? null;
   const valueOf = (field, lang = language, at = platform) => listing.draftOf(at)[lang]?.[field]?.value ?? inStore(at, listing.stores[at].store, lang, field);
   const picturesOf = (kind, lang, at) => valueOf(kind, lang, at) ?? [];
-  const accountIn = (app) => S.accounts.find((one) => one.type === NEED[platform] && one.id === app.setup?.[NEED[platform]]) ?? null;
+  const accountIn = (app) => accountFor(S.accounts, app.setup, platform);
   const stay = () => remember(`listing:${id}`, `${platform} ${language ?? ''}`);
 
   // ── a text ────────────────────────────────────────────────────────────────
@@ -436,7 +437,8 @@ export function listingView([id]) {
       const again = (label) => account?.ok && button(label, { kind: 'link', small: true, data: { key: 'again' }, onclick: () => listing.read(platform) });
       const ago = readAt && h('span', {}, `What ${STORE[platform]} had`, ' ', h('span', { class: 'ago', data: { ts: readAt } }, when(readAt)));
       if (reads) return [icon('spinner', 'spin'), h('span', {}, reads)];
-      if (wrong) return [h('span', { class: 'bad' }, wrong), again('Try again')];
+      // What an account lacks, and how to solve it, is said where it is set up.
+      if (wrong) return [h('span', { class: 'bad' }, wrong), again('Try again'), S.agent.online && h('a', { class: 'btn link small', href: `#/app/${id}/configure/${ACCOUNT[platform]}`, data: { key: 'account' } }, 'Check the account')];
       return S.agent.online ? [ago, readAt && again('Read it again')] : [h('span', {}, 'Your Mac is offline, and it is the one that reads the stores.'), ago];
     });
   }
@@ -454,14 +456,14 @@ export function listingView([id]) {
     const setup = { id, name: app.name, platforms: [platform], packages: { ...app.packages }, version: app.versions.version, git: app.git, setup: { ...app.setup }, options: app.options ?? {}, found: {} };
     /** With its account, the app gets the action that publishes its listing. `more` are the ones that a step asks for. */
     const join = async (more = []) => {
-      await api.patch(`/api/apps/${id}`, { setup: { [NEED[platform]]: needs.value[NEED[platform]] }, recipes: [recipe, ...more].filter((one) => !app.actions.some((action) => action.recipe === one)) });
+      await api.patch(`/api/apps/${id}`, { setup: { [ACCOUNT[platform]]: needs.value[ACCOUNT[platform]] }, recipes: [recipe, ...more].filter((one) => !app.actions.some((action) => action.recipe === one)) });
       await arrives(() => more.every((one) => appOf(id)?.actions.some((action) => action.recipe === one)));
       await listing.load();
       listing.read(platform);
     };
     const look = () => (save.disabled = !ready());
     const needs = needRows(setup, look, { onDraw: look, keep: (made, more) => join(more) });
-    const ready = () => S.accounts.some((one) => one.type === NEED[platform] && one.id === setup.setup[NEED[platform]] && one.ok);
+    const ready = () => S.accounts.some((one) => one.type === ACCOUNT[platform] && one.id === setup.setup[ACCOUNT[platform]] && one.ok);
     const problem = h('p', { class: 'problem', role: 'alert' });
     const save = button('Connect', { kind: 'primary', onclick: async () => {
       problem.textContent = '';
@@ -509,7 +511,7 @@ export function listingView([id]) {
         if (listing.trouble.saving) throw new Error(listing.trouble.saving);
         if (actionNow()) return;
         // An app from before this was here doesn't have that action yet: nobody has to go and add it.
-        await api.patch(`/api/apps/${id}`, { recipes: [LISTING[platform].action] });
+        await api.patch(`/api/apps/${id}`, { recipes: [LISTING[platform].action], setup: { [ACCOUNT[platform]]: accountIn(appOf(id)).id } });
         await new Promise((resolve, reject) => {
           const late = setTimeout(() => (stop(), reject(new Error("The Mac didn't answer in time"))), 8000);
           const stop = listen(() => actionNow() && (stop(), clearTimeout(late), resolve()));

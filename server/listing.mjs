@@ -11,11 +11,10 @@ import {
 } from '../shared/listing.mjs';
 import { STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
+import { accountFor } from '../shared/stores.mjs';
 import { HttpError, readBytes, readJson, send } from './http.mjs';
 import { withoutAlpha } from './picture.mjs';
 
-/** The account of each store, as the setup of an app calls it. */
-const NEED = { android: 'google', ios: 'apple' };
 const PATIENCE = 120_000;
 /** What can wait here to be published, among all the apps. */
 const MOST_PICTURES = 500;
@@ -79,7 +78,7 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
     return platform;
   };
   const platformsOf = (app) => Object.keys(LISTING).filter((platform) => app.definition.packages[platform]);
-  const accountOf = (app, platform) => accounts().find((one) => one.type === NEED[platform] && one.id === app.definition.setup?.[NEED[platform]]) ?? null;
+  const accountOf = (app, platform) => accountFor(accounts(), app.definition.setup, platform);
   const publisherOf = (app, platform) => app.definition.actions.find((action) => action.recipe === LISTING[platform].action) ?? null;
   const fileOf = ({ sha256, type }) => path.join(folder, `${sha256}.${type}`);
   /** A picture that somebody brought. A database that came back from a copy can name some that aren't here any more. */

@@ -7,7 +7,7 @@ import { STATUS, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
-import { compareAndroid, compareIos, FRESH, isEmpty, newsOf, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, newsOf, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { askToRun } from './ask.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
@@ -18,7 +18,6 @@ import { copyLine } from './walk.js';
 
 const PLATFORMS = ['android', 'ios'];
 const TITLE = { android: 'On Google Play', ios: 'On the App Store' };
-const ACCOUNT = { android: 'google', ios: 'apple' };
 const NEWER = { android: compareAndroid, ios: compareIos };
 /** The mark of each tone. Its shape says the same as its color, and the words next to it too. */
 const MARKS = { good: 'check', bad: 'cross' };
@@ -30,11 +29,7 @@ export const isStep = (action) => Object.values(STEPS).flat().includes(action.re
 export const storeFacts = (app, action, values) => stepFacts(app.stores, action.recipe, values);
 
 /** The account that an app is published with in a store: the one that somebody chose, or the only one there is. */
-function accountOf(app, platform) {
-  const all = S.accounts.filter((one) => one.type === ACCOUNT[platform]);
-  const chosen = app.setup?.[ACCOUNT[platform]];
-  return (chosen ? all.find((one) => one.id === chosen) : all.length === 1 && all[0]) || null;
-}
+const accountOf = (app, platform) => accountFor(S.accounts, app.setup, platform);
 
 /** Whether what the stores said of an app is old enough to ask again: the panel says for how long it is good. */
 const isOld = (app) => Date.now() + (S.skew ?? 0) - (app?.stores?.askedAt ?? 0) > (app?.stores?.lasts ?? FRESH);

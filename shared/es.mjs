@@ -1786,6 +1786,7 @@ export const ES = {
   ', to write the new ones over them. The screenshots are added apart.': ', para escribir encima los nuevos. Las capturas se agregan aparte.',
   'Add it': 'Agregarlo',
   'What {0} had': 'Lo que tenía {0}',
+  'Check the account': 'Comprobar la cuenta',
   'Your Mac is offline, and it is the one that reads the stores.': 'Tu Mac está sin conexión, y es la que lee las tiendas.',
   'Connect': 'Conectar',
   'Connecting': 'Conectando',
