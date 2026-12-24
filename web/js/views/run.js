@@ -5,7 +5,7 @@ import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
 import { askToRun } from '../ask.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
-import { takenBy } from '../listing.js';
+import { actionOf, isListing, takenBy } from '../listing.js';
 import { terminal, textOf, watch } from '../log.js';
 import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { appOf, findRun, S } from '../state.js';
@@ -75,7 +75,8 @@ export function runView([id]) {
         isActive(run) && run.status !== 'waiting' && button('Cancel', { icon: 'stop', kind: 'stop', disabled: run.cancelRequested, onclick: () => askToCancel(run), data: { key: 'cancel' } }),
         run.status === 'waiting' && button('Decline', { kind: 'ghost', onclick: () => askToCancel(run) }),
         run.status === 'waiting' && button('Allow and publish', { kind: 'danger', onclick: () => api.post(`/api/runs/${id}/approve`).catch((error) => toast(error.message)) }),
-        !isActive(run) && canRepeat && button('Run again', { icon: 'play', kind: 'quiet', onclick: () => askToRun(app, app.actions.find((a) => a.id === run.action), run.inputs, { ask: Boolean(run.inputs?.branch), version: (run.after ?? run.before)?.version }), data: { key: 'repeat' } }),
+        // One that already published what changed has nothing else to publish.
+        !isActive(run) && canRepeat && !(run.status === 'ok' && isListing(actionOf(run))) && button('Run again', { icon: 'play', kind: 'quiet', onclick: () => askToRun(app, app.actions.find((a) => a.id === run.action), run.inputs, { ask: Boolean(run.inputs?.branch), version: (run.after ?? run.before)?.version }), data: { key: 'repeat' } }),
       ),
     );
   }
@@ -109,7 +110,7 @@ export function runView([id]) {
       run.phases.length > 0 && phaseList(run.phases),
       files.length > 0 &&
         h('div', { class: 'files' }, files.map((file) => fileCard(run, file))),
-      takenBy(run) && h('div', { class: 'field' }, h('span', { class: 'label' }, 'What changes in the store'), takenBy(run)),
+      takenBy(run) && h('div', { class: 'field' }, h('span', { class: 'label' }, run.status === 'ok' ? 'What changed in the store' : 'What changes in the store'), takenBy(run)),
       h(
         'dl',
         {},

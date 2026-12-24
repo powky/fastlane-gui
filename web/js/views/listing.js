@@ -71,7 +71,7 @@ export function listingView([id]) {
     status);
   const note = h('p', { class: 'note' });
   const connect = h('section', { class: 'section steps' });
-  const skeleton = h('div', { class: 'card list' }, [1, 2, 3].map(() => h('div', { class: 'row skeleton' }, h('i'), h('span'))));
+  const soon = h('div', { class: 'card list' });
   const news = h('div', { class: 'note listing-new' });
   const texts = h('div', { class: 'card listing-texts' });
   const shots = h('div', { class: 'card list listing-kinds' });
@@ -86,7 +86,7 @@ export function listingView([id]) {
   /** What a move left, and how reading the store goes, for whoever doesn't see it. */
   const live = h('p', { class: 'sr', 'aria-live': 'assertive' });
   const calm = h('p', { class: 'sr', role: 'status' });
-  const body = h('div', { class: 'tab' }, head, note, connect, skeleton, parts, bar, live, calm);
+  const body = h('div', { class: 'tab' }, head, note, connect, soon, parts, bar, live, calm);
   const el = h('div', { class: 'page listing' }, top.el, gone, jobs.el, body);
 
   const here = () => listing.stores?.[platform] ?? null;
@@ -105,7 +105,10 @@ export function listingView([id]) {
       oninput: () => listing.change(platform, [{ language, field, value: area.value }]),
       onblur: () => listing.flush(),
     };
-    const area = about.lines ? h('textarea', { ...props, rows: about.max > 1000 ? 8 : 3 }) : h('input', { type: 'text', ...props });
+    // One of a single line that is long is seen whole on a phone too: its box grows, and Enter does nothing in it.
+    const grows = !about.lines && about.max > 60;
+    const area = about.lines ? h('textarea', { ...props, rows: about.max > 1000 ? 8 : 3 })
+      : grows ? h('textarea', { ...props, rows: 1, class: 'one-line', onkeydown: (event) => /^Enter$/.test(event.key) && !event.isComposing && event.preventDefault() }) : h('input', { type: 'text', ...props });
     const marks = h('span', { class: 'field-marks' });
     const count = h('span', { class: 'field-count num' });
     const under = h('div', { class: 'field-under', id: `${name}-says` });
@@ -115,7 +118,7 @@ export function listingView([id]) {
       area.focus();
     } });
     return {
-      el: h('div', { class: `field ${about.lines || about.address || about.max > 60 ? 'wide' : ''}` }, h('div', { class: 'field-head' }, h('label', { class: 'label', for: name }, about.label), marks, count), area, under),
+      el: h('div', { class: `field ${about.lines || about.address || grows ? 'wide' : ''}` }, h('div', { class: 'field-head' }, h('label', { class: 'label', for: name }, about.label), marks, count), area, under),
       area,
       sync({ store, change, problems }) {
         const value = change ? change.after : inStore(platform, store, language, field) ?? '';
@@ -476,6 +479,12 @@ export function listingView([id]) {
     (box?.matches('.shot-kind') ? box.querySelector('button,input') : box)?.focus({ preventScroll: true });
   }
 
+  /** What is on its way, while there is nothing else to show. */
+  function drawSoon(on) {
+    soon.hidden = !on;
+    refresh(soon, Boolean(on), () => on && [1, 2, 3].map(() => h('div', { class: 'row skeleton' }, h('i'), h('span'))));
+  }
+
   const actionNow = () => appOf(id)?.actions.find((action) => action.recipe === LISTING[platform].action);
 
   async function publish(control) {
@@ -523,7 +532,7 @@ export function listingView([id]) {
     const run = S.active.find((one) => one.app === id && one.action === actionNow()?.id);
     bar.hidden = !changes.length && !run;
     if (bar.hidden) return;
-    const waits = wait.length > 0 && (go.length ? `${changeCount(wait.length)} for the next version` : 'They go with the next version');
+    const waits = wait.length > 0 && (go.length ? `${changeCount(wait.length)} for the next version` : wait.length === 1 ? 'It goes with the next version' : 'They go with the next version');
     const about = [waits, listing.unsaved ? 'Saving…' : 'Saved'].filter(Boolean);
     refresh(says, [changes.length, Boolean(run), listing.trouble.saving, wrong.map(({ language: code, field }) => [code, field]), about], () => [
       h('span', { class: 'strong' }, run ? 'It is being published' : `${changeCount(changes.length)} to publish`),
@@ -574,7 +583,7 @@ export function listingView([id]) {
     if (!platforms.includes(platform)) platform = platforms[0] ?? 'android';
     const ready = here();
     if (!ready) {
-      skeleton.hidden = Boolean(listing.trouble.loading) || !platforms.length;
+      drawSoon(!listing.trouble.loading && platforms.length > 0);
       for (const one of [note, connect, parts, bar]) one.hidden = true;
       status.hidden = !listing.trouble.loading && platforms.length > 0;
       write(status, platforms.length ? listing.trouble.loading ?? '' : 'This app has neither an Android package nor an iOS bundle ID: say them in “Configure”.');
@@ -589,7 +598,7 @@ export function listingView([id]) {
     drawWhere(app);
     drawStatus(account);
     drawConnect(app, account);
-    skeleton.hidden = Boolean(store) || !account?.ok || !S.agent.online || Boolean(listing.trouble[platform]);
+    drawSoon(!store && account?.ok && S.agent.online && !listing.trouble[platform]);
     note.hidden = !store || platform !== 'ios';
     if (!note.hidden) write(note, versionNote(store));
     parts.hidden = !store || !language;

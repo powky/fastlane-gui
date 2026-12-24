@@ -232,19 +232,19 @@ export const changeList = (app, platform, changes) => h('ul', { class: 'listing-
   h('li', {}, h('p', { class: 'change-of' }, h('span', { class: 'strong' }, fieldOf(platform, change.field).label), h('span', { class: 'sub' }, raw(languageName(change.language))), change.added && h('span', { class: 'tag' }, 'new language')), isPicture(platform, change.field) ? pictureChange(app, platform, change) : textChange(change))));
 
 /**
- * What goes out, for the question before publishing it: { el, mark }. It is what there is at this moment, and `mark` ties
- * the yes to it: until it is there, nobody can say yes to something that they didn't see.
+ * What goes out, for the question before publishing it: { el, mark, look }. `look` brings what there is at this moment,
+ * and `mark` ties the yes to it: without it there is nothing to say yes to, or nobody has seen it yet.
  */
 export function goingOut(app, action) {
   const { platform } = action;
   const el = h('div', { class: 'ask-side listing-goes' }, h('p', { class: 'sub' }, icon('spinner', 'spin'), 'Looking at what changed'));
   const goes = { el, mark: null };
-  api.get(`/api/apps/${app.id}/listing`).then(({ stores }) => {
+  goes.look = () => api.get(`/api/apps/${app.id}/listing`).then(({ stores }) => {
     const { store, draft, files, mark } = stores[platform];
     const all = store ? changesOf(platform, store, draft) : [];
     const changes = all.filter((change) => !change.waits);
     const warnings = store ? problemsIn(platform, store, draft, files).filter(({ language, field }) => changes.some((one) => one.language === language && one.field === field)) : [];
-    goes.mark = mark;
+    goes.mark = changes.length ? mark : null;
     swap(el,
       h('h3', {}, changes.length ? changeCount(changes.length) : 'There is nothing to publish'),
       warnings.length > 0 && h('ul', { class: 'listing-warnings' }, warnings.map((one) => h('li', { class: one.stops ? 'bad' : 'wait' }, icon(one.stops ? 'cross' : 'hand'), h('span', {}, h('b', {}, fieldOf(platform, one.field).label), raw(` (${languageName(one.language)}): `), one.text)))),

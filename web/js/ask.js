@@ -74,7 +74,6 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const go = $('#dialog .go');
     const long = [...notes.values()].map((box) => box.problem).find(Boolean);
     if (long) return write($('#dialog .ask > .problem'), long);
-    if (goes && !goes.mark) return;
     if (go) go.disabled = true;
     try {
       for (const [id, box] of notes) {
@@ -91,6 +90,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
       if (!go) return toast(error.message);
       go.disabled = false;
       write($('#dialog .ask > .problem'), error.message);
+      // It changed under this question: what is in front has to be what goes out.
+      if (goes && error.body?.changed) goes.look();
     }
   };
   if (!needsQuestion) return start();
@@ -163,4 +164,9 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   );
   const from = action.inputs.find((input) => input.type === 'branch');
   if (values.branch) pickBranch(from, values.branch);
+  if (goes) {
+    const go = $('#dialog .go');
+    go.disabled = true;
+    goes.look().then(() => (go.disabled = !goes.mark));
+  }
 }

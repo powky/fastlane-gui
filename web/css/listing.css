@@ -21,6 +21,8 @@
 .field-count.bad { color: var(--bad); font-weight: 600; }
 .field-marks { display: contents; }
 .listing-texts textarea { max-height: 460px; padding: 11px 14px; line-height: 1.55; field-sizing: content; }
+.listing-texts .one-line { min-height: 38px; padding: 8px 12px; line-height: 1.5; resize: none; }
+@supports not (field-sizing: content) { .listing-texts .one-line { min-height: 62px; } }
 .listing [aria-invalid='true'] { border-color: var(--bad); }
 .field-under { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 0.8125rem; }
 .field-under:empty { display: none; }
@@ -88,6 +90,11 @@
 .listing-changes { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .listing-changes > li { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 12px 14px 13px; }
 .listing-changes > li + li { border-top: 1px solid var(--line); }
+/* In the card of a job its lines are enough: another box inside of it would be one too many. */
+.job .listing-changes { border: 0; border-radius: 0; }
+.job .listing-changes > li { padding-inline: 0; }
+.job .listing-changes > li:first-child { padding-top: 0; }
+.job .listing-changes > li:last-child { padding-bottom: 0; }
 .change-of { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
 .text-diff p { display: grid; grid-template-columns: 16px minmax(0, 1fr); padding: 1px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .text-diff.is-long { max-height: 320px; overflow-y: auto; scrollbar-width: thin; }
@@ -145,5 +152,6 @@
 @media (pointer: coarse) {
   .shot-tools button { height: 44px; }
   .is-one .shot-add { height: 44px; }
+  .listing-texts .one-line { min-height: 46px; }
   .listing-status .btn.link.small, .field-under .btn.link.small { min-height: 0; }
 }
