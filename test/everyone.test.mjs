@@ -86,6 +86,8 @@ const [platform, lane, settings, ...rest] = process.argv.slice(2);
 const s = JSON.parse(fs.readFileSync(settings.slice(9), 'utf8'));
 fs.writeFileSync(${JSON.stringify(path.join(box, 'asked.json'))}, JSON.stringify({ platform, lane, rest, settings: s, argv: process.argv }));
 console.log("Driving the lane '" + platform + ' ' + lane + "'");
+// It goes on while somebody holds it, with its draft of the store open.
+while (fs.existsSync(${JSON.stringify(path.join(box, 'hold'))})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
 const summary = { en: '2.3.0 (57) now reaches 10%', es: 'La 2.3.0 (57) ya le llega al 10%' };
 if (lane === 'google_play') fs.writeFileSync(s.output + '/shop.aab', 'aab');
 fs.writeFileSync(s.result, JSON.stringify(lane === 'google_play' ? { android: s.lastAndroid + 1, summary } : { summary, version: '9.9.9', ios: '900', server: 'yes' }));
@@ -203,6 +205,56 @@ test('from the command, what reaches everyone waits for the yes of a person, als
   const yes = await atTerminal('run', 'shop', 'google-play-rollout', '--to', 'halt');
   assert.match(yes.out, /Staged release on Google Play \(Nobody else\)[\s\S]*This reaches everyone/);
   assert.deepEqual([yes.code, asked()?.rest], [0, ['to:halt']], yes.out);
+});
+
+test('while a job of an app is talking to Google Play, the next one waits for it', async () => {
+  // «Creating a new edit for an application invalidates any active edits for that application created by the same user»:
+  // https://developers.google.com/android-publisher/concurrency-considerations
+  asked();
+  const ask = async (action, inputs) => (await call('POST', '/api/runs', { app: 'shop', action, inputs })).body.run.id;
+  write(path.join(box, 'hold'), '');
+  const first = await ask('google-play-production', { rollout: '10' });
+  await until(asked, 'the first one to get to its lane');
+  const second = await ask('google-play-rollout', { to: 'halt' });
+  await wait(1500);
+  const meanwhile = asked();
+  fs.rmSync(path.join(box, 'hold'));
+  assert.deepEqual([(await over(first)).status, (await over(second)).status], ['ok', 'ok']);
+  assert.equal(meanwhile, null, 'the second one opened its draft, and the one of the first was lost');
+  asked();
+});
+
+test('a yes is for the version that was in front, and not for one that arrived after it', async () => {
+  const real = agent.askStore;
+  const look = async (build) => {
+    agent.askStore = async (platform, id) => ({
+      id, at: Date.now(), error: null, reason: null,
+      ...(platform === 'android'
+        ? { tracks: [{ track: 'internal', releases: [{ version: '2.3.0', build, status: 'completed' }] }, { track: 'production', releases: [{ version: '2.2.0', build: 155, status: 'completed' }] }] }
+        : { app: '77', whole: true, testflight: [{ version: '2.3.0', build, state: 'ready' }], versions: [{ version: '2.2.0', build: 155, state: 'live' }] }),
+    });
+    agent.stores.clear();
+    assert.equal((await call('POST', '/api/apps/shop/stores')).status, 200);
+  };
+  try {
+    for (const [action, ...inputs] of [['google-play-production', '--from', 'internal', '--rollout', '100'], ['app-store-review', '--notes', 'Hello']]) {
+      await look(157);
+      const { answer: waiting } = await cli('run', 'shop', action, ...inputs, '--detach', '--json');
+      const { answer: question } = await cli('approve', waiting.id, '--json');
+      assert.equal(question.facts.find(({ id, label }) => id.startsWith('store-') && label === 'Version')?.text, '2.3.0 (157)', 'this is what a person reads before the yes');
+      // Somebody else gives another one to the testers in the meantime.
+      await look(158);
+      asked();
+      const { status } = await call('POST', `/api/runs/${waiting.id}/approve`, { seen: '' });
+      if (status === 200) await over(waiting.id);
+      else await cli('cancel', waiting.id);
+      const said = asked();
+      assert.ok(status === 409 || JSON.stringify([said.rest, said.settings]).includes('157'), `${action}: the lane takes the newest one, which now is 158, and nobody said yes to it`);
+    }
+  } finally {
+    agent.askStore = real;
+    agent.stores.clear();
+  }
 });
 
 test('a version that moves on leaves the last number that the Mac knows as it was', async () => {
