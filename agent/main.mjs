@@ -23,6 +23,7 @@ import { devicesOf } from './devices.mjs';
 import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.mjs';
 import { sha256File } from './files.mjs';
 import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
+import { commitOf, commitsBetween } from './history.mjs';
 import { Listings } from './listing.mjs';
 import { chosenFile, KEY_FILES, pickFile } from './pick.mjs';
 import { planRun, shell } from './plan.mjs';
@@ -49,6 +50,8 @@ const HARMLESS = /\.(aab|apk|ipa|zip)$/;
 /** How long a question of the panel can take, with somebody answering on this Mac. The panel waits a bit longer. */
 const PATIENCE = 110_000;
 const MAX_COMMANDS = 5;
+/** The commits that are shown of what happened since a job was asked. */
+const MOST_MOVED = 40;
 /** After a «No», how long the panel has to wait to ask again: insisting is how somebody gets a tired yes. */
 const AFTER_A_NO = 30_000;
 
@@ -100,7 +103,8 @@ export class Agent {
       this.tunnel = new Tunnel(this.config, this.log);
       this.tunnel.keep();
     }
-    this.timers = [setInterval(() => this.sync(), FACTS_EVERY), setInterval(() => this.claim(), CLAIM_EVERY)];
+    // Somebody can install a program by hand, or take it out: what is missing decides what can start.
+    this.timers = [setInterval(() => (this.toolbox.changed ? this.look() : this.sync()), FACTS_EVERY), setInterval(() => this.claim(), CLAIM_EVERY)];
     this.loop = this.keepConnected();
     this.look();
   }
@@ -341,6 +345,7 @@ export class Agent {
     const tracked = this.track(asked.id);
     try {
       if (!action) throw new Error('That action is no longer on this Mac.');
+      if (action.recipe && this.toolbox.changed) await this.look();
       // Checked here again: what runs on this Mac is decided on this Mac.
       const listing = RECIPES[action.recipe]?.listing ? await this.listings.take(this.client, asked.id, app, action.platform, tracked.dir) : null;
       const plan = await planRun({
@@ -360,7 +365,7 @@ export class Agent {
 
   // ── what the panel asks ───────────────────────────────────────────────────
 
-  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer, key, size }) {
+  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer, commit, key, size }) {
     const ends = Date.now() + PATIENCE;
     let body;
     try {
@@ -379,6 +384,7 @@ export class Agent {
         reveal: () => this.reveal(file),
         branches: () => this.branches(app, ends),
         branch: () => this.branch(app, branch),
+        moved: () => this.inTurn(() => this.moved(app, { commit, branch })),
         changes: () => this.inTurn(() => this.changes(app, { platform, branch, since, runs })).then(brief),
         write: () => this.write(app, { platform, branch, since, runs, how, language }),
         listing: () => this.listings.read(app, platform),
@@ -435,6 +441,24 @@ export class Agent {
     const found = (await branchesOf(folder, { server: this.last(id).server })).find((one) => one.value === wanted);
     if (!found) throw new DefinitionError('That branch is no longer there');
     return { ...(await headOf(folder, found.value)), versions: await versionsIn(app, found.value, this.last(id)) };
+  }
+
+  /**
+   * What happened in the code since a commit: the ones that came, and the ones that are no longer there, as when somebody
+   * goes to another branch. Whoever says yes to something that was asked a while ago can look at it.
+   */
+  async moved(id, { commit, branch = null }) {
+    const app = this.apps.get(id);
+    if (!app) throw new DefinitionError('That app is gone');
+    const folder = expand(app.folder);
+    const found = branch ? (await branchesOf(folder, { server: this.last(id).server })).find((one) => one.value === branch) : null;
+    if (branch && !found) throw new DefinitionError('That branch is no longer there');
+    const base = await commitOf(folder, commit);
+    if (!base) throw new DefinitionError('That commit is not in this project');
+    const ref = found?.value ?? 'HEAD';
+    const [came, gone] = await Promise.all([commitsBetween(folder, base, ref), commitsBetween(folder, ref, base)]);
+    const latest = (commits) => commits.slice(-MOST_MOVED).reverse().map((one) => ({ commit: one.commit.slice(0, 9), subject: one.subject.slice(0, 160), at: one.at }));
+    return { came: latest(came), gone: latest(gone), total: { came: came.length, gone: gone.length } };
   }
 
   // ── what changed in a version ─────────────────────────────────────────────

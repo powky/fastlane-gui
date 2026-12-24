@@ -108,7 +108,7 @@
 .shots-row li { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 170px; }
 .shots-row .shot-picture, .shots-now .shot-picture { width: auto; height: 104px; min-width: 48px; border-radius: 7px; }
 .shots-row img, .shots-now img { max-width: 170px; }
-.listing-goes { margin-top: 18px; }
+.listing-goes { display: flex; flex-direction: column; gap: 18px; }
 .listing-goes > .sub { display: flex; align-items: center; gap: 8px; }
 .listing-warnings { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 
@@ -120,7 +120,6 @@
 
 @media (min-width: 781px) {
   dialog:has(.ask.shot-view) { width: min(760px, calc(100vw - 32px)); }
-  dialog:has(.ask.listing-ask) { width: min(620px, calc(100vw - 32px)); }
 }
 
 @media (max-width: 780px) {

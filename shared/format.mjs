@@ -28,7 +28,7 @@ export function askedWith(action, inputs) {
       const input = action?.inputs.find((one) => one.id === id);
       // Of an action that is no longer there, only the branch says something on its own.
       if (!action && !/^refs\//.test(value)) return null;
-      if (!value || ['text', 'notes'].includes(input?.type) || (action?.recipe && USUAL.has(id) && value === input?.default)) return null;
+      if (!value || ['text', 'notes'].includes(input?.type) || (action?.recipe && USUAL.has(id) && value === (input?.usual ?? input?.default))) return null;
       // A branch keeps its name when it is no longer there.
       return t(input?.options?.find((option) => option.value === value)?.label ?? value.replace(/^refs\/(heads|remotes)\//, ''));
     })
@@ -91,3 +91,15 @@ export function versionOf(run) {
   if (codes.length === 1) return `${v.version} (${v[codes[0]]})`;
   return `${v.version} (Android ${v.android}, iOS ${v.ios})`;
 }
+
+/** The version an action would leave next: 0.2.0 (3). */
+export function nextVersion({ versions: v }, { bumps }) {
+  if (!bumps.length || !v?.version) return null;
+  const codes = bumps.filter((platform) => v[platform] != null);
+  if (!codes.length) return v.version;
+  if (codes.length === 1) return `${v.version} (${v[codes[0]] + 1})`;
+  return `${v.version} (Android ${v.android + 1}, iOS ${v.ios + 1})`;
+}
+
+/** What is in a folder and in no commit. */
+export const uncommitted = (count) => (count === 1 ? '1 uncommitted change' : `${count} uncommitted changes`);

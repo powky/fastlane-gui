@@ -109,7 +109,7 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
       if (!summaries.has(id)) {
         const known = store.listing(app.id, platform);
         const draft = store.draft(app.id, platform);
-        summaries.set(id, { readAt: known?.readAt ?? null, languages: languagesOf(known?.data, draft), changes: known ? changesOf(platform, known.data, draft).length : 0 });
+        summaries.set(id, { readAt: known?.readAt ?? null, open: known?.data.version?.open ?? null, languages: languagesOf(known?.data, draft), changes: known ? changesOf(platform, known.data, draft).length : 0 });
       }
       return [platform, { ...summaries.get(id), stamp: stamps.get(id) ?? 0 }];
     }));

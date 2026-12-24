@@ -1,8 +1,9 @@
 // The pieces the screens share: icons of apps, states, a run in progress, a row of history, a choice between a few things.
 // The question before running something is in ask.js.
 
-import { askedWith, bytes, clock, duration, isActive, notesOf, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
+import { askedWith, bytes, clock, duration, isActive, nextVersion, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
 import { api } from './api.js';
+import { allowButton, approvalFacts } from './approval.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
 import { t } from '../shared/i18n.mjs';
 import { takenBy } from './listing.js';
@@ -14,7 +15,8 @@ export function appIcon(app, size = 40) {
   const name = app?.name ?? '?';
   const box = h('span', { class: 'app-icon', data: { size } });
   box.style.setProperty('--size', `${size}px`);
-  if (app?.icon) box.append(h('img', { src: app.icon, alt: '', width: size, height: size }));
+  if (app?.system) box.append(icon('laptop', 'letter'));
+  else if (app?.icon) box.append(h('img', { src: app.icon, alt: '', width: size, height: size }));
   else box.append(h('span', { class: 'letter', 'aria-hidden': 'true' }, name[0].toUpperCase()));
   return box;
 }
@@ -27,15 +29,7 @@ export const platformTag = (platform) => platform && h('span', { class: 'tag' },
 
 export const AUDIENCE = { testers: 'Reaches your testers', everyone: 'Reaches everyone' };
 
-/** The version an action would leave next: 0.2.0 (3). */
-export function nextVersion(app, action) {
-  const v = app.versions;
-  if (!action.bumps.length || !v.version) return null;
-  const codes = action.bumps.filter((platform) => v[platform] != null);
-  if (!codes.length) return v.version;
-  if (codes.length === 1) return `${v.version} (${v[codes[0]] + 1})`;
-  return `${v.version} (Android ${v.android + 1}, iOS ${v.ios + 1})`;
-}
+export { nextVersion };
 
 /** What a run was asked with, in words: «APK, staging, main». */
 export const inputsOf = (run) => askedWith(appOf(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
@@ -141,18 +135,17 @@ export function jobCard(first, { showApp = true } = {}) {
     );
     el.className = `card job ${run.status}`;
     if (run.status === 'waiting') {
-      const text = notesOf(app?.actions.find((a) => a.id === run.action), run.inputs);
       swap(
         el,
         head,
         h('p', { class: 'note' }, askedFor(run)),
-        text && h('div', { class: 'field' }, h('span', { class: 'label' }, "What's new"), h('p', { class: 'notes' }, raw(text))),
+        approvalFacts(run),
         takenBy(run),
         h(
           'div',
           { class: 'buttons' },
-          button('Decline', { kind: 'ghost', onclick: () => askToCancel(run) }),
-          button('Allow and publish', { kind: 'danger', onclick: () => api.post(`/api/runs/${run.id}/approve`).catch((error) => toast(error.message)) }),
+          button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: `decline-${run.id}` } }),
+          allowButton(run),
         ),
       );
     } else if (run.status === 'queued') {

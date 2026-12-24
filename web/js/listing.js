@@ -237,7 +237,7 @@ export const changeList = (app, platform, changes) => h('ul', { class: 'listing-
  */
 export function goingOut(app, action) {
   const { platform } = action;
-  const el = h('div', { class: 'ask-side listing-goes' }, h('p', { class: 'sub' }, icon('spinner', 'spin'), 'Looking at what changed'));
+  const el = h('div', { class: 'listing-goes' }, h('p', { class: 'sub' }, icon('spinner', 'spin'), 'Looking at what changed'));
   const goes = { el, mark: null };
   goes.look = () => api.get(`/api/apps/${app.id}/listing`).then(({ stores }) => {
     const { store, draft, files, mark } = stores[platform];

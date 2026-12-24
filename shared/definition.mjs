@@ -317,33 +317,53 @@ function compact(value) {
 
 /** The questions that depend on the project: where its answers come from, and which one is the usual. */
 const ASK = {
-  flavor: { label: 'Flavor', from: 'flavors' },
-  buildType: { label: 'Build type', from: 'buildTypes', usual: 'release' },
-  scheme: { label: 'Scheme', from: 'schemes' },
-  configuration: { label: 'Configuration', from: 'configurations', usual: 'Release' },
-  profile: { label: 'Profile', from: 'profiles', none: true, help: 'The variables of that profile of eas.json.' },
+  flavor: { label: 'Flavor', from: 'flavors', help: 'A variant of your app, with its own name, package or server. Your project is the one that defines them.' },
+  buildType: { label: 'Build type', from: 'buildTypes', usual: 'release', help: 'release is the one that goes to people. The rest are for developing, or for trying something.' },
+  scheme: { label: 'Scheme', from: 'schemes', help: 'What Xcode builds. When there are several, each one is usually a variant of the app.' },
+  configuration: { label: 'Configuration', from: 'configurations', usual: 'Release', help: 'Release is the one that goes to people. Debug is for developing.' },
+  // Without one, the app is built without its variables, and nobody finds out until it talks to nowhere: there is no usual.
+  profile: { label: 'Profile', from: 'profiles', none: 'It is built without any of those variables.', help: 'The variables of a build profile of eas.json, like the server that the app talks to.' },
 };
 
-/** Everything an action asks: its own inputs, plus what `options` says of the project: flavors, schemes, branches… */
-export function inputsFor(app, action, options = {}) {
+/**
+ * Everything an action asks: its own inputs, plus what `options` says of the project: flavors, schemes, branches…
+ *
+ * `last` is what it was asked with the last time, and where the next one starts. An answer that nobody gave yet says so
+ * with `open`: its default is only the first one that there is, or null when it has to be chosen. The branch always starts
+ * at the folder, and what only is about how a store is right now starts anew each time.
+ */
+export function inputsFor(app, action, options = {}, last = {}) {
   const recipe = RECIPES[action.recipe];
+  const answers = recipe?.fresh ? {} : last;
+  const from = (input, known = [], sure = true) => {
+    const said = known.find((value) => typeof value === 'string' && input.options.some((option) => option.value === value));
+    return { ...input, default: said ?? input.default, usual: input.default, open: said === undefined && !sure };
+  };
   const asks = (recipe?.asks ?? []).flatMap((id) => {
-    const { label, from, usual, none, help } = ASK[id];
-    const values = options[from] ?? [];
+    const { label, from: list, usual, none, help } = ASK[id];
+    const values = options[list] ?? [];
     if (values.length < (none ? 1 : 2)) return [];
-    const preferred = [app.setup?.[id], usual, none ? '' : values[0]].find((value) => value === '' || values.includes(value)) ?? '';
-    return [{ id, type: 'choice', label, help: help ?? null, options: [...(none ? [{ value: '', label: 'None' }] : []), ...values.map((value) => ({ value, label: value }))], default: preferred }];
+    const input = { id, type: 'choice', label, help, options: [...values.map((value) => ({ value, label: value })), ...(none ? [{ value: '', label: 'None', help: none }] : [])] };
+    return [from({ ...input, default: values.includes(usual) ? usual : none ? null : values[0] }, [answers[id], app.setup?.[id]], values.includes(usual))];
   });
+  // What each answer of a ready-made one means is known, and so is the usual one. Of a lane, only its project knows.
+  const own = action.inputs.map((input) => (input.type === 'choice' ? from(input, [answers[input.id]], Boolean(recipe)) : input));
   const branches = recipe?.inside === false || action.where === 'mac-light' || app.system ? [] : options.branches ?? [];
-  return [...asks, ...action.inputs, ...(branches.length ? [{ id: 'branch', type: 'branch', label: 'Code', options: branches, default: '' }] : [])];
+  return [...asks, ...own, ...(branches.length ? [{ id: 'branch', type: 'branch', label: 'Code', options: branches, default: '' }] : [])];
 }
 
-export class InputError extends Error {}
+/** A mistake in what an action was asked with. `input` is the one that has it, to say it next to it. */
+export class InputError extends Error {
+  constructor(message, input = null) {
+    super(message);
+    this.input = input;
+  }
+}
 
 /** The inputs of a run: every one the action takes, with its default when it wasn't given. */
 export function checkInputs(action, given = {}, inputs = action.inputs) {
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new InputError('The inputs have to be an object');
-  for (const id of Object.keys(given)) if (!inputs.some((i) => i.id === id)) throw new InputError(`“${action.label}” doesn't take “${id}”`);
+  for (const id of Object.keys(given)) if (!inputs.some((i) => i.id === id)) throw new InputError(`“${action.label}” doesn't take “${id}”`, id);
   const out = {};
   for (const input of inputs) {
     const value = given[input.id];
@@ -352,22 +372,24 @@ export function checkInputs(action, given = {}, inputs = action.inputs) {
       const found = value ? input.options.find((o) => o.value === value) ?? input.options.find((o) => o.label === value || o.also === value) : { value: '' };
       // The ones of the server aren't in the list until this Mac allows them.
       const server = /^(refs\/remotes\/)?origin\//.test(value) && !input.options.some((o) => o.remote);
-      if (!found) throw new InputError(server ? 'The branches of the server have to be allowed once on the Mac: ask for new branches first' : `“${String(value).slice(0, 80)}” isn't a branch of this project`);
+      if (!found) throw new InputError(server ? 'The branches of the server have to be allowed once on the Mac: ask for new branches first' : `“${String(value).slice(0, 80)}” isn't a branch of this project`, input.id);
       out[input.id] = found.value;
       continue;
     }
     if (input.type === 'choice') {
-      out[input.id] = value ?? input.default;
+      // Without any of them it is empty, and an empty text is easy to lose on its way through a terminal.
+      const none = value === 'none' && !input.options.some((o) => o.value === 'none');
+      out[input.id] = none ? '' : value ?? input.default;
       if (!input.options.some((o) => o.value === out[input.id])) {
-        throw new InputError(`${input.label}: choose ${input.options.map((o) => o.value).join(' or ')}`);
+        throw new InputError(`${input.label}: choose one of ${input.options.map((o) => o.value || 'none').join(', ')}`, input.id);
       }
       continue;
     }
-    if (value != null && typeof value !== 'string') throw new InputError(`${input.label}: has to be text`);
+    if (value != null && typeof value !== 'string') throw new InputError(`${input.label}: has to be text`, input.id);
     const clean = String(value ?? '').replace(/\r\n?/g, '\n').trim();
-    if (CONTROL.test(clean)) throw new InputError(`${input.label}: has control characters`);
-    if (clean.length > input.max) throw new InputError(`${input.label}: is longer than ${input.max} characters`);
-    if (!clean && input.required) throw new InputError(`${input.label}: is missing`);
+    if (CONTROL.test(clean)) throw new InputError(`${input.label}: has control characters`, input.id);
+    if (clean.length > input.max) throw new InputError(`${input.label}: is longer than ${input.max} characters`, input.id);
+    if (!clean && input.required) throw new InputError(`${input.label}: is missing`, input.id);
     out[input.id] = clean;
   }
   return out;
