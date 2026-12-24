@@ -14,6 +14,8 @@ import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { checkDefinition as check, trimDefinition } from '../shared/definition.mjs';
 import { ES } from '../shared/es.mjs';
+import { approvalOf, firstOf } from '../shared/going.mjs';
+import { written } from '../shared/i18n.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES, recipesFor } from '../shared/recipes.mjs';
 import { suggested } from '../shared/tasks.mjs';
@@ -218,9 +220,17 @@ test('while a job of an app is talking to Google Play, the next one waits for it
   const second = await ask('google-play-rollout', { to: 'halt' });
   await wait(1500);
   const meanwhile = asked();
+  // In the other store there is nothing to wait for.
+  const other = await ask('app-store-release', { what: 'pause' });
+  const lane = (await until(asked, 'the one of the App Store to get to its lane')).lane;
+  const active = (await call('GET', '/api/state')).body.active;
   fs.rmSync(path.join(box, 'hold'));
-  assert.deepEqual([(await over(first)).status, (await over(second)).status], ['ok', 'ok']);
+  assert.deepEqual([(await over(first)).status, (await over(second)).status, (await over(other)).status], ['ok', 'ok', 'ok']);
   assert.equal(meanwhile, null, 'the second one opened its draft, and the one of the first was lost');
+  assert.equal(lane, 'app_store_release');
+  // And the queue says which one it waits for.
+  const { status, asked: about, place } = active.find((run) => run.id === second);
+  assert.deepEqual([status, about.stores, firstOf({ id: second, app: 'shop', place, stores: about.stores }, active)?.id], ['queued', ['android'], first]);
   asked();
 });
 

@@ -14,9 +14,10 @@ import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/d
 import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
 import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
-import { codeOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { codeOf, firstOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
+import { isStep, seenOf, talksTo, whatGoes } from '../shared/stores.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
@@ -293,7 +294,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
-      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id) },
+      asked: {
+        versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), stores: talksTo(action),
+      },
     });
     if (plan) store.setPlan(run.id, plan);
     announceRun(run);
@@ -344,6 +347,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (run.status !== 'queued') continue;
       if (run.place === 'mac' && running.some((r) => r.place === 'mac')) continue;
       if (run.place !== 'mac' && running.filter((r) => r.place !== 'mac').length >= PARALLEL_LIGHT) continue;
+      if (firstOf({ id: run.id, app: run.app, place: run.place, stores: run.asked?.stores }, running)) continue;
       const app = store.app(run.app);
       if (!app) {
         announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: 'The app is no longer in the panel.' }));

@@ -137,9 +137,9 @@ function explained(error, platform, id) {
 }
 
 export class Listings {
-  /** `busy` says whether something of an app is going out now. */
-  constructor({ base, apps, accounts, busy }) {
-    Object.assign(this, { folder: path.join(base, 'listings'), apps, accounts, busy });
+  /** `busy` says whether something of an app is going out now, and `look` waits for the turn of a draft of Google Play. */
+  constructor({ base, apps, accounts, busy, look = (id, work) => work() }) {
+    Object.assign(this, { folder: path.join(base, 'listings'), apps, accounts, busy, look });
   }
 
   file(id, platform) {
@@ -167,9 +167,13 @@ export class Listings {
     const name = app.packages[platform];
     const account = accountFor(this.accounts.all(), app.setup, platform);
     if (!name || !account) throw new DefinitionError(`This app has no account of ${STORE[platform]} connected`);
-    // To ask Google Play a draft is opened, and there is one at a time: the one of what is going out comes first.
-    if (platform === 'android' && this.busy(id)) throw new DefinitionError('Something of this app is going out now. Read it again when it ends');
-    const there = await (platform === 'android' ? readGooglePlay(name, expand(account.key)) : readAppStore(name, { ...account, key: expand(account.key) })).catch((error) => {
+    // To ask Google Play a draft is opened, and there is one at a time: the one of what is going out comes first. Something can
+    // have started while this waited for its turn.
+    const inTurn = () => {
+      if (this.busy(id)) throw new DefinitionError('Something of this app is going out now. Read it again when it ends');
+      return readGooglePlay(name, expand(account.key));
+    };
+    const there = await (platform === 'android' ? this.look(name, async () => inTurn()) : readAppStore(name, { ...account, key: expand(account.key) })).catch((error) => {
       throw explained(error, platform, name);
     });
     writeFile(this.file(id, platform), JSON.stringify(there));

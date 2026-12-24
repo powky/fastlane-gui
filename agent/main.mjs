@@ -82,7 +82,7 @@ export class Agent {
     this.system = systemApp(base);
     this.reader = new Reader();
     this.toolbox = null;
-    this.listings = new Listings({ base, apps: this.apps, accounts: this.accounts, busy: (id) => [...this.runs.values()].some((run) => run.info?.app === id && run.info.stage === 'running') });
+    this.listings = new Listings({ base, apps: this.apps, accounts: this.accounts, busy: (id) => this.busy(id), look: (id, work) => this.lookAtPlay(id, work) });
     this.stores = new Map();
     /** The drafts of Google Play that are open now only to look, by the identifier of their app. */
     this.drafts = new Map();

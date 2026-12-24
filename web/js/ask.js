@@ -7,6 +7,7 @@ import { aheadOf, codeOf, factsBefore, NO_NOTES, sentenceOf, stampOf, takesCode,
 import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
+import { isStep, seenOf, talksTo } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { devicePicker } from './devices.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
@@ -139,7 +140,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   /** What can go wrong, or make it wait. It doesn't stop anybody. */
   function drawRemarks() {
     const { maybe } = lacksOf(now, action);
-    const ahead = aheadOf({ place: action.where, takes: withCode && !values.branch }, S.active, (id) => appOf(id)?.name ?? id);
+    const ahead = aheadOf({ app: app.id, place: action.where, stores: talksTo(action), takes: withCode && !values.branch }, S.active, (id) => appOf(id)?.name ?? id);
     const said = (...content) => h('p', { class: 'note' }, ...content);
     swap(remarks,
       action.confirm && !app.system && !USUAL.has(action.confirm) && said(action.confirm),

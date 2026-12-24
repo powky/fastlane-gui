@@ -13,12 +13,13 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { checkDefinition, inputsFor } from '../shared/definition.mjs';
-import { aheadOf, approvalOf, factsBefore, movedOf, sentenceOf } from '../shared/going.mjs';
+import { aheadOf, approvalOf, factsBefore, firstOf, movedOf, sentenceOf } from '../shared/going.mjs';
 import { setLanguage, written } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { writtenElsewhere } from '../shared/notes.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
+import { talksTo } from '../shared/stores.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -421,6 +422,20 @@ test('what goes first on the Mac is said: until then the folder can change', () 
   assert.equal(said({ place: 'mac', takes: true }), '“Slow” in Trail goes first. This starts when it ends, with your folder as it is then.');
   assert.equal(said({ place: 'mac', takes: false }), '“Slow” in Trail goes first. This starts when it ends.');
   assert.deepEqual([said({ place: 'mac-light', takes: true }), said({ id: 'a', place: 'mac', takes: true })], [null, null]);
+});
+
+test('and so is what goes first in a store, whatever it does there', () => {
+  // A build for the testers, that is going, and one that nobody has allowed yet.
+  const active = [{ id: 'a', app: 'trail', label: 'Closed testing', place: 'mac', status: 'running', asked: { stores: ['android'] } }, { id: 'b', app: 'trail', label: 'Later', place: 'mac-light', status: 'waiting', asked: { stores: ['ios'] } }];
+  const first = (one) => firstOf({ place: 'mac-light', app: 'trail', ...one }, active)?.id ?? null;
+  assert.deepEqual([first({ stores: ['android'] }), first({ stores: ['android', 'ios'] }), first({ stores: ['ios'] }), first({ stores: [] }), first({ app: 'orchard', stores: ['android'] }), first({ id: 'a', stores: ['android'] })], ['a', 'a', null, null, null, null]);
+  // One that is still in the queue goes first when it was there before, and the queue already sees to that.
+  assert.equal(firstOf({ place: 'mac-light', app: 'trail', stores: ['android'] }, [{ ...active[0], status: 'queued' }]), null);
+  assert.equal(written(aheadOf({ app: 'trail', place: 'mac-light', stores: ['android'], takes: false }, active, () => 'Trail')), '“Closed testing” in Trail goes first. This starts when it ends.');
+  // Without the ready-made one, a lane that publishes can be for both.
+  const talks = (one) => talksTo(one).join(' ');
+  assert.deepEqual([talks({ recipe: 'google-play' }), talks({ recipe: 'google-play-listing' }), talks({ recipe: 'google-play-status' }), talks({ recipe: 'testflight' }), talks({ recipe: 'app-store-release' })], ['android', 'android', 'android', 'ios', 'ios']);
+  assert.deepEqual([talks({ recipe: 'android-build' }), talks({ recipe: 'ios-build' }), talks({ recipe: 'apple-device' }), talks({ group: 'checks' }), talks({ group: 'release' }), talks({ group: 'release', platform: 'ios' })], ['', '', '', '', 'android ios', 'ios']);
 });
 
 test('at the terminal a person reads the same before saying yes, and reads it again if it changes meanwhile', { skip: !HAS_TERMINAL && 'there is no terminal here' }, async () => {

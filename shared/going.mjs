@@ -140,11 +140,19 @@ export function movedOf(asked, now) {
 export const stampOf = (code) => (code ? [code.branch, code.commit?.slice(0, 7), code.changes ?? '?', ...(code.files ?? [])].join('\n') : '');
 
 /**
- * What goes before a job on the Mac, which builds one at a time, or null. What goes out is the folder at the moment that it
- * starts, and until then it can change. `active` are the jobs that there are, and `nameOf` says the name of an app.
+ * The job of `active` that goes before another one, or null. The Mac builds one at a time. And in a store there is only one of
+ * each app at a time, whatever it does there: Google throws away the draft of whoever was in it, and a version could go to
+ * Apple with half of its screenshots. `stores` are the ones that it talks to: see `talksTo` in stores.mjs.
  */
-export function aheadOf({ id = null, place, takes }, active, nameOf) {
-  const first = place === 'mac' && active.find((one) => one.place === 'mac' && one.status !== 'waiting' && one.id !== id);
+export const firstOf = ({ id = null, app = null, place, stores = [] }, active) =>
+  active.find((one) => one.id !== id && one.status !== 'waiting' && ((place === 'mac' && one.place === 'mac') || (one.app === app && one.status === 'running' && (one.asked?.stores ?? []).some((store) => stores.includes(store))))) ?? null;
+
+/**
+ * What goes before a job, said, or null. What goes out is the folder at the moment that it starts, and until then it can
+ * change. `active` are the jobs that there are, and `nameOf` says the name of an app.
+ */
+export function aheadOf({ id = null, app = null, place, stores = [], takes }, active, nameOf) {
+  const first = firstOf({ id, app, place, stores }, active);
   if (!first) return null;
   return { text: takes ? `“${A}” in ${B} goes first. This starts when it ends, with your folder as it is then.` : `“${A}” in ${B} goes first. This starts when it ends.`, data: [t(first.label), t(nameOf(first.app))] };
 }
