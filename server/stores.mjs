@@ -3,7 +3,7 @@
 //
 // Google takes one draft of each app at a time, and asking opens one: while something of an app is running, nobody asks.
 
-import { buildOf, cleanStores, FRESH, isMoving } from '../shared/stores.mjs';
+import { buildOf, cleanStores, FRESH, isMoving, STEPS } from '../shared/stores.mjs';
 import { HttpError } from './http.mjs';
 
 /** When there is news on the way, or something went wrong that may be over, it is worth asking before that. */
@@ -104,6 +104,7 @@ export class StoreAnswers {
     if (said.error && before && (before.tracks ?? before.versions).length) return { ...before, error: said.error, reason: said.reason };
     if (platform === 'ios') return said;
     const sent = this.store.releases(id, 'android').filter((one) => one.raised && one.build !== null);
+    const forAll = run?.audience === 'everyone' && this.moves(run);
     for (const { track, releases } of said.tracks) {
       const everyone = track === 'production';
       for (const release of releases) {
@@ -114,11 +115,17 @@ export class StoreAnswers {
         const raised = Boolean(there) && there.status !== 'completed' && release.status === 'completed';
         release.staged = raised || there?.staged === true;
         // What changed in production with a job that reaches everyone, changed with it. In Play Console, nobody knows when.
-        const byJob = everyone && before && (raised || !there) && run?.audience === 'everyone' ? run.endedAt : null;
+        const byJob = forAll && everyone && before && (raised || !there) ? run.endedAt : null;
         release.at ??= byJob ?? (raised ? null : there?.at ?? mine?.at) ?? null;
       }
     }
     return said;
+  }
+
+  /** Whether a job takes versions somewhere. Of the ready-made ones it is known, and a lane of theirs is taken at its word. */
+  moves({ app, action }) {
+    const recipe = this.store.app(app)?.definition.actions.find((one) => one.id === action)?.recipe;
+    return !recipe || STEPS.android.includes(recipe);
   }
 
   /**

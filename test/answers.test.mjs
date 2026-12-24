@@ -12,6 +12,7 @@ import path from 'node:path';
 import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256, Store } from '../server/store.mjs';
+import { StoreAnswers } from '../server/stores.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -292,6 +293,14 @@ test('what a store takes a while to notice is asked for again, and what is raise
   said.android = google({ production: [release('2.4.0', 58)] });
   const { android } = (await call('POST', '/api/apps/shop/stores')).body;
   assert.deepEqual([android.tracks[0].releases[0].at, android.tracks[0].releases[0].staged], [null, true], 'somebody did it in Play Console, and nobody knows when');
+});
+
+test('only a job that moves versions says since when one is there', () => {
+  // One that changes something else for everyone found it like that: somebody released it by hand, and nobody knows when.
+  const actions = [{ id: 'page', recipe: 'google-play-status' }, { id: 'up', recipe: 'google-play-production' }, { id: 'raise', recipe: 'google-play-rollout' }, { id: 'lane', recipe: null }];
+  const answers = new StoreAnswers({ store: { releases: () => [], app: () => ({ definition: { actions } }) } });
+  const since = (action) => answers.withPast('shop', 'android', google({ production: [release('2.3.0', 57)] }), google({ production: [release('2.2.0', 55)] }), { app: 'shop', action, audience: 'everyone', endedAt: 5 }).tracks[0].releases[0].at;
+  assert.deepEqual(actions.map(({ id }) => since(id)), [null, 5, 5, 5]);
 });
 
 test('a store that says no keeps what it said before, and never takes the other one down', async () => {
