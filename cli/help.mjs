@@ -25,6 +25,11 @@ See and run
   fastlane-gui history [app]            the latest that ended
 Instead of an id, "last" is the last one.
 
+Where each version is
+  fastlane-gui stores <app>             ask its stores: what testers have, what is in review, what people have, and what comes next
+        --platform android|ios            only one of them
+        --kept                            what they said the last time, without asking again
+
 What's new in a version
   fastlane-gui notes <app>              what its store says of the version that goes out next
         --collect                         write it from the commits, since the version that people have, with your AI
@@ -114,6 +119,11 @@ Ver y correr
         --prompt                          sin preguntarle a nadie: el texto para pegárselo a otra IA
   fastlane-gui history [app]            lo último que terminó
 En vez de un id, "last" es el último.
+
+Dónde va cada versión
+  fastlane-gui stores <app>             les pregunta a sus tiendas: qué tienen los testers, qué está en revisión, qué tiene la gente y qué sigue
+        --platform android|ios            solo una de las dos
+        --kept                            lo que dijeron la última vez, sin volver a preguntar
 
 Las novedades de una versión
   fastlane-gui notes <app>              lo que dirá la tienda de la próxima versión que sale

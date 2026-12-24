@@ -26,6 +26,9 @@ const SAID = new Set(['track', 'format', 'phones', 'method']);
 const USUAL = new Set(['This reaches everyone.', 'This reaches your testers.']);
 const ENTER = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘↵' : 'Ctrl ↵';
 
+/** What an answer makes the button say: stopping a release isn't raising it. */
+const verbOfAnswers = (action, values) => Object.values(values).map((value) => RECIPES[action.recipe]?.verbs?.[value]).find(Boolean);
+
 /** What the button of an action says. One made here to build says so. What a lane of the project does, only it knows. */
 export const verbOf = (action) => RECIPES[action.recipe]?.verb ?? (['release', 'ota'].includes(action.group) || action.audience === 'everyone' ? 'Publish' : action.recipe && action.group === 'build' ? 'Build' : 'Run');
 
@@ -33,8 +36,9 @@ export const verbOf = (action) => RECIPES[action.recipe]?.verb ?? (['release', '
 export const asksFirst = (action) => ['release', 'ota', 'build'].includes(action.group) || action.inputs.some((input) => input.type !== 'branch') || Boolean(action.confirm) || action.bumps.length > 0;
 
 /** The question before running something: which app, what goes out, for whom, and from which code. `given` is what another
- *  run was asked with, and `version` the one it was of: its notes say nothing about a different one. */
-export function askToRun(app, action, given = null, { ask = false, version = null } = {}) {
+ *  run was asked with, and `version` the one it was of: its notes say nothing about a different one. `settled` are the
+ *  answers that the button already gave: they wait behind «Change», and don't stand before what is left to decide. */
+export function askToRun(app, action, given = null, { ask = false, version = null, settled = [] } = {}) {
   /** The app as the panel tells it: somebody can go on working in its folder with this open. */
   let now = app;
   /** What is known of the branch that was chosen, once the Mac says it. */
@@ -66,7 +70,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const box = notes && notesBox(app, { platform: action.platform ?? 'both', given: values[notes.id], max: notes.max, required: notes.required, asked: true, onChange: () => drawn && draw() });
   const others = action.inputs.filter((input) => input !== notes);
   /** What nobody answered yet goes in the open, and so does what an action that builds nothing is all about. */
-  const isOpen = (input) => input.type === 'text' || (input.type === 'choice' && (!withCode || values[input.id] === null || (!given && input.open)));
+  const isOpen = (input) => input.type === 'text' || (input.type === 'choice' && (values[input.id] === null || (withCode ? !given && input.open : !settled.includes(input.id))));
   const why = (input) => (!withCode || input.type === 'text' ? null : input.default === null ? 'Nobody has chosen it for this action yet, so say which one.' : 'Nobody has chosen it yet: this is only the first one of your project.');
   const front = others.filter(isOpen);
   const behind = others.filter((input) => !front.includes(input));
@@ -147,7 +151,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   function drawButtons() {
     const { keys, tools } = lacksOf(now, action);
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
-    const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verb;
+    const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
     go.disabled = writing || sending || keys.length > 0;
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');

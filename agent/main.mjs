@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { LANGUAGES, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
+import { cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { changesOf, listOf } from './changes.mjs';
@@ -32,7 +33,7 @@ import { mask, secretsOf } from './redact.mjs';
 import { putBack } from './rescue.mjs';
 import { Run } from './run.mjs';
 import { createSigning } from './signing.mjs';
-import { onAppStore, onGooglePlay } from './stores.mjs';
+import { inAppStore, inGooglePlay } from './stores.mjs';
 import { SYSTEM, systemApp } from './system.mjs';
 import { Toolbox } from './tools.mjs';
 import { Tunnel } from './tunnel.mjs';
@@ -81,6 +82,8 @@ export class Agent {
     this.reader = new Reader();
     this.toolbox = null;
     this.stores = new Map();
+    /** The drafts of Google Play that are open now only to look, by the identifier of their app. */
+    this.drafts = new Map();
     this.pictures = new Map();
     this.writing = null;
     this.looking = [];
@@ -345,8 +348,11 @@ export class Agent {
     const app = asked.app === SYSTEM ? this.system : this.apps.get(asked.app);
     const action = app?.actions.find((a) => a.id === asked.action);
     const tracked = this.track(asked.id);
+    tracked.app = asked.app;
     try {
       if (!action) throw new Error('That action is no longer on this Mac.');
+      // Google Play takes one draft of each app: the one that is only looking ends before this one can open its own.
+      await this.drafts.get(app.packages?.android)?.catch(() => {});
       if (action.recipe && this.toolbox.changed) await this.look();
       // Checked here again: what runs on this Mac is decided on this Mac.
       const plan = await planRun({
@@ -366,7 +372,7 @@ export class Agent {
 
   // ── what the panel asks ───────────────────────────────────────────────────
 
-  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer, commit, failed }) {
+  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer, commit, again, failed }) {
     const ends = Date.now() + PATIENCE;
     let body;
     try {
@@ -391,6 +397,7 @@ export class Agent {
         explain: () => this.explain(app, { failed, language }),
         ai: () => this.chooseAi(writer),
         devices: () => this.devices(),
+        stores: () => this.storesOf(app, { again: again === true }),
         look: () => this.look().then(() => ({ ok: true })),
         sync: () => this.sync().then(() => ({ ok: true })),
       }[kind];
@@ -441,6 +448,77 @@ export class Agent {
     return { ...(await headOf(folder, found.value)), versions: await versionsIn(app, found.value, this.last(id)) };
   }
 
+  // ── what the stores say ───────────────────────────────────────────────────
+
+  /** Whether something of an app is going, from the moment that it is taken from the queue. */
+  busy(id) {
+    return [...this.runs.values()].some((run) => (run.info?.app ?? run.app) === id && (run.info?.stage ?? 'running') === 'running');
+  }
+
+  /** What every store says of an app: { android, ios }, as in shared/stores.mjs. With `again`, also when it was just asked. */
+  async storesOf(id, { again = false } = {}) {
+    const app = this.apps.get(id);
+    if (!app) throw new DefinitionError('That app is gone');
+    if (this.busy(id)) throw new DefinitionError('Something of this app is running: the stores are asked when it ends');
+    const [android, ios] = await Promise.all(['android', 'ios'].map((platform) => this.inStore(app, platform, { again })));
+    // The panel checks it too. Here, so that an answer that is too big doesn't stay on the way.
+    return cleanStores({ android, ios });
+  }
+
+  /** What people have now from the store of a platform, or undefined when nobody can tell. */
+  async live(app, platform) {
+    return peopleHave(platform, await this.inStore(app, platform));
+  }
+
+  /**
+   * What the store of a platform says of an app, or null when nobody can ask it. It is remembered for a while: where each
+   * version is, and which one people have, come out of the same answer.
+   */
+  async inStore(app, platform, { again = false } = {}) {
+    const id = app.packages[platform];
+    if (!id) return null;
+    const type = platform === 'android' ? 'google' : 'apple';
+    const all = this.accounts.all().filter((one) => one.type === type);
+    const account = app.setup?.[type] ? this.accounts.get(type, app.setup[type]) : all.length === 1 ? all[0] : null;
+    const key = [platform, id, account?.id].join(' ');
+    const known = this.stores.get(key);
+    if (known && (known.asking || (!again && Date.now() - known.at < known.lasts))) return known.said;
+    // To ask Google Play a draft is opened, and there is one at a time: the one of a release that is going comes first.
+    if (platform === 'android' && this.busy(app.id)) return known?.said ?? null;
+    const ask = () => this.askStore(platform, id, account && { ...account, key: expand(account.key) });
+    const said = platform === 'android' ? this.lookAtPlay(id, ask) : ask();
+    const entry = { said, asking: true, at: Date.now(), lasts: 60_000 };
+    this.stores.set(key, entry);
+    try {
+      const { error } = (await said) ?? {};
+      if (error) this.log(`couldn't ask the store of ${platform} about ${app.id}: ${error}`);
+      else if (!isMoving(await said)) entry.lasts = FRESH;
+    } finally {
+      Object.assign(entry, { asking: false, at: Date.now() });
+    }
+    return said;
+  }
+
+  /**
+   * Google Play takes one draft of each app, and opening another one closes the one before. Whoever only looks at `id`
+   * waits here for the others who do, and a job waits for all of them.
+   */
+  async lookAtPlay(id, look) {
+    const turn = (this.drafts.get(id) ?? Promise.resolve()).catch(() => {}).then(look);
+    this.drafts.set(id, turn);
+    try {
+      return await turn;
+    } finally {
+      if (this.drafts.get(id) === turn) this.drafts.delete(id);
+    }
+  }
+
+  /** Asks it. What goes wrong comes in the answer, and not as a mistake. */
+  async askStore(platform, id, account) {
+    if (platform === 'ios') return inAppStore(id, account, [regionOf(), 'us']);
+    return account ? inGooglePlay(id, account.key) : null;
+  }
+
   /**
    * What happened in the code since a commit: the ones that came, and the ones that are no longer there, as when somebody
    * goes to another branch. Whoever says yes to something that was asked a while ago can look at it.
@@ -478,33 +556,6 @@ export class Agent {
     this.config.ai = id;
     await this.sync();
     return this.ai();
-  }
-
-  /** What the store of a platform has now, or undefined when nobody can tell. It is remembered for a while. */
-  async live(app, platform) {
-    const id = app.packages[platform];
-    if (!id) return undefined;
-    const key = `${platform} ${id}`;
-    const known = this.stores.get(key);
-    if (known && Date.now() - known.at < known.lasts) return known.value;
-    // To ask Google Play a draft is opened, and there is one at a time: the one of a release that is going comes first.
-    if (platform === 'android' && [...this.runs.values()].some((run) => run.info?.app === app.id)) return known?.value;
-    const entry = { at: Date.now(), lasts: 60_000, value: this.askStore(app, platform, id) };
-    this.stores.set(key, entry);
-    if ((await entry.value) !== undefined) entry.lasts = 10 * 60_000;
-    return entry.value;
-  }
-
-  async askStore(app, platform, id) {
-    try {
-      if (platform === 'ios') return await onAppStore(id, [regionOf(), 'us']);
-      const all = this.accounts.all().filter((one) => one.type === 'google');
-      const account = app.setup?.google ? this.accounts.get('google', app.setup.google) : all.length === 1 ? all[0] : null;
-      return account ? await onGooglePlay(id, expand(account.key)) : undefined;
-    } catch (error) {
-      this.log(`couldn't ask the store of ${platform} about ${app.id}: ${error.message}`);
-      return undefined;
-    }
   }
 
   /** One at a time: each one starts several git. */
@@ -869,8 +920,8 @@ export class Agent {
     if (!fs.existsSync(key)) return { ok: false, why: 'gone' };
     if (type === 'apple') return checkApple(app, { ...account, key });
     // Asking Google Play opens a draft, and the one of a release that is going would be lost.
-    if ([...this.runs.values()].some((run) => this.apps.get(run.info?.app)?.packages.android === app)) return { ok: false, why: 'busy' };
-    return checkGoogle(app, key);
+    if (this.apps.list().some((one) => one.packages.android === app && this.busy(one.id))) return { ok: false, why: 'busy' };
+    return this.lookAtPlay(app, () => checkGoogle(app, key));
   }
 
   /** The environment with the Java of this Mac first: macOS doesn't find by itself the one that Homebrew installs. */

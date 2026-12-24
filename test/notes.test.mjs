@@ -11,11 +11,12 @@ import path from 'node:path';
 
 import { changesOf, compareVersions, listOf, pickBase, worthTelling } from '../agent/changes.mjs';
 import { Agent } from '../agent/main.mjs';
-import { onAppStore, onGooglePlay } from '../agent/stores.mjs';
+import { inGooglePlay, onAppStore } from '../agent/stores.mjs';
 import { requestFor } from '../agent/prompt.mjs';
 import { tidy, writeNotes } from '../agent/writer.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
+import { peopleHave } from '../shared/stores.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -292,11 +293,12 @@ test('Google Play is asked with a draft that is thrown away, and the App Store l
   const asked = [];
   globalThis.fetch = async (url, { method = 'GET' } = {}) => {
     asked.push(`${method} ${String(url).replace(/^https:\/\/[^/]+/, '')}`);
-    const reply = /oauth2/.test(url) ? { access_token: 'x' } : /\/tracks\/production$/.test(url) ? { track: 'production', releases: [{ name: '34 (2.0.0)', versionCodes: ['34'], status: 'completed', releaseNotes: [{ language: 'es-419', text: 'Antes' }] }, { name: '2.1.0', versionCodes: ['40'], status: 'inProgress' }] } : /itunes/.test(url) ? { results: /country=do/.test(url) ? [] : [{ version: '2.0.0', currentVersionReleaseDate: '2026-01-02T00:00:00Z' }] } : { id: 'draft' };
+    const reply = /oauth2/.test(url) ? { access_token: 'x' } : /\/tracks$/.test(url) ? { tracks: [{ track: 'internal', releases: [{ name: '2.1.0', versionCodes: ['41'], status: 'completed' }] }, { track: 'production', releases: [{ name: '34 (2.0.0)', versionCodes: ['34'], status: 'completed', releaseNotes: [{ language: 'es-419', text: 'Antes' }] }, { name: '2.1.0', versionCodes: ['40'], status: 'inProgress' }] }] } : /itunes/.test(url) ? { results: /country=do/.test(url) ? [] : [{ version: '2.0.0', currentVersionReleaseDate: '2026-01-02T00:00:00Z' }] } : { id: 'draft' };
     return method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json(reply);
   };
   try {
-    assert.deepEqual(await onGooglePlay('com.example.shop', key), { version: '2.0.0', build: 34, notes: 'Antes', language: 'es-419', at: null });
+    const { version, build, notes, language } = peopleHave('android', await inGooglePlay('com.example.shop', key));
+    assert.deepEqual([version, build, notes, language], ['2.0.0', 34, 'Antes', 'es-419'], 'one that only reaches some people is not what most of them have');
     assert.equal(asked.at(-1), 'DELETE /androidpublisher/v3/applications/com.example.shop/edits/draft');
     assert.equal((await onAppStore('com.example.shop', ['do', 'us'])).version, '2.0.0');
   } finally {

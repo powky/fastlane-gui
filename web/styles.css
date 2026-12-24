@@ -83,7 +83,7 @@ small { display: block; font-size: 0.8125rem; color: var(--ink-3); }
 /* ── shell ───────────────────────────────────────────────────────────────── */
 
 /* It only shows up for whoever gets to it with the keyboard. */
-.skip { position: fixed; top: 10px; left: 10px; z-index: 20; }
+.btn.small.skip { position: fixed; top: 10px; left: 10px; z-index: 20; }
 .skip:not(:focus) { transform: translateY(-80px); }
 .shell { display: grid; grid-template-columns: calc(236px + env(safe-area-inset-left)) minmax(0, 1fr); min-height: 100dvh; }
 .side {
