@@ -98,7 +98,9 @@ cd fastlane-gui
 - **Te deja elegir qué compilar**: el flavor y el tipo de build en Android, el scheme y la configuración en iOS, el
   perfil de `eas.json` y [la rama](#otra-rama-sin-tocar-la-tuya).
 - **Respeta lo que ya tienes.** Las lanes de tu `Fastfile` y los scripts de tu `package.json` se vuelven botones.
-- **Enseña por dónde va**, con sus pasos, un estimado y la salida en vivo. Si falla, saca las líneas que dicen por qué.
+- **Enseña por dónde va**, con sus pasos, un estimado y la salida en vivo.
+- **Dice cómo terminó**: qué salió, a quién le llega y qué sigue. Si falló, qué pasó en palabras simples y qué hacer, con
+  un botón cuando lo hay. Lo que no sabe, lo dice, y te lo puede explicar la IA que ya tienes.
 - **Guarda todo**: la salida, la versión, el commit y el archivo de cada publicación, en una base SQLite que se copia
   cada día.
 - **Aguanta los cortes.** Si se cae la red o se reinicia el panel, la compilación sigue y todo se pone al día después.
@@ -389,6 +391,8 @@ Te pregunta antes de abrir nada. **Ajustes → Desde el teléfono** enseña el m
 - Si el panel vive en Docker y no puede saber la dirección de su server, dila una vez: `fastlane-gui phone --host
   192.168.1.20`.
 - Sin HTTPS, el navegador de un teléfono no deja que una página te avise con la pantalla apagada.
+- Junto a un APK hay un código que lo descarga en un teléfono Android. Desde una terminal: `fastlane-gui files <id> --qr`.
+  Sirve 10 minutos, para quien lo tenga.
 
 ## Solo con comandos
 
@@ -438,10 +442,12 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
   git, hasta que lances algo, solo lee el historial, sin los programas que su configuración podría arrancar.
 - **Las ramas del servidor se permiten una vez por app**, en la pantalla de la Mac: quien pueda subir a ese repositorio
   decide qué hace su código al compilarse.
-- **La IA solo recibe los mensajes de tus commits**, cuando le pides que redacte, con la cuenta que tienes abierta en tu
-  Mac. Trabaja en una carpeta vacía y sin sus herramientas, así que un commit que intente darle órdenes solo puede acabar
-  en un texto, y el texto se enseña antes de que salga nada. Se probó con los Claude Code, Codex y Gemini CLI de verdad y
-  un modelo que obedecía lo que pidiera un commit malicioso: ninguno pudo correr un comando ni leer un archivo.
+- **La IA solo recibe aquello por lo que le preguntas**, con la cuenta que tienes abierta en tu Mac: los mensajes de tus
+  commits, para redactar las novedades, o el nombre de la app, el comando, el error y el final de la salida, para explicar
+  un fallo. Trabaja en una carpeta vacía y sin sus herramientas, así que un commit o una salida que intente darle órdenes
+  solo puede acabar en un texto, y ese texto no corre nada. Con los commits se probó con los Claude Code, Codex y Gemini
+  CLI de verdad y un modelo que obedecía lo que pidiera un commit malicioso: ninguno pudo correr un comando ni leer un
+  archivo.
 - **Lo que se puede instalar es una lista cerrada.** El panel puede pedir Java o CocoaPods por su nombre, nunca un paquete
   que él elija, y nadie acepta por ti las licencias del SDK de Android.
 - **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo abras con `fastlane-gui phone` o lo instales con
@@ -522,6 +528,7 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
 - TestFlight y el IPA firmado, que piden una cuenta de Apple de pago.
 - Llevar una versión a todo el mundo, y dónde está cada una en las tiendas. El fastlane de verdad corrió contra tiendas
   imitadas con la documentación de Google y de Apple.
+- Una IA explicando un fallo, y el código de un APK con un teléfono de verdad.
 - Kotlin Multiplatform, Tuist y Carthage, que sí reconoce.
 - Instalar el SDK de Android con `doctor --fix`.
 

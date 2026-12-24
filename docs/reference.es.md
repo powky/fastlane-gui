@@ -73,6 +73,16 @@ Volver a leerla**. A mano es así:
 }
 ```
 
+### Lo que dice una lane o un script al terminar
+
+Una lane o un script tuyo también puede decir cómo terminó, y la página y el comando lo ponen primero. Escribe un JSON en
+el archivo que nombra `FASTLANE_GUI_RESULT`: `summary` si salió bien o `problem` si no, cada uno con su texto en `en` y en
+`es`. En un `Fastfile`:
+
+```ruby
+File.write(ENV["FASTLANE_GUI_RESULT"], { summary: { en: "The screenshots are up", es: "Las capturas ya están arriba" } }.to_json) if ENV["FASTLANE_GUI_RESULT"]
+```
+
 ### Los ajustes
 
 `setup` es lo que necesitan las acciones listas para usar: el tipo de proyecto en `kind`, las cuentas en `google` y `apple`,
