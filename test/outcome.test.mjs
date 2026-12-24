@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { checkDefinition } from '../shared/definition.mjs';
 import { setLanguage, t } from '../shared/i18n.mjs';
 import { aboutFile, answersOf, commandOf, forYourAi, LONGEST_REASON, nameOfFile, neededBy, outcomeOf, summaryFrom } from '../shared/outcome.mjs';
+import { reasonOf } from '../shared/lacks.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { failureOf, waysOf } from '../shared/troubles.mjs';
 
@@ -188,6 +189,26 @@ test('a failure that nobody knows says where it stopped, and one that never star
   for (const more of [{ status: 'failed' }, { action: 'install-flutter' }, { endedAt: java.endedAt - 1 }]) assert.deepEqual([install(more).what, install(more).passes], ['Java is missing on your Mac', false], JSON.stringify(more));
   const never = failureOf(job('lint', { status: 'failed', error: "Can't find the folder ~/dev/trail", logSize: 0 }), app);
   assert.deepEqual([never.known, never.what], [true, "Can't find the folder ~/dev/trail"]);
+});
+
+test('a program that went away while the job was in the queue has the button that brings it back', () => {
+  const tools = [{ id: 'java', label: 'Java' }, { id: 'flutter', label: 'Flutter' }, { id: 'android-sdk', label: 'Android SDK' }];
+  const waiting = { ...app, tools };
+  const mac = { actions: ['install-java', 'install-flutter', 'install-missing'].map((id) => ({ id, label: `Do ${id}` })), tools };
+  const never = (error, recent) => failureOf(job('google-play', { status: 'failed', logSize: 0, startedAt: null, error }), waiting, recent);
+  const button = (error) => waysOf(never(error), { app: waiting, mac }).map((way) => way.action ?? way.page ?? way.command);
+  const one = never(reasonOf([{ label: 'Flutter', problem: 'is missing' }]));
+  assert.deepEqual([one.known, one.what, one.todo], [true, 'Your Mac is missing Flutter', 'Once it is there, run this again.']);
+  assert.deepEqual(button('Your Mac is missing Flutter'), ['install-flutter']);
+  assert.deepEqual(button(reasonOf([{ label: 'Java', problem: 'is missing' }, { label: 'Flutter', problem: 'is missing' }])), ['install-missing']);
+  assert.deepEqual(button(reasonOf([{ label: 'Java', problem: 'the project asks for Java 17' }])), ['install-java']);
+  assert.deepEqual(button(reasonOf([{ label: 'Android SDK', problem: 'its licenses are not accepted' }])), ['fastlane-gui doctor --fix'], 'a person reads those');
+  assert.deepEqual(button('“Google account” is missing: choose it in Configure'), ['#/app/trail/configure']);
+  assert.deepEqual(button('Your Mac is missing Something Else'), [], 'what is not known has no button');
+  assert.equal(never('Your Mac is missing Flutter', [{ action: 'install-flutter', status: 'ok', endedAt: NOW }]).what, 'What it was missing is on your Mac now');
+  setLanguage('es');
+  assert.equal(t(one.what), 'A tu Mac le falta Flutter');
+  setLanguage('en');
 });
 
 test('why a lane stopped goes in its own words, unless it is something that is known', () => {

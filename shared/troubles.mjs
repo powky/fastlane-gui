@@ -113,7 +113,7 @@ export const TROUBLES = [
   { id: 'java', when: /(?:Gradle|Gradle plugin|Dependency) requires (?:at least )?(?:Java|JVM)(?: runtime version)? (\d+)|\binvalid source release: ?(\d+)/, say: ([, one, other]) => ({ what: `This project needs Java ${one ?? other} or newer` }), todo: 'The one that you have stays: each project is built with its own.', ways: [{ install: 'java' }] },
   { id: 'java', when: /JAVA_HOME is not set and no 'java' command|Unable to locate a Java Runtime/, what: 'Java is missing on your Mac', todo: 'It is what Gradle runs on, which builds Android.', ways: [{ install: 'java' }] },
   {
-    id: 'android-licenses', when: /licen[cs]es have not been accepted|not accepted the license agreements of the following SDK components|as the license is not accepted|accept the licenses of the Android SDK|licencias del SDK de Android las acepta/,
+    id: 'android-licenses', when: /licen[cs]es have not been accepted|not accepted the license agreements of the following SDK components|as the license is not accepted|accept the licenses of the Android SDK|licencias del SDK de Android las acepta|^Android SDK: its licenses are not accepted/,
     what: 'The licenses of the Android SDK are not accepted on your Mac', todo: 'A person has to read them and accept them, in a terminal of your Mac:', ways: [{ command: 'fastlane-gui doctor --fix' }],
   },
   { id: 'android-sdk', when: /\bSDK location not found\b/, what: 'The Android SDK is missing on your Mac', todo: 'It is what builds Android apps, and it is big: it can take several minutes.', ways: [{ install: 'android-sdk' }] },
@@ -270,6 +270,17 @@ export function troubleOf(text, { folder = null, group = null } = {}) {
 const NOTHING = { id: null, todo: null, ways: [], passes: false, inProject: false, detail: null };
 
 /**
+ * Something that never got to start says why in our own words. A program that went away while it was in the queue is
+ * called by its name, as shared/lacks.mjs says it, and a key takes to the page where it is chosen.
+ */
+function notStarted({ error }, app) {
+  const [, several, one] = /^Your Mac is missing (.+)$|^([^:“]+): (?:the project asks for |it has to be |are missing from )/.exec(error ?? '') ?? [];
+  const absent = (several ?? one ?? '').split(', ').map((label) => app?.tools?.find((tool) => tool.label === label)?.id).filter(Boolean);
+  const ways = absent.length ? [{ install: absent.length > 1 ? 'missing' : absent[0] }] : /^“.+” is missing/.test(error ?? '') ? [{ page: 'configure' }] : [];
+  return { ...NOTHING, what: error ?? "It didn't start, and it left nothing written", todo: absent.length ? 'Once it is there, run this again.' : null, ways };
+}
+
+/**
  * What to say of a job that failed: the same as `troubleOf`, and `known`. When it isn't known, that is what it says, and
  * where it stopped. When `own`, they are the words of its lane, already in the language of whoever looks. `recent` are the
  * last jobs: what this one was missing may have been installed after it.
@@ -277,7 +288,7 @@ const NOTHING = { id: null, todo: null, ways: [], passes: false, inProject: fals
 export function failureOf(run, app = null, recent = []) {
   // When its lane says why it stopped, that is the reason, whatever else passed by in the output.
   const reason = run.summary && `[!] ${run.summary.en ?? inWords(run.summary)}`;
-  const known = troubleOf(reason ?? run.error, { folder: app?.folder, group: run.group });
+  const known = troubleOf(reason ?? run.error, { folder: app?.folder, group: run.group }) ?? (run.logSize ? null : notStarted(run, app));
   if (reason) {
     const words = inWords(run.summary);
     const [, first = words.replace(/\.$/, ''), rest = null] = /^(.+?)\.\s+(?=[\p{Lu}“«'])(.+)$/u.exec(words) ?? [];
@@ -290,8 +301,6 @@ export function failureOf(run, app = null, recent = []) {
     return { ...known, known: true, what: 'What it was missing is on your Mac now', todo: 'Run this again.', ways: [], passes: true, detail: null };
   }
   if (known) return { ...known, known: true };
-  // Something that never got to start says why in our own words.
-  if (!run.logSize) return { ...NOTHING, known: true, what: run.error ?? "It didn't start, and it left nothing written" };
   const step = run.phases.find((phase) => phase.state === 'failed')?.label;
   return { ...NOTHING, known: false, what: step ? `It stopped at “${step}”, and I don't know why` : "It failed, and I don't know why" };
 }
@@ -317,7 +326,7 @@ export function waysOf(trouble, { app = null, mac = null, accounts = [] } = {}) 
   return trouble.ways.flatMap((way) => {
     if (way.install || way.mac) {
       const action = mac?.actions.find((one) => one.id === (way.mac ?? `install-${way.install}`));
-      return action ? [{ label: action.label, action: action.id, mac: true, command: way.command ?? `fastlane-gui doctor --fix --only ${way.install}` }] : [];
+      return action ? [{ label: action.label, action: action.id, mac: true, command: way.command ?? `fastlane-gui doctor --fix${way.install === 'missing' ? '' : ` --only ${way.install}`}` }] : [];
     }
     if (way.recipe) {
       const action = app?.actions.find((one) => one.recipe === way.recipe);
