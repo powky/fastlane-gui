@@ -93,11 +93,6 @@
 .listing-changes { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .listing-changes > li { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 12px 14px 13px; }
 .listing-changes > li + li { border-top: 1px solid var(--line); }
-/* In the card of a job its lines are enough: another box inside of it would be one too many. */
-.job .listing-changes { border: 0; border-radius: 0; }
-.job .listing-changes > li { padding-inline: 0; }
-.job .listing-changes > li:first-child { padding-top: 0; }
-.job .listing-changes > li:last-child { padding-bottom: 0; }
 .change-of { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
 .text-diff p { display: grid; grid-template-columns: 16px minmax(0, 1fr); padding: 1px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .text-diff.is-long { max-height: 320px; overflow-y: auto; scrollbar-width: thin; }

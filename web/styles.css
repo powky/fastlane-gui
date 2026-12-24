@@ -317,6 +317,7 @@ a.row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
 .job.waiting { position: relative; padding-block: 13px; border-color: color-mix(in srgb, var(--wait) 45%, var(--line)); }
 .job.waiting .title a::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
 .job.waiting .btn { position: relative; z-index: 1; flex: none; }
+.job.waiting .sub { text-wrap: balance; }
 @media (max-width: 360px) { .job.waiting header { gap: 10px; } .job.waiting .app-icon { --size: 34px !important; } }
 .job header { display: flex; align-items: center; gap: 12px; }
 .job .title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
