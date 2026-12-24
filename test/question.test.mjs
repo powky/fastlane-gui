@@ -401,7 +401,7 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   assert.equal(early.status, 409);
   assert.match(early.body.error, /“Google Play” is missing/);
   fs.renameSync(`${key}.away`, key);
-  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen })).status, 200);
+  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen: 'something that is not code' })).status, 200);
   await finished(run.id);
 
   // The next one starts from there, but for what is only about how the store is at that moment.

@@ -311,17 +311,18 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   /**
    * Whether the code of a job is still the one that was in front of whoever says yes to it, after asking the Mac again: in
    * the meantime somebody can go on working in that folder. `seen` is what their page or their terminal was showing, and
-   * without it, what this panel knew.
+   * without it, what this panel knew. What takes no code doesn't depend on it.
    */
   async function stillThere({ app: id, action: actionId, inputs }, seen) {
     const look = () => {
       const app = store.app(id);
       const action = app?.definition.actions.find((a) => a.id === actionId);
-      return action && takesCode(app.definition, action) ? stampOf(codeOf(app.facts, inputs)) : '';
+      return action && takesCode(app.definition, action) ? stampOf(codeOf(app.facts, inputs)) : null;
     };
     const before = typeof seen === 'string' ? seen : look();
     if (agent.online) await agent.ask('sync', {}, FRESH).catch(() => {});
-    return look() === before;
+    const now = look();
+    return now === null || now === before;
   }
 
   /** The next run the Mac should start, already marked as running, or null. */
