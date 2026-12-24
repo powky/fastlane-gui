@@ -64,6 +64,8 @@ test('a lane of the project gets a good sentence too, without making up where it
   assert.deepEqual([said(job('plain')).title, said(job('plain')).now], ['The new version is out', []]);
   const ota = said(job('ota'));
   assert.deepEqual([ota.title, ota.now[0], ota.links], ['The update is out', 'It reaches everyone.', [{ label: 'Open OTA panel', url: 'https://example.com/ota' }]]);
+  const doors = ['https://appstoreconnect.apple.com', 'https://play.google.com/console'].map((url) => ({ label: 'x', url }));
+  assert.deepEqual(outcomeOf(job('ota'), { app: { ...app, links: doors }, now: NOW }).links, [], 'it has nothing to see in a store');
   assert.deepEqual([said(job('lint')).title, said(job('unit')).title, said(job('clean')).title], ['It found nothing wrong', 'They all pass', 'It went well']);
   assert.deepEqual([said(job('bump')).title, said(job('bump')).now], ['Android goes from 57 to 58', ['iOS goes from 61 to 62']]);
   assert.equal(said(job('bump', { after: { version: '2.3.0', android: 57, ios: 61 } })).title, 'It went well');

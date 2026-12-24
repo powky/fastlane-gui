@@ -15,7 +15,7 @@ import { terminal, textOf, watch } from '../log.js';
 import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { fileLine, phoneAddress, phoneCode } from '../phone-code.js';
 import { appOf, findRun, launchedFrom, S } from '../state.js';
-import { take } from '../stores.js';
+import { isStep, take } from '../stores.js';
 
 const ASKED = { web: 'from the panel', mac: "from your Mac's terminal" };
 const PHONE = matchMedia('(max-width: 780px)');
@@ -384,8 +384,8 @@ export function runView([id]) {
     const text = notesOf(action, run.inputs);
     const same = over && !(run.status === 'ok' && isListing(action)) && commandOf(run, app);
     // What came out of it goes first, and doing it again, at the end. One that installed something has nothing to do again,
-    // and neither has one that already published what changed.
-    const repeat = run.status === 'ok' && !app?.system && !isListing(action) && again('quiet');
+    // and neither has one that published what changed, or took a version one step further: the next one is in its path.
+    const repeat = run.status === 'ok' && !app?.system && !isListing(action) && !(action && isStep(action)) && again('quiet');
     swap(
       facts,
       h('h2', { class: over ? null : 'sr' }, 'Details'),

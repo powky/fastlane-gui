@@ -53,8 +53,8 @@ export const APK_WARNING = 'If the app is there from Google Play, remove it firs
 // ── what happened ────────────────────────────────────────────────────────────
 
 const STORES = {
-  android: { label: 'Open Play Console', url: 'https://play.google.com/console', is: /^https:\/\/play\.google\.com\// },
-  ios: { label: 'Open App Store Connect', url: 'https://appstoreconnect.apple.com/apps', is: /^https:\/\/appstoreconnect\.apple\.com\// },
+  android: { label: 'Open Play Console', url: 'https://play.google.com/console', is: /^https:\/\/play\.google\.com(\/|$)/ },
+  ios: { label: 'Open App Store Connect', url: 'https://appstoreconnect.apple.com/apps', is: /^https:\/\/appstoreconnect\.apple\.com(\/|$)/ },
 };
 
 /** Where to see it in each store: the page that the app has written down, or the front door. */
