@@ -150,7 +150,7 @@ function publishTab(id) {
 /** Everything else that it can run, in the open: each part says what it is for, and the longest ones show the first few. */
 function actionsTab(id) {
   const tools = h('section', { class: 'card hint wait-hint' });
-  const search = h('input', { type: 'search', 'aria-label': 'Search for an action', 'aria-keyshortcuts': '/', oninput: () => draw(appOf(id)) });
+  const search = h('input', { type: 'search', placeholder: 'Search all its actions', 'aria-label': 'Search for an action', 'aria-keyshortcuts': '/', oninput: () => draw(appOf(id)) });
   const find = h('div', { class: 'find' }, icon('search'), search, h('kbd', { 'aria-hidden': 'true' }, '/'));
   const list = h('div', { class: 'parts' });
   const faster = h('details', { class: 'fold hint' });
@@ -184,7 +184,6 @@ function actionsTab(id) {
     swap(faster, addonsCard(app) ?? []);
     // The steps of a version are only in its path, and only when their moment comes. Here they can always be found.
     find.hidden = rest.reduce((sum, [, actions]) => sum + actions.length, 0) <= LONG && !every.some(([, actions]) => actions.some(isStep));
-    search.placeholder = t(`Search in ${every.reduce((sum, [, actions]) => sum + actions.length, 0)} actions`);
     swap(
       list,
       found.map(([one, actions]) => part(one, app, actions, Boolean(wanted))),
@@ -206,7 +205,8 @@ const TABS = { '': [publishTab, null], actions: [actionsTab, (name) => `Actions 
 export function tabsView([id, tab = '']) {
   const [make, titleOf] = TABS[tab];
   const top = appTop(id, tab);
-  const jobs = jobList({ app: id });
+  // What waits for a person is said once, where the app opens.
+  const jobs = jobList({ app: id, only: (run) => !tab || run.status !== 'waiting' });
   const body = make(id);
   const gone = h('p', { class: 'empty' }, 'This app is no longer in the panel.');
   const el = h('div', { class: 'page' }, top.el, gone, jobs.el, body.el);

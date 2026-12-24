@@ -66,6 +66,7 @@ const ICONS = {
   'eye-off': stroke('<path d="M6.3 3.9A6 6 0 0 1 8 3.6c4 0 6.4 4.4 6.4 4.4a11 11 0 0 1-1.8 2.3M4 5.1A10.7 10.7 0 0 0 1.6 8S4 12.4 8 12.4a6 6 0 0 0 3-.8M2.4 2.4l11.2 11.2"/>', 1.5),
   help: stroke('<circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.75 1.75 0 0 1 3.4.5c0 1.2-1.7 1.4-1.7 2.5M8 11.5v.1"/>', 1.6),
   grip: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.7" cy="3.6" r="1.25"/><circle cx="10.3" cy="3.6" r="1.25"/><circle cx="5.7" cy="8" r="1.25"/><circle cx="10.3" cy="8" r="1.25"/><circle cx="5.7" cy="12.4" r="1.25"/><circle cx="10.3" cy="12.4" r="1.25"/></svg>',
+  person: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="4.9" r="3.1"/><path d="M2.2 14.2c0-3.3 2.6-5 5.8-5s5.8 1.7 5.8 5z"/></svg>',
   laptop: stroke('<rect x="3" y="3.4" width="10" height="6.8" rx="1.3"/><path d="M1.6 12.8h12.8"/>', 1.6),
 };
 
@@ -85,16 +86,16 @@ export function button(label, { icon: name, kind = 'quiet', small = false, ...pr
 
 /**
  * A box for a password, which can be looked at while it is written: on a phone it is the only way to know what was typed.
- * Returns { el, input }.
+ * Where there are several, `of` is the name of this one. Returns { el, input }.
  */
-export function secretInput(props = {}) {
+export function secretInput({ of = null, ...props } = {}) {
   const input = h('input', { required: true, maxlength: 200, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', ...props, type: 'password' });
   const show = (on) => {
     input.type = on ? 'text' : 'password';
     see.setAttribute('aria-pressed', String(on));
     see.replaceChildren(icon(on ? 'eye-off' : 'eye'));
   };
-  const see = h('button', { type: 'button', class: 'see', 'aria-pressed': 'false', 'aria-label': 'Show the password', onclick: () => show(input.type === 'password') }, icon('eye'));
+  const see = h('button', { type: 'button', class: 'see', 'aria-pressed': 'false', 'aria-label': `${t('Show the password')}${of ? `: ${t(of)}` : ''}`, onclick: () => show(input.type === 'password') }, icon('eye'));
   return { el: h('span', { class: 'secret' }, input, see), input };
 }
 
@@ -132,6 +133,13 @@ export async function copyText(text, done = 'Copied') {
   }
   toast(done);
 }
+
+/**
+ * The button that takes a text somewhere else, which looks the same wherever it is. `of` says of what it is to whoever
+ * listens, and `tight` leaves only its icon where there is no room for its name.
+ */
+export const copyButton = (text, { done = 'Copied', of = null, tight = false, key = null } = {}) =>
+  button('Copy', { icon: 'copy', small: true, class: tight ? 'tight' : '', title: tight ? 'Copy' : null, 'aria-label': of && `${t('Copy')}: ${of}`, data: key && { key }, onclick: () => copyText(typeof text === 'function' ? text() : text, done) });
 
 export function remembered(key, fallback) {
   try {

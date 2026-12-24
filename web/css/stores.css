@@ -20,14 +20,15 @@
 /* Where a version is, in its shape and in its color. */
 .path-stop > i, .path-none > i { position: relative; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1.5px; border: 1.5px solid var(--ink-3); border-radius: 50%; background: var(--card); font: 700 0.6875rem/1 inherit; }
 .path-stop > i svg, .path-none > i svg { width: 10px; height: 10px; }
-.path-stop.here > i::after, .path-stop.live > i::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
-.path-stop.here > i { border-color: var(--ink); }
+.path-stop.here > i { border-color: var(--ink); background: var(--ink); color: var(--card); }
 .path-stop.live > i { border-color: var(--live); }
-.path-stop.live > i::after { background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
+.path-stop.live > i::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--live); }
+/* It only beats for what changes in minutes. A release at 20% can be there for days. */
+.path-stop.moving > i::after { animation: pulse 1.6s ease-in-out infinite; }
 .path-stop.good > i { border-color: var(--good); background: var(--good); color: var(--card); }
 .path-stop.bad > i, .path-none.bad > i { border-color: var(--bad); background: var(--bad); color: var(--card); }
-.path-stop.wait > i { border-color: var(--wait); background: var(--wait); color: var(--card); }
-.path-stop.wait > i::after { content: '!'; font: 800 0.75rem/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+.path-stop.wait > i, .path-none.wait > i { border-color: var(--wait); background: var(--wait); color: var(--card); }
+.path-stop.wait > i::after, .path-none.wait > i::after { content: '!'; font: 800 0.75rem/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
 .path-stop.quiet > i, .path-none.quiet > i { border-color: var(--line-2); }
 .path-stop:not(.end)::before { content: ''; position: absolute; top: 23px; bottom: 2px; left: 8px; border-left: 2px dashed var(--line-2); }
 .path-stop.walked::before { border-left-style: solid; }
@@ -55,6 +56,8 @@
 .path-none { color: var(--ink); }
 .path-none p:first-child { font-weight: 600; text-wrap: pretty; }
 .path-none.bad p:first-child { color: var(--bad); }
+.path-none.wait p:first-child { color: var(--wait); }
+.path-none .few-steps { color: var(--ink-2); font-size: 0.8125rem; }
 .path-none .sub { max-width: 62ch; text-wrap: pretty; }
 .path-none .invite { align-self: stretch; margin-top: 6px; }
 .path-before { padding: 0 18px; }

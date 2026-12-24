@@ -138,12 +138,14 @@ export function newView([encoded]) {
         question.querySelector('input').focus({ preventScroll: true });
         return toast('Say first whether it is on Google Play already: the key that signs it depends on that.');
       }
+      // Where it takes afterwards is what was on the screen: with its key already made, it would be another place.
+      const { to = '' } = next() ?? {};
       try {
         const missing = await busy(save, commands.length ? 'Confirm it on your Mac' : 'Adding it', makeKey);
         const wanted = { folder: project.folder, name: app.name, packages: app.packages, recipes: [...recipes], setup: needs.value, tasks: [...tasks.values()], commands };
         const { id } = await busy(save, commands.length ? 'Confirm it on your Mac' : 'Adding it', () => api.post('/api/apps', wanted));
         toast(missing ?? `${app.name} is in the panel now`);
-        location.replace(`#/app/${id}${next()?.to ?? ''}`);
+        location.replace(`#/app/${id}${to}`);
       } catch (error) {
         write(problem, error.message);
       }
@@ -223,7 +225,7 @@ export function newView([encoded]) {
       body,
       !whole && facts,
       h('h2', {}, mine || !recognized ? 'What you want to do with it' : WHAT_FIRST),
-      mine ? [h('p', { class: 'sub' }, 'It already knows how to publish, so its own lanes are the ones chosen.'), lanes]
+      mine ? [h('p', { class: 'sub' }, 'It already knows how to publish. The ones chosen are its own lanes: the steps for fastlane that are written in its Fastfile.'), lanes]
         : recognized ? goals : h('p', { class: 'card empty' }, "I don't recognize this kind of project, so there is nothing ready-made for it. You can use its scripts or write the commands yourself."),
       needsSection,
       whole && facts,

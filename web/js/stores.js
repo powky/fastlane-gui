@@ -5,22 +5,23 @@
 
 import { STATUS, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
+import { lacksOf } from '../shared/lacks.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { RECIPES } from '../shared/recipes.mjs';
-import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, newsOf, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { HOW_MANY, RECIPES } from '../shared/recipes.mjs';
+import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, newsOf, OTHER_ACCOUNT, pathOf, refusalOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { askToRun } from './ask.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
 import { appOf, arrives, S } from './state.js';
 import { releaseRow } from './views/app.js';
 import { busy } from './views/form.js';
-import { copyLine } from './walk.js';
+import { copyLine, stepList } from './walk.js';
 
 const PLATFORMS = ['android', 'ios'];
 const TITLE = { android: 'On Google Play', ios: 'On the App Store' };
 const NEWER = { android: compareAndroid, ios: compareIos };
 /** The mark of each tone. Its shape says the same as its color, and the words next to it too. */
-const MARKS = { good: 'check', bad: 'cross' };
+const MARKS = { good: 'check', bad: 'cross', here: 'person' };
 
 /** Whether an action takes a version one step further. It has its place in the path, and in the search of the actions. */
 export const isStep = (action) => Object.values(STEPS).flat().includes(action.recipe);
@@ -56,11 +57,15 @@ export function keepNews() {
 }
 
 /** What the button of a step already answers. How many people get it stays in the open, unless it is to stop it. */
-const settledBy = ({ given, brake }) => Object.keys(given).filter((input) => brake || !['rollout', 'to'].includes(input));
+const settledBy = ({ given, brake }) => Object.keys(given).filter((input) => brake || !HOW_MANY.includes(input));
 
-/** Opens the question of a step. An app that doesn't have that action yet gets it first: nobody has to go and add it. */
-async function take(id, platform, step, version, control) {
+/**
+ * Opens the question of a step, `{ recipe, given }`, of the version that is there. An app that doesn't have that action yet
+ * gets it first: nobody has to go and add it.
+ */
+export async function take(id, step, version, control) {
   const { recipe, given } = step;
+  const { platform } = RECIPES[recipe];
   const find = () => appOf(id)?.actions.find((one) => one.recipe === recipe);
   try {
     if (!find()) {
@@ -91,7 +96,7 @@ function nextSteps(app, platform, stop) {
     }
     return button(step.label, {
       kind: step.brake ? 'ghost' : 'quiet', small: true, disabled: Boolean(app.problem), 'aria-label': `${t(step.label)}: ${name}`, data: { key: `step-${platform}-${stop.build}-${step.label}` },
-      onclick: (event) => take(app.id, platform, step, stop.version, event.currentTarget),
+      onclick: (event) => take(app.id, step, stop.version, event.currentTarget),
     });
   }).filter(Boolean);
 }
@@ -112,7 +117,7 @@ function stopRow(app, platform, place, stop, { walked, end }) {
   const steps = nextSteps(app, platform, stop);
   const has = stop.version || stop.build != null;
   const name = [t(place.name), place.own ? `: ${place.own}` : '', place.device ? ` (${t(place.device)})` : ''].join('');
-  return h('li', { class: `path-stop ${stop.tone}${walked ? ' walked' : ''}${end ? ' end' : ''}` },
+  return h('li', { class: `path-stop ${stop.tone}${stop.moving ? ' moving' : ''}${walked ? ' walked' : ''}${end ? ' end' : ''}` },
     h('i', { 'aria-hidden': 'true' }, MARKS[stop.tone] && icon(MARKS[stop.tone])),
     h('div', { class: 'path-what' },
       h('p', { class: 'path-where' }, h('span', { class: 'path-place' }, raw(name)), has && h('span', { class: 'strong num' }, raw(t(versionName(stop))))),
@@ -140,18 +145,37 @@ function pathList(app, platform, said) {
 const lineOf = (tone, text, ...more) => h('div', { class: `path-none ${tone}` }, h('i', { 'aria-hidden': 'true' }, MARKS[tone] && icon(MARKS[tone])), h('div', { class: 'path-what' }, h('p', {}, text), ...more));
 
 /** Somewhere to do it by hand. */
-const outside = (label, url, key) => h('a', { class: 'btn ghost small', href: url, target: '_blank', rel: 'noreferrer', data: { key } }, label, icon('link'));
+const outside = (label, url, key, kind = 'ghost') => h('a', { class: `btn ${kind} small`, href: url, target: '_blank', rel: 'noreferrer', data: { key } }, label, icon('link'));
 
-/** Why there is no path, or what comes before it, with what to do as steps.mjs explains it. */
-function explained(app, platform, tone, title, { text, note, link, more, does }) {
+/** Where a «no» is solved in here: in its first version, or in the account of its store. */
+const placeToSolve = (app, platform, does) => `#/app/${app.id}/configure/${does === 'first' ? 'first' : ACCOUNT[platform]}`;
+
+/**
+ * Why there is no path, or what comes before it, with what to do as steps.mjs explains it. When it is what stops whatever is
+ * published there, what solves it is the main button, and not the one that would fail.
+ */
+function explained(app, platform, tone, title, { text, steps, note, link, more, does }, { main = false, account = false } = {}) {
   const carry = { email: accountOf(app, platform)?.email, bundle: app.packages.ios }[does];
+  const taken = carry && copyLine(carry, does === 'email' ? 'Email copied' : 'Copied');
+  const here = (label, kind, key) => h('a', { class: `btn ${kind} small`, href: placeToSolve(app, platform, does), data: { key: `${key}-${platform}` } }, label);
+  const first = main ? 'primary' : 'quiet';
   return lineOf(tone, title,
-    h('p', { class: 'sub' }, text),
-    carry && copyLine(carry, does === 'email' ? 'Email copied' : 'Copied'),
+    steps ? stepList(steps, taken) : [h('p', { class: 'sub' }, text), taken],
     note && h('p', { class: 'sub' }, note),
-    (link || more) && h('div', { class: 'path-next' },
-      does === 'first' ? h('a', { class: 'btn quiet small', href: `#/app/${app.id}/configure/first`, data: { key: `no-${platform}` } }, 'See the steps') : link && outside(link.label, link.url, `no-${platform}`),
+    (link || more || account) && h('div', { class: 'path-next' },
+      does === 'first' ? here('See the steps', first, 'no') : link && outside(link.label, link.url, `no-${platform}`, main ? 'primary' : 'ghost'),
+      account && here('Check the account', link ? 'ghost' : first, 'account'),
       more && outside(more.label, more.url, `more-${platform}`)));
+}
+
+/** The «no» of a store before something goes there: what it said, since when it is known, and where it is solved. */
+export function refusalNote(app, action, { title, at, platform, does, ofAccount }) {
+  return h('div', { class: 'heed', role: 'status' }, icon('hand'),
+    h('div', { class: 'main' },
+      h('p', { class: 'strong' }, title),
+      at && h('p', {}, 'It said so', ' ', h('span', { class: 'ago', data: { ts: at } }, when(at))),
+      ofAccount && !action.recipe && h('p', {}, OTHER_ACCOUNT)),
+    h('a', { class: 'btn small', href: placeToSolve(app, platform, does), data: { key: `solve-${platform}` } }, 'See how to solve it'));
 }
 
 /**
@@ -206,11 +230,18 @@ export function storePath(id) {
       return lineOf('quiet', 'Nobody has asked it yet');
     }
     const empty = isEmpty(platform, said);
+    const no = refusalOf(app.stores, platform);
+    // What an action lacks on this Mac comes before what its store says: there is one main button, the one of what is next.
+    const main = Boolean(no) && !actions.some((action) => action.platform === platform && !isStep(action) && ['keys', 'tools'].some((one) => lacksOf(app, action)[one].length));
     // What it said before is still worth something, as long as it says from when it is.
     const before = said.whole === false ? 'What it shows to anybody' : ['What it said', ' ', h('span', { class: 'ago', data: { ts: said.at } }, when(said.at))];
-    if (said.error) return [explained(app, platform, said.reason === 'missing' ? 'quiet' : 'bad', said.error, whatToDo(platform, said)), !empty && [h('p', { class: 'path-before sub' }, before), pathList(app, platform, said)]];
-    const first = empty && whatIsFirst(platform, said);
-    return first ? explained(app, platform, 'quiet', first.title, first) : pathList(app, platform, said);
+    if (said.error) {
+      // Somebody has to do something about it, and then it lets them in. The rest went wrong by itself.
+      const tone = said.reason === 'missing' ? 'quiet' : no ? 'wait' : 'bad';
+      return [explained(app, platform, tone, said.error, whatToDo(platform, said), { main, account: ['key', 'gone'].includes(said.reason) }), !empty && [h('p', { class: 'path-before sub' }, before), pathList(app, platform, said)]];
+    }
+    const first = no ?? (empty && whatIsFirst(platform, said));
+    return first ? [explained(app, platform, 'quiet', first.title, first, { main }), !empty && pathList(app, platform, said)] : pathList(app, platform, said);
   }
 
   /**
