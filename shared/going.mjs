@@ -141,12 +141,17 @@ export function movedOf(asked, now) {
 export const stampOf = (code) => (code ? [code.branch, code.commit?.slice(0, 7), code.changes ?? '?', ...(code.files ?? [])].join('\n') : '');
 
 /**
- * The job of `active` that goes before another one, or null. The Mac builds one at a time. And in a store there is only one of
- * each app at a time, whatever it does there: Google throws away the draft of whoever was in it, and a version could go to
- * Apple with half of its screenshots. `stores` are the ones that it talks to: see `talksTo` in stores.mjs.
+ * The job of `active` that goes before another one, or null: one that is running, or that was in the queue before it. The Mac
+ * builds one at a time. And in a store there is only one of each app at a time, whatever it does there: Google throws away the
+ * draft of whoever was in it, and a version could go to Apple with half of its screenshots. `stores` are the ones that it talks
+ * to: see `talksTo` in stores.mjs.
  */
-export const firstOf = ({ id = null, app = null, place, stores = [] }, active) =>
-  active.find((one) => one.id !== id && one.status !== 'waiting' && ((place === 'mac' && one.place === 'mac') || (one.app === app && one.status === 'running' && (one.asked?.stores ?? []).some((store) => stores.includes(store))))) ?? null;
+export function firstOf({ id = null, app = null, place, stores = [] }, active) {
+  const mine = active.findIndex((one) => one.id === id);
+  const isBefore = (one, i) => one.id !== id && (one.status === 'running' || (one.status === 'queued' && (mine < 0 || i < mine)));
+  const isInTheWay = (one) => (place === 'mac' && one.place === 'mac') || (one.app === app && (one.asked?.stores ?? []).some((store) => stores.includes(store)));
+  return active.find((one, i) => isBefore(one, i) && isInTheWay(one)) ?? null;
+}
 
 /**
  * What goes before a job, said, or null. What goes out is the folder at the moment that it starts, and until then it can

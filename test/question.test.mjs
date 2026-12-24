@@ -432,8 +432,10 @@ test('and so is what goes first in a store, whatever it does there', () => {
   const active = [{ id: 'a', app: 'trail', label: 'Closed testing', place: 'mac', status: 'running', asked: { stores: ['android'] } }, { id: 'b', app: 'trail', label: 'Later', place: 'mac-light', status: 'waiting', asked: { stores: ['ios'] } }];
   const first = (one) => firstOf({ place: 'mac-light', app: 'trail', ...one }, active)?.id ?? null;
   assert.deepEqual([first({ stores: ['android'] }), first({ stores: ['android', 'ios'] }), first({ stores: ['ios'] }), first({ stores: [] }), first({ app: 'orchard', stores: ['android'] }), first({ id: 'a', stores: ['android'] })], ['a', 'a', null, null, null, null]);
-  // One that is still in the queue goes first when it was there before, and the queue already sees to that.
-  assert.equal(firstOf({ place: 'mac-light', app: 'trail', stores: ['android'] }, [{ ...active[0], status: 'queued' }]), null);
+  // One that is still in the queue goes first only if it was there before.
+  const [mine, queued] = [{ id: 'm', app: 'trail', place: 'mac-light', status: 'waiting', asked: { stores: ['android'] } }, { ...active[0], status: 'queued' }];
+  const before = (list, id = 'm') => firstOf({ id, place: 'mac-light', app: 'trail', stores: ['android'] }, list)?.id ?? null;
+  assert.deepEqual([before([queued, mine]), before([mine, queued]), before([queued], null)], ['a', null, 'a']);
   assert.equal(written(aheadOf({ app: 'trail', place: 'mac-light', stores: ['android'], takes: false }, active, () => 'Trail')), '“Closed testing” in Trail goes first. This starts when it ends.');
   // Without the ready-made one, a lane that publishes can be for both.
   const talks = (one) => talksTo(one).join(' ');
