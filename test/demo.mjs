@@ -264,7 +264,7 @@ const asked = Object.fromEntries(rest.map((one) => [one.slice(0, one.indexOf(':'
   const builds = /play$|_beta$|_build$/.test(lane);
   const kinds = !builds ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
   const size = { aab: 38412907, apk: 61240118, ipa: 41250113, zip: 52117420 };
-  for (const kind of kinds) fs.writeFileSync(s.output + '/' + [s.app, s.flavor, '2.3.0', code].filter(Boolean).join('-') + '.' + kind, Buffer.alloc(size[kind], 1));
+  for (const kind of kinds) fs.writeFileSync(s.output + '/' + [s.app, s.flavor, { tempo: '0.9.0', roast: '1.8.1', harbor: '2.4.1' }[s.app] ?? '2.3.0', code].filter(Boolean).join('-') + '.' + kind, Buffer.alloc(size[kind], 1));
   if (summary) fs.writeFileSync(s.result, JSON.stringify({ ...(builds ? { [platform]: code } : {}), summary: { en: summary[0], es: summary[1] } }));
 })();
 `, 0o755);
