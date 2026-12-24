@@ -196,8 +196,8 @@ itself, it is respected. Nothing is written in your project except what its own 
 What your testers already tried doesn't have to be built again. The first tab of an app draws the path of its versions in
 each store, and next to each one is what can be done from there: **Release to production**, **Raise it**, **Send to
 review**… If the app doesn't have that action yet, pressing the button adds it. `fastlane-gui stores my-app` says the same
-in the terminal. Google doesn't say since when a version is there, nor whether it is still reviewing it, so the panel only
-knows the dates of what went out from it.
+in the terminal. Google says which ones it is reviewing and which ones it turned down, but not since when a version is
+there, so the panel only knows the dates of what went out from it.
 
 These are the actions behind those buttons. They can also be added from **Configure → Add more actions**, or with
 `fastlane-gui edit my-app --add google-play-production,google-play-rollout`:

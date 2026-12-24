@@ -193,8 +193,8 @@ respeta. No se escribe nada en él, salvo lo que deja su propia compilación.
 Lo que tus testers ya probaron no hay que compilarlo otra vez. La primera pestaña de una app dibuja el camino de sus
 versiones en cada tienda, y al lado de cada una está lo que se puede hacer desde ahí: **Lanzar a producción**,
 **Aumentar**, **Mandar a revisión**… Si la app todavía no tiene esa acción, al presionar el botón se agrega.
-`fastlane-gui stores mi-app` dice lo mismo en la terminal. Google no dice desde cuándo está ahí una versión, ni si todavía
-la está revisando, así que el panel solo sabe las fechas de lo que salió de él.
+`fastlane-gui stores mi-app` dice lo mismo en la terminal. Google dice cuáles está revisando y cuáles rechazó, pero no
+desde cuándo está ahí una versión, así que el panel solo sabe las fechas de lo que salió de él.
 
 Estas son las acciones detrás de esos botones. También se agregan en **Configurar → Agregar más acciones**, o con
 `fastlane-gui edit mi-app --add google-play-production,google-play-rollout`:

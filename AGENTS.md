@@ -290,9 +290,10 @@ folder.
 | `Google Play doesn't let that account into …` | Its email isn't invited, or doesn't have the permission for testing tracks |
 | `Google Play doesn't let that account release to production` | The person turns on that permission in Play Console. The message says which one and where |
 | `Google Play doesn't let that account change the listing of …` | The person gives its email “Manage store presence” in Play Console |
-| `Google Play is reviewing other changes of this app` | Nothing was published. Launch it again when the review ends |
+| `Google Play is reviewing …` | Nothing was published. Launch it again when the review ends. To stop a release, nobody has to wait |
+| `The yes was for …, and now the one that would go is …` | Another version got there after the yes. Tell the person which one, and launch it again |
 | `Somebody changed … in the store since it was read here` | `--reread`, and then `--keep` or `--undo` that field |
-| `That App Store Connect key can't change the listing` | The person makes another key, with the App Manager role |
+| `Apple doesn't let that key do this` | The person makes another key, with the role that the message says |
 | `Something of this app is running: the stores are asked when it ends` | Wait for the job, or read the last answer with `fastlane-gui stores my-app --kept` |
 | `Apple asks for something else before it takes …` | It lists what is missing and where. The person completes it, and you launch it again |
 | `The file came out signed with another key` | The project has its own `signingConfig`. Show it to the person before touching it |
@@ -340,7 +341,10 @@ test/      the tests, and a demo with made-up apps
 - `recipes/fastlane/Listing` uses the clients of fastlane and not `supply` or `deliver`, so that only what changed is
   touched. The limits and sizes of each store are only in `shared/listing.mjs`.
 - Google Play takes one draft of each app, and opening another closes the one before. Whatever only looks goes through
-  `lookAtPlay` in `agent/main.mjs`, and a job waits for it.
+  `lookAtPlay` in `agent/main.mjs`, and a job waits for it. Two jobs of an app never talk to the same store at once:
+  `talksTo` in `shared/stores.mjs` says to which ones each action does.
+- Which version a step takes is chosen by `whatGoes` in `shared/stores.mjs`, for the page, the command and the panel. The
+  lanes look at the store by themselves, and have to choose the same: `test/steps.json` has the cases of both.
 - No test can reach a real store: `test/offline.mjs` makes any `fetch` to another host fail. What a store answers is a
   stand-in, `agent.askStore`.
 - Secrets never go in a command, in an error or in a log. Pass them in the environment and add them to
