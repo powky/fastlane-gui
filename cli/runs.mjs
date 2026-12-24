@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { askedWith, bytes, duration, isActive, notesOf as textOf, STATUS, versionOf, when } from '../shared/format.mjs';
-import { approvalOf, sentenceOf } from '../shared/going.mjs';
+import { approvalOf, NO_NOTES, sentenceOf } from '../shared/going.mjs';
 import { t, written } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { writtenElsewhere } from '../shared/notes.mjs';
@@ -113,7 +113,7 @@ function showNotes(run) {
   const action = apps.get(run.app)?.actions.find((a) => a.id === run.action);
   const text = textOf(action, run.inputs);
   if (text) say(`${dim(`${t("What's new")}:`)}\n${text.split('\n').map((one) => `  ${one}`).join('\n')}`);
-  else if (action?.inputs.some((input) => input.type === 'notes')) say(yellow(`${t("What's new")}: ${t('None: it goes out without a text')}`));
+  else if (action?.inputs.some((input) => input.type === 'notes')) say(yellow(`${t("What's new")}: ${t(NO_NOTES)}`));
 }
 
 const LOOK = { strong: bold, sub: dim, wait: yellow };
@@ -126,12 +126,12 @@ function showFacts(facts) {
   }
 }
 
-/** What a person has to know to say yes to a run, as the page shows it: { facts, moved, online }. */
+/** What a person has to know to say yes to a run, as the page shows it: { facts, moved, ahead, seen, online }. */
 async function approvalNow(run) {
   // The folder can have changed a moment ago, and what goes out is how it is now.
   await client.post('/api/refresh').catch(() => {});
-  const { agent } = await loadState();
-  return { ...approvalOf(run, apps.get(run.app)), online: agent.online };
+  const { agent, active } = await loadState();
+  return { ...approvalOf(run, apps.get(run.app), { active, nameOf }), online: agent.online };
 }
 
 /** In what the code is no longer the one that was asked for, with the commits that came and the ones that are gone. */
@@ -147,14 +147,15 @@ async function showMoved(run, moved) {
 /** What reaches everyone needs a person's yes. It is asked at the keyboard, so no program gives it by accident. */
 async function permit(run) {
   for (;;) {
-    const { facts, moved, online } = await approvalNow(run);
+    const { facts, moved, ahead, seen, online } = await approvalNow(run);
     say(`${bold(nameOf(run.app))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(`${run.id}, ${t(when(run.requestedAt))}`)}`);
     showFacts(facts);
     await showMoved(run, moved);
     if (!online) say(yellow(`! ${t('Your Mac is offline: this is what it said last.')}`));
+    else if (ahead) say(dim(written(ahead)));
     if (!(await yes('This reaches everyone. Publish it?', false))) return false;
     try {
-      return (await client.post(`/api/runs/${run.id}/approve`, { person: true })).run;
+      return (await client.post(`/api/runs/${run.id}/approve`, { person: true, seen })).run;
     } catch (error) {
       if (!error.body?.changed) throw error;
       say(`\n${yellow(`! ${t(error.message)}`)}`);

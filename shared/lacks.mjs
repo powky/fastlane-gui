@@ -32,7 +32,9 @@ export function lacksOf(app, action) {
   // The actions of this Mac install programs, and Homebrew is what installs them.
   if (app.system) return { keys, tools: missing.filter((tool) => tool.id === 'brew'), maybe: [] };
   const wanted = missing.filter((tool) => wants(action, tool));
-  return action.recipe ? { keys, tools: wanted, maybe: [] } : { keys, tools: [], maybe: wanted };
+  // A Mac that wasn't updated yet doesn't say which platform needs each one: that isn't enough to stop anything either.
+  const sure = Boolean(action.recipe) && wanted.every((tool) => tool.platform !== undefined);
+  return sure ? { keys, tools: wanted, maybe: [] } : { keys, tools: [], maybe: wanted };
 }
 
 /** Why it can't, in a sentence: «Your Mac is missing Flutter», «Java: the project asks for Java 17». */

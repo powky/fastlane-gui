@@ -4,7 +4,7 @@
 // What isn't ours, like a branch or a commit, goes apart from the text: { text, data }. See `pieces` in i18n.mjs.
 
 import { nextVersion, notesOf, uncommitted } from './format.mjs';
-import { SLOTS } from './i18n.mjs';
+import { SLOTS, t } from './i18n.mjs';
 import { RECIPES } from './recipes.mjs';
 
 const [A, B] = SLOTS;
@@ -48,7 +48,7 @@ export const versionsOver = (folder, versions, bumps) => ({ ...versions, ...Obje
  */
 export function sentenceOf(app, action, values, { code = codeOf(app, values), versions = app.versions } = {}) {
   const version = action.group === 'release' ? nextVersion({ versions }, action) : null;
-  const data = [version ?? action.label, code?.branch === 'HEAD' ? code.commit?.slice(0, 7) : code?.branch];
+  const data = [version ?? t(action.label), code?.branch === 'HEAD' ? code.commit?.slice(0, 7) : code?.branch];
   const say = (text) => ({ text, data });
   if (!takesCode(app, action)) {
     // Its own words say it: which program is installed, or what moves in the store.
@@ -56,7 +56,7 @@ export function sentenceOf(app, action, values, { code = codeOf(app, values), ve
     return own ? { text: own } : say(`“${A}” runs.`);
   }
   const [from, to, file] = [whereFrom(code, values), whereTo(action, values), RECIPES[action.recipe]?.leaves?.(values)];
-  if (file) return say(`${file} comes out, ${from}.`);
+  if (file) return say(values.format === 'both' ? `${file} come out, ${from}.` : `${file} comes out, ${from}.`);
   if (version) return say(to ? `${A} goes out, ${from}, to ${to}.` : `${A} goes out, ${from}.`);
   // Until the Mac says which one a branch has, it is only known that one goes out.
   if (RECIPES[action.recipe]?.goes) return say(`A new version goes out, ${from}, to ${to}.`);
@@ -87,53 +87,74 @@ function looseFact(code) {
 }
 
 /** That there is nothing to read is said too, before somebody finds out in the store. */
-const notesFact = (action, inputs, text = notesOf(action, inputs)) =>
-  (text || action?.inputs.some(({ type }) => type === 'notes')) && fact('notes', "What's new", text ? asIs(text, 'notes') : { text: 'None: it goes out without a text', kind: 'wait' });
+export const NO_NOTES = 'None: it goes out without a text';
+const notesFact = (action, inputs, text = notesOf(action, inputs)) => (text || action?.inputs.some(({ type }) => type === 'notes')) && fact('notes', "What's new", text ? asIs(text, 'notes') : { text: NO_NOTES, kind: 'wait' });
 
-/** What whoever is going to run an action has to know besides its sentence. `text` is what is new, when it takes it. */
-export function factsBefore(app, action, values, { code = codeOf(app, values), versions = app.versions, text = '' } = {}) {
+/** What somebody wrote for it goes out as it is. */
+const textFacts = (action, inputs) => (action?.inputs ?? []).filter(({ id, type }) => type === 'text' && inputs?.[id]).map(({ id, label }) => fact(id, label, asIs(inputs[id], 'notes')));
+
+/** What whoever is going to run an action has to know besides its sentence. What is new in it goes apart, with its text. */
+export function factsBefore(app, action, values, { code = codeOf(app, values), versions = app.versions } = {}) {
   const who = RECIPES[action.recipe]?.who?.(values);
   const own = !action.recipe && !app.system;
   const takes = takesCode(app, action) && code;
   const everyone = action.audience === 'everyone';
   return [
-    who && fact('who', 'Who gets it', { text: who }),
+    // Once it went well, who gets it and how soon is no longer news.
+    who && action.estimateMs == null && fact('who', 'Who gets it', { text: who }),
     // What a lane does, only its project knows: its command says more than nothing.
     own && fact('what', 'What it does', asIs(action.description), asIs(action.command, 'mono')),
     // The sentence already says the version of what goes to a store.
     takesCode(app, action) && ['build', 'ota'].includes(action.group) && versionFact(versions, action),
     takes && fact('code', 'Code', asIs([code.commit?.slice(0, 7), code.subject].filter(Boolean).join(' ')), !everyone && code.changes > 0 && { text: uncommitted(code.changes), kind: 'wait' }),
     takes && everyone && looseFact(code),
-    !text && notesFact(action, values, null),
   ].filter(Boolean);
 }
 
 const sameCommit = (a, b) => a === b || Boolean(a && b && (a.startsWith(b) || b.startsWith(a)));
-const nameOf = ({ commit, subject }) => [commit?.slice(0, 7), subject].filter(Boolean).join(' ');
 
-/** What is different in the code from when a job was asked, in sentences. What isn't known of then isn't compared. */
+/**
+ * In what the code is no longer as it was when a job was asked: how it was then, in sentences. How it is now is in the
+ * facts. What isn't known of then isn't compared.
+ */
 export function movedOf(asked, now) {
   const [then, code] = [asked?.git, now?.git];
   if (!then || !code) return [];
   const out = [];
-  if (then.branch !== code.branch) out.push({ text: `Your folder was on ${A}, and now it is on ${B}.`, data: [then.branch, code.branch] });
-  if (!sameCommit(then.commit, code.commit)) out.push({ text: `The code was ${A}, and now it is ${B}.`, data: [nameOf(then), nameOf(code)] });
+  if (then.branch !== code.branch) out.push({ text: `Your folder was on ${A}.`, data: [then.branch] });
+  if (!sameCommit(then.commit, code.commit)) out.push({ text: `The code was ${A}.`, data: [[then.commit?.slice(0, 7), then.subject].filter(Boolean).join(' ')] });
   if (then.changes !== undefined && code.changes !== undefined) {
-    if (then.changes === 0 && code.changes) out.push({ text: `Everything was committed, and now it has ${uncommitted(code.changes)}.` });
-    else if (then.changes && !code.changes) out.push({ text: `It had ${uncommitted(then.changes)}, and now everything is committed.` });
-    else if (then.changes !== code.changes) out.push({ text: `It had ${uncommitted(then.changes)}, and now it has ${uncommitted(code.changes)}.` });
-    else if (then.mark !== code.mark) out.push({ text: 'What is not committed was touched after that.' });
+    if (then.changes !== code.changes) out.push({ text: then.changes ? `It had ${uncommitted(then.changes)}.` : 'Everything was committed.' });
+    else if (then.mark && code.mark && then.mark !== code.mark) out.push({ text: 'What is not committed was touched after that.' });
   }
   const [before, version] = [asked.versions?.version, now.versions?.version];
-  if (before && version && before !== version) out.push({ text: `The version was ${A}, and now it is ${B}.`, data: [String(before), String(version)] });
+  if (before && version && before !== version) out.push({ text: `The version was ${A}.`, data: [String(before)] });
   return out;
 }
 
 /**
- * What a person needs in front to say yes to a job that waits for it: { facts, moved }. What goes out is the folder at the
- * moment that it starts, so the facts are of now, and `moved` says in what it is no longer what was asked for.
+ * What tells one look at the code from another. A yes goes with the one of the code that was in front of whoever gives it:
+ * a page that was asleep can be showing the one of an hour ago. That a file that already went uncommitted was touched again
+ * doesn't count here: with one that changes all the time, like a log, nobody could ever say yes.
  */
-export function approvalOf(run, app) {
+export const stampOf = (code) => (code ? [code.branch, code.commit?.slice(0, 7), code.changes ?? '?', ...(code.files ?? [])].join('\n') : '');
+
+/**
+ * What goes before a job on the Mac, which builds one at a time, or null. What goes out is the folder at the moment that it
+ * starts, and until then it can change. `active` are the jobs that there are, and `nameOf` says the name of an app.
+ */
+export function aheadOf({ id = null, place, takes }, active, nameOf) {
+  const first = place === 'mac' && active.find((one) => one.place === 'mac' && one.status !== 'waiting' && one.id !== id);
+  if (!first) return null;
+  return { text: takes ? `“${A}” in ${B} goes first. This starts when it ends, with your folder as it is then.` : `“${A}” in ${B} goes first. This starts when it ends.`, data: [t(first.label), t(nameOf(first.app))] };
+}
+
+/**
+ * What a person needs in front to say yes to a job that waits for it: { facts, moved, commit, ahead, seen }. What goes out
+ * is the folder at the moment that it starts, so the facts are of now, and `moved` says in what it is no longer what was
+ * asked for. `commit` is the one that there is now, when it is another one, and `seen` goes back with the yes.
+ */
+export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   const action = app?.actions.find((one) => one.id === run.action) ?? null;
   const { asked } = run;
   const ofBranch = Boolean(run.inputs?.branch);
@@ -142,11 +163,16 @@ export function approvalOf(run, app) {
   const versions = (ofBranch ? asked?.versions : app?.versions ?? asked?.versions) ?? null;
   return {
     facts: [
-      versionFact(versions, run),
+      // What only asks a store doesn't go by the folder: its own words say what it does.
+      takes ? versionFact(versions, run) : action?.description && fact('what', 'What it does', { text: action.description }),
       code && fact('code', 'Code', asIs([code.branch, code.commit?.slice(0, 7)].filter(Boolean).join(' · '), 'mono'), asIs(code.subject, 'sub')),
       code && looseFact(code),
+      ...textFacts(action, run.inputs),
       notesFact(action, run.inputs),
     ].filter(Boolean),
     moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : [],
+    commit: asked?.git && code && !sameCommit(asked.git.commit, code.commit) ? code.commit : null,
+    ahead: aheadOf({ id: run.id, place: run.place, takes: takes && !ofBranch }, active, nameOf),
+    seen: takes ? stampOf(app && codeOf(app, run.inputs)) : '',
   };
 }

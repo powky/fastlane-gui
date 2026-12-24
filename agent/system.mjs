@@ -18,7 +18,8 @@ const BIG = new Set(['flutter', 'android-sdk', 'java']);
 /** What installing one does, to read it before saying yes. */
 function warningOf(id) {
   const [first] = installSteps(id, { known: { tools: { brew: { path: 'brew' } } } }) ?? [];
-  return first && `${BIG.has(id) ? 'Homebrew installs it on your Mac, and it is big: it can take several minutes. It runs' : 'Homebrew installs it on your Mac. It runs'}: ${first.argv.join(' ')}`;
+  const command = first?.argv.join(' ');
+  return command && (BIG.has(id) ? `Homebrew installs it on your Mac, and it is big: it can take several minutes. It runs: ${command}` : `Homebrew installs it on your Mac. It runs: ${command}`);
 }
 
 export function systemApp(base) {

@@ -437,7 +437,7 @@ platform :android do
     settings(options)
     track = options.fetch(:track, "internal")
     notes = options[:notes].to_s.strip
-    stop!("#{track} is not a testing track", "#{track} no es una pista de prueba") unless %w[internal alpha].include?(track)
+    stop!("#{track} is not a testing track", "#{track} no es un segmento de prueba") unless %w[internal alpha].include?(track)
     stop!("What's new is longer than #{NOTES_LIMIT} characters", "Las novedades pasan de #{NOTES_LIMIT} caracteres") if notes.length > NOTES_LIMIT
     # Asked before building: a key without access, or an app Google doesn't know, shows up in seconds.
     last = [settings["lastAndroid"].to_i, *TRACKS.keys.flat_map { |name| play_codes(name) }].max

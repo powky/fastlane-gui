@@ -13,13 +13,16 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { checkDefinition, inputsFor } from '../shared/definition.mjs';
-import { approvalOf, factsBefore, movedOf, sentenceOf } from '../shared/going.mjs';
+import { aheadOf, approvalOf, factsBefore, movedOf, sentenceOf } from '../shared/going.mjs';
 import { setLanguage, written } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { writtenElsewhere } from '../shared/notes.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { programsIn } from './programs.mjs';
+
+/** One of the ready-made ones that reaches everyone and builds nothing: it only asks a store. */
+RECIPES['to-everyone'] = { lane: ['android', 'to_everyone'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', label: 'To everyone', description: 'What is in testing goes to everyone.', needs: ['google'], bumps: [], phases: [], files: [], inputs: [], asks: [], inside: false };
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -108,7 +111,7 @@ before(async () => {
     id: 'trail', name: 'Trail', folder: trail, packages: { android: 'com.example.trail' }, setup: { kind: 'expo', ...setup },
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: { last: true } },
     actions: [
-      { id: 'google-play', recipe: 'google-play' }, { id: 'android-build', recipe: 'android-build' },
+      { id: 'google-play', recipe: 'google-play' }, { id: 'android-build', recipe: 'android-build' }, { id: 'to-everyone', recipe: 'to-everyone' },
       { id: 'ota', group: 'ota', label: 'OTA to production', platform: 'both', audience: 'everyone', where: 'auto', command: ['true'] },
       { id: 'slow', group: 'build', label: 'Slow', command: ['./slow.sh'] },
       { id: 'invite', group: 'other', label: 'Invite', where: 'mac-light', command: ['echo', '{email}', '{role}'], inputs: [{ id: 'email', type: 'text', label: 'Email', max: 20, required: true }, { id: 'role', type: 'choice', label: 'Role', options: [{ value: 'tester', label: 'Tester' }, { value: 'admin', label: 'Admin' }] }] },
@@ -164,6 +167,7 @@ test('what stops an action is what its platform needs, and a lane of the project
   assert.deepEqual(lacks(all, { group: 'ota', platform: 'both' }), ['', '', 'node'], 'an update over the air compiles nothing');
   assert.deepEqual(lacks({ fastlane: null }, { command: 'npm run lint' }), ['', '', '']);
   assert.deepEqual(lacks({ brew: null, flutter: null }, { command: 'doctor' }, { system: true }), ['', 'brew', ''], 'what installs programs needs the one that installs them');
+  assert.deepEqual(lacks({ cocoapods: undefined }, recipe('android-build')), ['', '', 'cocoapods'], 'a Mac that was not updated yet does not say of which platform it is');
   assert.deepEqual(lacksOf({ keys: [{ id: 'google', ok: false }, { id: 'apple', ok: false }], tools: [] }, { ...recipe('google-play'), keys: ['google'] }).keys.map(({ id }) => id), ['google']);
 
   const flutter = { id: 'flutter', label: 'Flutter', problem: 'is missing', installs: true };
@@ -331,14 +335,14 @@ test('what waits for a yes keeps what was known when it was asked, and says when
   const last = commit('fix: blank map');
   const early = await call('POST', `/api/runs/${run.id}/approve`, {});
   assert.deepEqual([early.status, early.body.changed], [409, true], 'the yes was to something else');
-  assert.match(early.body.error, /The code changed a moment ago/);
-  assert.deepEqual((await now()).moved.map(written), [`The code was ${start} feat: trails saved for offline, and now it is ${last} fix: blank map.`, 'What is not committed was touched after that.']);
+  assert.match(early.body.error, /It is no longer the code that you had in front/);
+  assert.deepEqual((await now()).moved.map(written), [`The code was ${start} feat: trails saved for offline.`, 'What is not committed was touched after that.']);
   assert.ok(lines(await now()).includes(`main · ${last}`), 'what goes out is how it is now');
   const moved = (await call('GET', `/api/runs/${run.id}/moved`)).body;
   assert.deepEqual([moved.came.map((one) => one.subject), moved.gone, moved.total], [['fix: blank map'], [], { came: 1, gone: 0 }]);
   git(trail, 'checkout', '-q', 'feat/watch');
   await agent.sync();
-  assert.match((await now()).moved.map(written)[0], /^Your folder was on main, and now it is on feat\/watch\.$/);
+  assert.equal((await now()).moved.map(written)[0], 'Your folder was on main.');
   git(trail, 'checkout', '-q', 'main');
   await agent.sync();
 
@@ -366,15 +370,63 @@ test('from the page, the button of what reaches everyone is also to what was in 
   panel.agent.online = online;
 });
 
+test('a yes is to the code that was in front of whoever gives it, whatever the panel knows by then', async () => {
+  await agent.sync();
+  const run = panel.store.active().find((one) => one.status === 'waiting');
+  const approve = (seen) => call('POST', `/api/runs/${run.id}/approve`, { seen }, phone);
+  const inFront = async () => approvalOf(run, await appNow('trail', phone)).seen;
+  const asleep = await inFront();
+  commit('fix: with the phone asleep');
+  await agent.sync();
+  const early = await approve(asleep);
+  assert.deepEqual([early.status, early.body.changed], [409, true], 'its page still showed the one of before');
+  const { status, body } = await call('POST', '/api/runs', { app: 'trail', action: 'ota', seen: asleep });
+  assert.deepEqual([status, body.changed], [409, true], 'and so does a question that was left open');
+  // The same files again: with one that changes all the time, nobody could ever say yes.
+  const awake = await inFront();
+  write(path.join(trail, 'half done.txt'), 'x and much more');
+  assert.equal((await approve(awake)).status, 200);
+  await finished(run.id);
+  assert.equal((await ask('trail', 'ota', {}, TOKEN)).body.run.status, 'waiting', 'for the next one');
+});
+
+test('what takes no code does not depend on the folder, and nobody says yes to what lost its key', async () => {
+  const { run } = (await ask('trail', 'to-everyone', {}, TOKEN)).body;
+  assert.deepEqual([run.status, run.asked.git], ['waiting', null]);
+  const { facts, moved, seen } = approvalOf(run, await appNow('trail'));
+  assert.deepEqual([facts.map((one) => `${one.id}: ${one.lines.map(written)}`), moved, seen], [['what: What is in testing goes to everyone.'], [], ''], 'the version of the folder is not the one that goes out');
+  commit('fix: something else');
+  const key = path.join(box, 'play.json');
+  fs.renameSync(key, `${key}.away`);
+  const early = await call('POST', `/api/runs/${run.id}/approve`, { seen });
+  assert.equal(early.status, 409);
+  assert.match(early.body.error, /“Google Play” is missing/);
+  fs.renameSync(`${key}.away`, key);
+  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen })).status, 200);
+  await finished(run.id);
+});
+
+test('what goes first on the Mac is said: until then the folder can change', () => {
+  const active = [{ id: 'a', app: 'trail', label: 'Slow', place: 'mac', status: 'running' }, { id: 'b', app: 'trail', label: 'Later', place: 'mac', status: 'waiting' }];
+  const said = (one) => {
+    const ahead = aheadOf(one, active, () => 'Trail');
+    return ahead && written(ahead);
+  };
+  assert.equal(said({ place: 'mac', takes: true }), '“Slow” in Trail goes first. This starts when it ends, with your folder as it is then.');
+  assert.equal(said({ place: 'mac', takes: false }), '“Slow” in Trail goes first. This starts when it ends.');
+  assert.deepEqual([said({ place: 'mac-light', takes: true }), said({ id: 'a', place: 'mac', takes: true })], [null, null]);
+});
+
 test('at the terminal a person reads the same before saying yes, and reads it again if it changes meanwhile', { skip: !HAS_TERMINAL && 'there is no terminal here' }, async () => {
   const waiting = panel.store.active().find((one) => one.status === 'waiting');
   const said = await atTerminal(['approve', waiting.id], [() => (commit('feat: the last one'), 'y'), 'y']);
   assert.equal(said.code, 0, said.out);
   assert.match(said.out, /Trail: OTA to production[\s\S]*Version +2\.3\.0[\s\S]*Code +main · [0-9a-f]{7}[\s\S]*Not committed +2 uncommitted changes go out too[\s\S]*This reaches everyone\. Publish it\?/);
-  assert.match(said.out, /The code changed a moment ago[\s\S]*It is no longer as it was when it was asked[\s\S]*\+ [0-9a-f]{7} {2}feat: the last one[\s\S]*Publish it\?/);
+  assert.match(said.out, /It is no longer the code that you had in front[\s\S]*It is no longer as it was when it was asked[\s\S]*\+ [0-9a-f]{7} {2}feat: the last one[\s\S]*Publish it\?/);
 });
 
 test('of a branch, its commit and its version are known too, and a branch that is gone says so', async () => {
+  for (const one of panel.store.active()) await call('POST', `/api/runs/${one.id}/cancel`, {});
   const { run } = (await ask('trail', 'ota', { branch: 'feat/watch' }, TOKEN)).body;
   assert.deepEqual([run.asked.git.branch, run.asked.git.changes, run.asked.versions.version], ['feat/watch', 0, '2.3.0']);
   const { facts, moved } = approvalOf(run, await appNow('trail'));
@@ -402,14 +454,16 @@ test('each kind of action says what is about to happen, in both languages', () =
   assert.equal(say('testflight'), '2.3.0 (62) goes out, from main as it is now, to TestFlight.');
   assert.equal(say('android-build'), 'An APK for any phone comes out, from main as it is now.');
   assert.equal(say('android-build', { format: 'aab', phones: 'arm64' }), 'An AAB for Google Play, only for recent phones, comes out, from main as it is now.');
+  assert.equal(say('android-build', { format: 'both' }), 'An APK for any phone and an AAB for Google Play come out, from main as it is now.');
   assert.equal(say('both'), '2.3.0 (Android 58, iOS 62) goes out, from main as it is now, to your testers in both stores.');
   assert.equal(say('lane'), '“internal” runs, from main as it is now, and reaches your testers.', 'of a lane that nobody described, what is known');
   assert.equal(say('ota'), 'An OTA update goes out, from main as it is now, to everyone on iOS.');
   assert.equal(say('tidy', {}, { ...app, git: null }), '“Tidy up” runs, from your folder as it is now.');
   assert.equal(say('google-play-status'), RECIPES['google-play-status'].description, 'one that does not take the code says what it is for');
-  const facts = (id, values, text) => factsBefore(app, { ...definition.actions.find((one) => one.id === id), command: 'x' }, values, { text }).map((one) => `${one.id}: ${one.lines.map(written).join(' / ')}`);
-  assert.deepEqual(facts('google-play', { track: 'internal' }, ''), ['who: Up to 100 people that you invite. They usually get it in minutes, without waiting for Google to review it.', 'code: abc1234', 'notes: None: it goes out without a text']);
-  assert.deepEqual(facts('google-play', { track: 'internal' }, 'News').length, 2);
+  const facts = (id, values, more = {}) => factsBefore(app, { ...definition.actions.find((one) => one.id === id), command: 'x', ...more }, values).map((one) => `${one.id}: ${one.lines.map(written).join(' / ')}`);
+  assert.deepEqual(facts('google-play', { track: 'internal' }), ['who: Up to 100 people that you invite. They usually get it in minutes, without waiting for Google to review it.', 'code: abc1234']);
+  assert.deepEqual(facts('google-play', { track: 'internal' }, { estimateMs: 1000 }), ['code: abc1234'], 'once it went well, it is no longer news');
+  assert.deepEqual(facts('lane', {}), ['what: x', 'code: abc1234']);
 
   setLanguage('es');
   try {
@@ -417,11 +471,12 @@ test('each kind of action says what is about to happen, in both languages', () =
     assert.equal(say('google-play', { branch: 'refs/heads/next', track: 'alpha' }), 'Sale la 2.3.0 (58), desde la rama next, a la prueba cerrada de Google Play.');
     assert.equal(say('android-build'), 'Sale un APK para cualquier teléfono, desde main como está ahora.');
     assert.equal(say('android-build', { format: 'aab', phones: 'arm64' }), 'Sale un AAB para Google Play, solo para teléfonos recientes, desde main como está ahora.');
+    assert.equal(say('android-build', { format: 'both' }), 'Salen un APK para cualquier teléfono y un AAB para Google Play, desde main como está ahora.');
     assert.equal(say('both'), 'Sale la 2.3.0 (Android 58, iOS 62), desde main como está ahora, a tus testers de las dos tiendas.');
     assert.equal(say('ota'), 'Sale una actualización OTA, desde main como está ahora, a todos los de iOS.');
     assert.equal(say('lane', {}, { ...app, git: { branch: 'Publish', commit: 'abc' } }), 'Corre «internal», desde Publish como está ahora, y les llega a tus testers.', 'the name of a branch is not translated, whatever it is');
     const from = (then, now) => written(movedOf({ git: { branch: 'main', commit: 'abc1234', changes: then } }, { git: { branch: 'main', commit: 'abc1234def', changes: now } })[0]);
-    assert.deepEqual([from(1, 0), from(0, 2), from(2, 1)], ['Había 1 cambio sin commit, y ahora todo tiene commit.', 'Todo tenía commit, y ahora hay 2 cambios sin commit.', 'Había 2 cambios sin commit, y ahora hay 1 cambio sin commit.']);
+    assert.deepEqual([from(1, 0), from(0, 2), from(2, 1)], ['Tenía 1 cambio sin commit.', 'Todo tenía commit.', 'Tenía 2 cambios sin commit.']);
   } finally {
     setLanguage('en');
   }
@@ -430,6 +485,7 @@ test('each kind of action says what is about to happen, in both languages', () =
 test('what is not known of then is not compared', () => {
   assert.deepEqual(movedOf(null, { git: { branch: 'main', commit: 'a' } }), []);
   assert.deepEqual(movedOf({ git: { branch: 'main', commit: 'abc123456' } }, { git: { branch: 'main', commit: 'abc1234', changes: 3, mark: 'x' } }), [], 'before the first job nobody asks git');
-  const { facts } = approvalOf({ action: 'ota', group: 'ota', bumps: [], inputs: {}, asked: null }, { versions: { version: '1.0.0' }, git: { branch: 'main', commit: 'abc1234' }, actions: [{ id: 'ota', inputs: [], recipe: null }] });
+  const { facts } = approvalOf({ action: 'ota', group: 'ota', bumps: [], inputs: { message: 'Hello' }, asked: null }, { versions: { version: '1.0.0' }, git: { branch: 'main', commit: 'abc1234' }, actions: [{ id: 'ota', inputs: [{ id: 'message', type: 'text', label: 'Message' }], recipe: null }] });
+  assert.equal(written(facts.find((one) => one.id === 'message').lines[0]), 'Hello', 'what somebody wrote goes out too');
   assert.match(written(facts.find((one) => one.id === 'loose').lines[0]), /It isn't known whether there is something/);
 });
