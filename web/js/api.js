@@ -22,13 +22,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, route, { json, signal } = {}) {
+async function request(method, route, { json, body: file, signal } = {}) {
   let response;
   try {
     response = await fetch(route, {
       method,
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(json === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: json === undefined ? undefined : JSON.stringify(json),
+      body: json === undefined ? file : JSON.stringify(json),
       cache: 'no-store',
       signal,
     });
@@ -52,6 +52,8 @@ export const api = {
   patch: async (route, json = {}) => (await request('PATCH', route, { json })).json(),
   delete: async (route) => (await request('DELETE', route)).json(),
   raw: (route) => request('GET', route),
+  /** Sends a file as it is. */
+  upload: async (route, body) => (await request('POST', route, { body })).json(),
 };
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

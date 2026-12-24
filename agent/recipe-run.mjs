@@ -15,7 +15,7 @@ const OPTIONS = ['track', 'notes', 'from', 'rollout', 'to', 'release', 'what'];
  * { argv, cwd, output, result, settings } for a run whose folder is `dir`, over the project in `folder`. The lane
  * leaves its files in `output` and its version in `result`.
  */
-export function recipeCommand({ app, action, inputs, dir, folder, project, accounts, last, env }) {
+export function recipeCommand({ app, action, inputs, dir, folder, project, accounts, last, env, listing = null }) {
   const { setup, packages } = app;
   const output = path.join(dir, 'out');
   const result = path.join(dir, 'result.json');
@@ -41,7 +41,7 @@ export function recipeCommand({ app, action, inputs, dir, folder, project, accou
       // Each flavor can have a package of its own, and then that is the one to publish.
       androidPackage: project?.android?.flavors.find((one) => one.name === flavor)?.id ?? packages.android, iosBundle: packages.ios,
       google: google ? { key: expand(google.key) } : null, apple: apple ? { team: apple.team, keyId: apple.keyId, issuerId: apple.issuerId, key: expand(apple.key) } : null,
-      sdk: env.ANDROID_HOME ?? null, lastAndroid: last.android ?? 0, lastIos: last.ios ?? 0, output, result, rescue: path.join(dir, '../../rescued'),
+      sdk: env.ANDROID_HOME ?? null, lastAndroid: last.android ?? 0, lastIos: last.ios ?? 0, output, result, listing, rescue: path.join(dir, '../../rescued'),
     }),
   );
   const options = Object.entries(inputs).filter(([id, value]) => value && OPTIONS.includes(id)).map(([id, value]) => `${id}:${value}`);

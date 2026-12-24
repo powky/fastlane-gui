@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { allowButton, approvalFacts } from '../approval.js';
 import { askToRun } from '../ask.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
+import { actionOf, isListing, takenBy } from '../listing.js';
 import { terminal, textOf, watch } from '../log.js';
 import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { fileLine, phoneAddress, phoneCode } from '../phone-code.js';
@@ -145,7 +146,7 @@ export function runView([id]) {
       one.hidden = !run.phases.length;
       other.hidden = !run.logSize && (!run.startedAt || run.command === '—');
       if (next === 'good') swap(body, files, facts, h('div', { class: 'card list run-parts' }, one, other));
-      else swap(body, h('aside', {}, facts, h('div', { class: 'card list run-parts' }, one)), h('div', { class: 'card list run-parts' }, other));
+      else swap(body, h('aside', {}, facts, h('div', { class: 'card list run-parts' }, one), files), h('div', { class: 'card list run-parts' }, other));
       // A failure is copied for an AI, and one that was cancelled may have been waiting for somebody: both need what it said.
       if (open || next === 'bad' || run.status === 'cancelled') listen();
       if (reading) {
@@ -191,7 +192,7 @@ export function runView([id]) {
       now,
       h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && time)),
       waits && [
-        h('p', { class: 'note' }, askedFor(run)), approvalFacts(run),
+        h('p', { class: 'note' }, askedFor(run)), approvalFacts(run), takenBy(run),
         h('div', { class: 'buttons' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), allowButton(run)),
       ],
       run.status === 'running' && !run.note && far.el,
@@ -240,8 +241,8 @@ export function runView([id]) {
     const back = app?.system ? appsWaiting().map(({ app: one, href }, i) => h('a', { class: `btn ${i ? 'quiet' : 'primary'}`, href, data: { key: `back-${one.id}` } }, icon('back'), `Back to ${one.name}`)) : [];
     const links = outcome.links.map((link, i) => toLink(link, i ? 'quiet' : 'primary'));
     const onward = outcome.onward && app.actions.find((one) => one.id === outcome.onward.action);
-    // One that installed something has nothing to do again.
-    const repeat = run.status !== 'ok' ? again('primary') : !app?.system && again(links.length ? 'ghost' : 'quiet');
+    // One that installed something has nothing to do again, and neither has one that already published what changed.
+    const repeat = run.status !== 'ok' ? again('primary') : !app?.system && !isListing(actionOf(run)) && again(links.length ? 'ghost' : 'quiet');
     swap(
       result,
       badge(run.status),
@@ -355,6 +356,13 @@ export function runView([id]) {
   }
 
   function drawFiles() {
+    // One that changes the page of a store leaves no files: in their place goes what it changes. While it waits for a yes,
+    // it is with what goes out.
+    if (isListing(actionOf(run))) {
+      files.hidden = run.status === 'waiting';
+      if (!files.hidden) swap(files, h('h2', {}, run.status === 'ok' ? 'What changed in the store' : isActive(run) ? 'What changes in the store' : 'What it was taking to the store'), takenBy(run));
+      return;
+    }
     // The one that goes on a phone is what people wait for.
     const all = (run.artifacts ?? []).toSorted((a, b) => (b.kind === 'apk') - (a.kind === 'apk'));
     files.hidden = !all.length;
@@ -368,7 +376,7 @@ export function runView([id]) {
     const [app, action, over] = [appNow(), actionNow(), !isActive(run)];
     const asked = [!run.startedAt && when(run.requestedAt), ASKED[run.requestedBy]].filter(Boolean);
     const text = notesOf(action, run.inputs);
-    const same = over && commandOf(run, app);
+    const same = over && !(run.status === 'ok' && isListing(action)) && commandOf(run, app);
     swap(
       facts,
       h('h2', { class: over ? null : 'sr' }, 'Details'),

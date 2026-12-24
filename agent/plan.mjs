@@ -21,7 +21,7 @@ export const shell = (argv) => argv.map((part) => (/^[\w@%+=:,./-]+$/.test(part)
 
 const program = (name) => [process.execPath, path.join(import.meta.dirname, name)];
 
-export async function planRun({ app, action, given, dir, base, env: terminal, queue, accounts, toolbox, reader, last, freeCheckout }) {
+export async function planRun({ app, action, given, dir, base, env: terminal, queue, accounts, toolbox, reader, last, freeCheckout, listing = null }) {
   const folder = expand(app.folder);
   if (!fs.existsSync(folder)) throw new Error(`Can't find the folder ${app.folder}`);
   const recipe = RECIPES[action.recipe] ?? null;
@@ -51,7 +51,7 @@ export async function planRun({ app, action, given, dir, base, env: terminal, qu
     writeFile(file, JSON.stringify({ language: language(), ...spec }));
     return file;
   };
-  const made = recipe ? recipeCommand({ app, action, inputs, dir, folder: workdir, project, accounts, last, env }) : null;
+  const made = recipe ? recipeCommand({ app, action, inputs, dir, folder: workdir, project, accounts, last, env, listing }) : null;
   const command = made?.argv ?? buildCommand(action, inputs);
   const cwd = made?.cwd ?? workdir;
   const shown = shell(command.filter((part) => !part.startsWith('settings:')));

@@ -13,6 +13,7 @@ import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
 import { factList, factsOfStore, phrase } from './facts.js';
 import { inputField } from './inputs.js';
 import { lackButton } from './lacks.js';
+import { goingOut, isListing } from './listing.js';
 import { notesBox } from './notes.js';
 import { appIcon } from './parts.js';
 import { openDialog } from './sheet.js';
@@ -53,6 +54,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const everyone = action.audience === 'everyone';
   const verb = verbOf(action);
   const withCode = takesCode(app, action);
+  /** What changes in the page of its store, when that is what goes out. */
+  const goes = isListing(action) ? goingOut(app, action) : null;
   const run = (inputs, more = {}) => api.post('/api/runs', { app: app.id, action: action.id, inputs, ...more });
   const started = (one) => {
     keepRun(one);
@@ -152,7 +155,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const { keys, tools } = lacksOf(now, action);
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
     const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
-    go.disabled = writing || sending || keys.length > 0;
+    // Nobody says yes to a list that isn't in front yet, or that has nothing in it.
+    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark);
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');
     waiting.hidden = !waiting.textContent;
@@ -213,11 +217,13 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     try {
       if (box && !bare) await box.save(true);
       // For everybody, this button is already the yes: it is to the code that is in front.
-      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, everyone && withCode ? { seen: stampOf(code()) } : {});
+      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, goes ? { seen: goes.mark } : everyone && withCode ? { seen: stampOf(code()) } : {});
       started(one);
     } catch (error) {
       sending = false;
       drawButtons();
+      // It changed under this question: what is in front has to be what goes out.
+      if (goes && error.body?.changed) goes.look().then(draw);
       const field = fields.get(error.body?.input);
       if (field) return field.fail(error.message);
       swap(problem, error.message, error.body?.run && [' ', h('a', { href: `#/run/${error.body.run}` }, 'See it')]);
@@ -237,7 +243,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     // What is about to happen is always in sight, as the button that does it is. What is between them goes by.
     lead,
     h('div', { class: 'ask-body' },
-      facts,
+      facts, goes?.el,
       front.length > 0 && h('div', { class: 'front' }, action.recipe === 'apple-device' && devicePicker(), front.map(field)),
       box && h('div', { class: 'field' }, h('span', { class: 'label' }, notes.label, none), box.el,
         // Without its code, the version that goes out may not be the one of the folder, and this text is of that one.
@@ -281,6 +287,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   });
   drawn = true;
   draw();
+  goes?.look().then(draw);
   const from = action.inputs.find((input) => input.type === 'branch');
   if (values.branch) pickBranch(from, values.branch);
   // It says how the folder is now, and what the Mac said last can be a minute old.

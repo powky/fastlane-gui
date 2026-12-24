@@ -52,7 +52,7 @@ export function sentenceOf(app, action, values, { code = codeOf(app, values), ve
   const say = (text) => ({ text, data });
   if (!takesCode(app, action)) {
     // Its own words say it: which program is installed, or what moves in the store.
-    const own = (app.system && action.confirm) || RECIPES[action.recipe]?.says?.(values) || action.description;
+    const own = (app.system && action.confirm) || RECIPES[action.recipe]?.says?.(values, app) || action.description;
     return own ? { text: own } : say(`“${A}” runs.`);
   }
   const [from, to, file] = [whereFrom(code, values), whereTo(action, values), RECIPES[action.recipe]?.leaves?.(values)];

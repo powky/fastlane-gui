@@ -10,7 +10,7 @@ import { RECIPES } from '../shared/recipes.mjs';
 
 const ruby = [process.env.RUBY, '/opt/homebrew/opt/ruby/bin/ruby', 'ruby'].find((one) => one && spawnSync(one, ['-e', 'exit(RUBY_VERSION >= "2.6")']).status === 0);
 const fastfile = fs.readFileSync(path.join(import.meta.dirname, '../recipes/fastlane/Fastfile'), 'utf8');
-const LATER = Object.entries(RECIPES).filter(([, recipe]) => recipe.later);
+const LATER = Object.entries(RECIPES).filter(([, recipe]) => recipe.later && !recipe.listing);
 
 test('the lanes that go to everyone look first, and say what happened or what to do', { skip: ruby ? false : 'there is no Ruby here' }, () => {
   const { stdout, stderr, status } = spawnSync(ruby, [path.join(import.meta.dirname, 'lanes.rb')], { encoding: 'utf8' });

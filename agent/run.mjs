@@ -336,7 +336,8 @@ export class Run {
   }
 
   cancel() {
-    if (this.info.stage !== 'running' || this.info.cancelled) return;
+    // While what it needs is being brought there is nothing to stop: the panel says it again when it starts.
+    if (this.info?.stage !== 'running' || this.info.cancelled) return;
     this.info.cancelled = true;
     this.save();
     fs.appendFileSync(this.output, '\n— Cancelled from the panel —\n');

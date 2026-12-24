@@ -12,6 +12,7 @@ import { pendingQuestion } from '../agent/confirm.mjs';
 import { APPS } from './apps.mjs';
 import { doctor } from './doctor.mjs';
 import { HELP } from './help.mjs';
+import { LISTINGS } from './listing.mjs';
 import { NOTES } from './notes.mjs';
 import { broken, client, config, link, listed, loadState, reach, saveConfig } from './panel.mjs';
 import { PHONE } from './phone.mjs';
@@ -65,6 +66,7 @@ const COMMANDS = {
   ...RUNS,
   ...NOTES,
   ...STORES,
+  ...LISTINGS,
   ...APPS,
   ...SETUP,
   ...PHONE,

@@ -13,6 +13,7 @@ import { plain, relevantPart } from '../shared/phases.mjs';
 import { qrText } from '../shared/qr.mjs';
 import { failureOf, waysOf } from '../shared/troubles.mjs';
 import { expand, tilde } from '../agent/config.mjs';
+import { listingOf, showChanges } from './listing.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, config, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
 import { storeFactsOf } from './stores.mjs';
@@ -196,12 +197,19 @@ async function showMoved(run, moved) {
   for (const one of gone) say(`  ${dim(`- ${one.commit.slice(0, 7)}`)}  ${one.subject}`);
 }
 
+/** What it changes in the page of a store, when that is what goes out. */
+async function showListing(run) {
+  const goes = await listingOf(run);
+  if (goes) showChanges(goes.platform, goes.changes);
+}
+
 /** What reaches everyone needs a person's yes. It is asked at the keyboard, so no program gives it by accident. */
 async function permit(run) {
   for (;;) {
     const { facts, moved, ahead, seen, online } = await approvalNow(run);
     say(`${bold(nameOf(run.app))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(`${run.id}, ${t(when(run.requestedAt))}`)}`);
     showFacts(facts);
+    await showListing(run);
     await showMoved(run, moved);
     if (!online) say(yellow(`! ${t('Your Mac is offline: this is what it said last.')}`));
     else if (ahead) say(dim(written(ahead)));
@@ -278,6 +286,7 @@ async function launch(app, action, given, { detach, log, limit }) {
     say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
     say(written(sentenceOf(app, action, run.inputs, { code: run.asked?.git, versions: run.asked?.versions })));
     showNotes(run);
+    await showListing(run);
   }
   return followRun(run, { log, limit });
 }

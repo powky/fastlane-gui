@@ -24,6 +24,8 @@ def opt_out_usage; end
 
 def skip_docs; end
 
+def import(*); end
+
 def platform(*); end
 
 def cocoapods(**); end

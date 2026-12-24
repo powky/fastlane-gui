@@ -42,6 +42,19 @@ What's new in a version
         --language <es>                   the language to write it in; usually, the one that the store already has
   fastlane-gui ai [claude|codex|gemini|none]   the AI that writes them; --command "…" is one of your own
 
+The page of the app in each store
+  fastlane-gui listing <app>            its texts and its screenshots, and what isn't published yet
+        --set <field>="…"                 change one, as many times as you need; --set title=- reads it from the input,
+                                          and --set icon=icon.png or phoneScreenshots=1.png,2.png takes pictures
+        --undo <field>  --keep <field>    go back to what the store has, or keep yours when somebody changed it there
+        --language <es-419>               in which language; one that the store doesn't have yet is added
+        --platform android|ios            one store, when it goes to both
+        --export <folder>                 leave it in files, in the folders of fastlane, to work on them
+        --import <folder>                 take what changed in them; what isn't in the folder stays as it is
+        --discard                         forget what isn't published
+        --reread                          read the store again; it does by itself when it was over an hour ago
+  fastlane-gui run <app> google-play-listing    publish it, or app-store-listing; it waits for a person's yes
+
 The apps
   fastlane-gui projects                 the projects of this machine that can be added
         projects add|remove <folder>      where it looks for them; at first, ~/dev
@@ -50,7 +63,7 @@ The apps
         --actions <a,b>                   ready-made ones, and the lanes and scripts of the project:
                                           google-play, android-build, testflight, ios-build, ios-simulator, google-play-status,
                                           google-play-production, google-play-rollout, app-store-review, app-store-release,
-                                          apple-device
+                                          apple-device, google-play-listing, app-store-listing
         --command "…" --label "…"         a command of your own, which this machine asks about; with --group and --audience
         --name, --android <package>, --ios <bundle id>, --google <account>, --apple <account>
         --signing <key.properties>|new    the Android key it already has, or a new one
@@ -137,6 +150,19 @@ Las novedades de una versión
         --language <es>                   el idioma en que se redactan; normalmente, el que ya tiene la tienda
   fastlane-gui ai [claude|codex|gemini|none]   la IA que las redacta; --command "…" es una tuya
 
+La página de la app en cada tienda
+  fastlane-gui listing <app>            sus textos y sus capturas, y lo que está sin publicar
+        --set <campo>="…"                 cambia uno, tantas veces como haga falta; --set title=- lo lee de la entrada,
+                                          y --set icon=icon.png o phoneScreenshots=1.png,2.png lleva imágenes
+        --undo <campo>  --keep <campo>    vuelve a lo que tiene la tienda, o deja lo tuyo si alguien lo cambió allí
+        --language <es-419>               en qué idioma; uno que la tienda todavía no tiene se agrega
+        --platform android|ios            una sola tienda, cuando va a las dos
+        --export <carpeta>                la deja en archivos, en las carpetas de fastlane, para trabajar en ellos
+        --import <carpeta>                toma lo que cambió en ellos; lo que no está en la carpeta se queda igual
+        --discard                         olvida lo que está sin publicar
+        --reread                          vuelve a leer la tienda; lo hace solo si pasó más de una hora
+  fastlane-gui run <app> google-play-listing    la publica, o app-store-listing; espera el sí de una persona
+
 Las apps
   fastlane-gui projects                 los proyectos de esta máquina que se pueden agregar
         projects add|remove <carpeta>     dónde los busca; al principio, en ~/dev
@@ -145,7 +171,7 @@ Las apps
         --actions <a,b>                   las listas para usar, y las lanes y los scripts del proyecto:
                                           google-play, android-build, testflight, ios-build, ios-simulator, google-play-status,
                                           google-play-production, google-play-rollout, app-store-review, app-store-release,
-                                          apple-device
+                                          apple-device, google-play-listing, app-store-listing
         --command "…" --label "…"         un comando tuyo, por el que esta máquina pregunta; con --group y --audience
         --name, --android <paquete>, --ios <bundle id>, --google <cuenta>, --apple <cuenta>
         --signing <key.properties>|new    la llave de Android que ya tiene, o una nueva

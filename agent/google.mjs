@@ -18,16 +18,25 @@ async function passFor(file) {
   return (await ask(PASSES, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) })).access_token;
 }
 
+/** The last draft of each app that was asked for. */
+const drafts = new Map();
+
 /**
  * Opens a draft of an app (an «edit»), hands it to `work`, and throws it away: nothing done in it reaches the store.
- * Google allows one open draft per account and app, and opening another one closes the one before: don't call it while
- * something of that app is being published.
+ * Google allows one open draft per account and app, and opening another one closes the one before. Two that ask here wait
+ * for each other, but don't call it while something of that app is being published.
  *
  *   await withDraft('com.example.app', '/…/key.json', async ({ get }) => (await get('tracks')).tracks)
  *
  * `get(path, params)` asks for something of the draft, like `tracks`, `listings` or `listings/es-419/phoneScreenshots`.
  */
-export async function withDraft(id, keyFile, work) {
+export function withDraft(id, keyFile, work) {
+  const turn = (drafts.get(id) ?? Promise.resolve()).catch(() => {}).then(() => openDraft(id, keyFile, work));
+  drafts.set(id, turn);
+  return turn;
+}
+
+async function openDraft(id, keyFile, work) {
   const headers = { Authorization: `Bearer ${await passFor(keyFile)}` };
   const edits = `${API}/${encodeURIComponent(id)}/edits`;
   const { id: draft } = await ask(edits, { method: 'POST', headers });

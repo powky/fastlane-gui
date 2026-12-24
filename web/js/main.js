@@ -12,6 +12,7 @@ import { appView } from './views/app.js';
 import { inTabs, tabsView } from './views/app-tabs.js';
 import { configureView } from './views/configure.js';
 import { homeView } from './views/home.js';
+import { listingView } from './views/listing.js';
 import { loginView } from './views/login.js';
 import { runView } from './views/run.js';
 import { applyTheme, settingsView } from './views/settings.js';
@@ -21,6 +22,7 @@ const ROUTES = [
   [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, (which) => (inTabs() ? tabsView : appView)(which), () => '#/'],
   // «edit» is what it was called before.
   [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)(?:\/([a-z-]+))?$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
+  [/^\/app\/([a-z0-9-]+)\/listing$/, listingView, (id) => `#/app/${id}`],
   [/^\/run\/([\w-]+)$/, runView, (id) => (!view?.app ? '#/' : appOf(view.app)?.system ? launchedFrom.get(id)?.href ?? view.up ?? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],

@@ -29,6 +29,7 @@ LANES = {}
 def opt_out_usage; end
 
 def skip_docs; end
+def import(*); end
 
 def desc(*); end
 

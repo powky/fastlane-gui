@@ -122,7 +122,7 @@ test('a recipe is saved short and read complete', () => {
   assert.equal(checkDefinition({ ...raw, actions: [{ id: 'old', recipe: 'android-bundle' }] }, Object.keys(PRESETS)).actions[0].recipe, 'android-build', 'the names of the first version still work');
   assert.throws(() => checkDefinition({ ...raw, setup: undefined }), /setup/);
   assert.throws(() => checkDefinition({ ...raw, actions: [{ id: 'play', recipe: 'google-play', audience: 'everyone' }] }), /audience/, 'who it reaches is not changed');
-  assert.deepEqual(recipesFor(['ios']), ['testflight', 'ios-build', 'ios-simulator', 'app-store-review', 'app-store-release', 'apple-device']);
+  assert.deepEqual(recipesFor(['ios']), ['testflight', 'ios-build', 'ios-simulator', 'app-store-listing', 'app-store-review', 'app-store-release', 'apple-device']);
   assert.deepEqual(recipesFor([]), []);
 });
 

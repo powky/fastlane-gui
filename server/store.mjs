@@ -92,6 +92,31 @@ const MIGRATIONS = [
   ALTER TABLE runs ADD COLUMN summary TEXT;
   ALTER TABLE runs ADD COLUMN explanation TEXT;
   `,
+  // The page of an app in each store: what the store said last, what was changed here and nobody published, the pictures
+  // that wait for it, and what each publication took with it.
+  `
+  CREATE TABLE listings (app TEXT NOT NULL, platform TEXT NOT NULL, data TEXT NOT NULL, read_at INTEGER NOT NULL, PRIMARY KEY (app, platform));
+  CREATE TABLE listing_changes (
+    app TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    language TEXT NOT NULL,
+    field TEXT NOT NULL,
+    value TEXT NOT NULL,
+    base TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (app, platform, language, field)
+  );
+  CREATE TABLE pictures (
+    sha256 TEXT PRIMARY KEY,
+    md5 TEXT NOT NULL,
+    type TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    added_at INTEGER NOT NULL
+  );
+  CREATE TABLE run_listings (run TEXT PRIMARY KEY REFERENCES runs (id) ON DELETE CASCADE, plan TEXT NOT NULL);
+  `,
 ];
 
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -280,6 +305,78 @@ export class Store {
   restoreNote(app, version, platform) {
     this.sql('UPDATE notes SET text = before, before = text, writer = NULL, updated_at = ? WHERE app = ? AND version = ? AND platform = ? AND before IS NOT NULL').run(this.now(), app, version ?? '', platform);
     return this.notes(app, version)[platform] ?? null;
+  }
+
+  // ── the page of an app in each store ──────────────────────────────────────
+
+  /** What a store said last of the page of an app: { data, readAt }, or null when nobody asked yet. */
+  listing(app, platform) {
+    const row = this.sql('SELECT data, read_at FROM listings WHERE app = ? AND platform = ?').get(app, platform);
+    return row ? { data: JSON.parse(row.data), readAt: row.read_at } : null;
+  }
+
+  saveListing(app, platform, data, readAt = this.now()) {
+    this.sql('INSERT INTO listings (app, platform, data, read_at) VALUES (?, ?, ?, ?) ON CONFLICT (app, platform) DO UPDATE SET data = excluded.data, read_at = excluded.read_at').run(app, platform, JSON.stringify(data), readAt);
+  }
+
+  /** What was changed here and isn't published: { language: { field: { value, base, updatedAt } } }. */
+  draft(app, platform) {
+    const out = {};
+    for (const row of this.sql('SELECT language, field, value, base, updated_at FROM listing_changes WHERE app = ? AND platform = ? ORDER BY language, field').all(app, platform)) {
+      (out[row.language] ??= {})[row.field] = { value: JSON.parse(row.value), base: JSON.parse(row.base), updatedAt: row.updated_at };
+    }
+    return out;
+  }
+
+  /** `base` is what the store said when it was written. */
+  setDraft(app, platform, language, field, value, base) {
+    this.sql(
+      `INSERT INTO listing_changes (app, platform, language, field, value, base, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (app, platform, language, field) DO UPDATE SET value = excluded.value, base = excluded.base, updated_at = excluded.updated_at`,
+    ).run(app, platform, language, field, JSON.stringify(value), JSON.stringify(base), this.now());
+  }
+
+  /** Forgets one change, the ones of a language, or all of them. */
+  dropDraft(app, platform, language = null, field = null) {
+    this.sql('DELETE FROM listing_changes WHERE app = ?1 AND platform = ?2 AND (?3 IS NULL OR language = ?3) AND (?4 IS NULL OR field = ?4)').run(app, platform, language, field);
+  }
+
+  /** The pictures that somebody brought, by their key in a store: a SHA-256 in Google Play and an MD5 in the App Store. */
+  picture(platform, key) {
+    return this.sql(`SELECT sha256, md5, type, size, width, height, added_at FROM pictures WHERE ${platform === 'ios' ? 'md5' : 'sha256'} = ?`).get(key) ?? null;
+  }
+
+  pictures() {
+    return this.sql('SELECT sha256, md5, type, size, width, height, added_at FROM pictures').all();
+  }
+
+  addPicture({ sha256: print, md5, type, size, width, height }) {
+    this.sql('INSERT INTO pictures (sha256, md5, type, size, width, height, added_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (sha256) DO UPDATE SET added_at = excluded.added_at').run(print, md5, type, size, width, height, this.now());
+  }
+
+  dropPicture(print) {
+    this.sql('DELETE FROM pictures WHERE sha256 = ?').run(print);
+  }
+
+  /** What a publication takes with it, set apart when it was asked. */
+  setPlan(run, plan) {
+    this.sql('INSERT INTO run_listings (run, plan) VALUES (?, ?)').run(run, JSON.stringify(plan));
+  }
+
+  plan(run) {
+    return parse(this.sql('SELECT plan FROM run_listings WHERE run = ?').get(run)?.plan);
+  }
+
+  /** The lists of pictures that something still needs: a change that isn't published, or a publication that didn't end. */
+  picturesInUse() {
+    const changes = this.sql('SELECT platform, value FROM listing_changes').all().map((row) => ({ platform: row.platform, value: JSON.parse(row.value) })).filter(({ value }) => Array.isArray(value));
+    const plans = this.sql("SELECT plan FROM run_listings WHERE run IN (SELECT id FROM runs WHERE status IN ('waiting', 'queued', 'running'))").all().map((row) => JSON.parse(row.plan));
+    return [...changes.map(({ platform, value }) => ({ platform, keys: value })), ...plans.map(({ platform, files }) => ({ platform, keys: Object.keys(files) }))];
+  }
+
+  /** What was kept of the pages of apps that left the panel before that moment. */
+  forgetListings(before) {
+    for (const table of ['listings', 'listing_changes']) this.sql(`DELETE FROM ${table} WHERE app NOT IN (SELECT id FROM apps WHERE removed_at IS NULL OR removed_at > ?)`).run(before);
   }
 
   /**
