@@ -76,7 +76,7 @@ export class Agent {
     this.reader = new Reader();
     this.toolbox = null;
     this.stores = new Map();
-    /** The drafts of Google Play that are open now only to look, by app. */
+    /** The drafts of Google Play that are open now only to look, by the identifier of their app. */
     this.drafts = new Map();
     this.pictures = new Map();
     this.writing = null;
@@ -344,7 +344,7 @@ export class Agent {
     try {
       if (!action) throw new Error('That action is no longer on this Mac.');
       // Google Play takes one draft of each app: the one that is only looking ends before this one can open its own.
-      await this.drafts.get(asked.app)?.catch(() => {});
+      await this.drafts.get(app.packages?.android)?.catch(() => {});
       // Checked here again: what runs on this Mac is decided on this Mac.
       const plan = await planRun({
         app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id),
@@ -474,19 +474,32 @@ export class Agent {
     if (known && (known.asking || (!again && Date.now() - known.at < known.lasts))) return known.said;
     // To ask Google Play a draft is opened, and there is one at a time: the one of a release that is going comes first.
     if (platform === 'android' && this.busy(app.id)) return known?.said ?? null;
-    const said = this.askStore(platform, id, account && { ...account, key: expand(account.key) });
+    const ask = () => this.askStore(platform, id, account && { ...account, key: expand(account.key) });
+    const said = platform === 'android' ? this.lookAtPlay(id, ask) : ask();
     const entry = { said, asking: true, at: Date.now(), lasts: 60_000 };
     this.stores.set(key, entry);
-    if (platform === 'android') this.drafts.set(app.id, said);
     try {
       const { error } = (await said) ?? {};
       if (error) this.log(`couldn't ask the store of ${platform} about ${app.id}: ${error}`);
       else if (!isMoving(await said)) entry.lasts = FRESH;
     } finally {
       Object.assign(entry, { asking: false, at: Date.now() });
-      if (this.drafts.get(app.id) === said) this.drafts.delete(app.id);
     }
     return said;
+  }
+
+  /**
+   * Google Play takes one draft of each app, and opening another one closes the one before. Whoever only looks at `id`
+   * waits here for the others who do, and a job waits for all of them.
+   */
+  async lookAtPlay(id, look) {
+    const turn = (this.drafts.get(id) ?? Promise.resolve()).catch(() => {}).then(look);
+    this.drafts.set(id, turn);
+    try {
+      return await turn;
+    } finally {
+      if (this.drafts.get(id) === turn) this.drafts.delete(id);
+    }
   }
 
   /** Asks it. What goes wrong comes in the answer, and not as a mistake. */
@@ -856,7 +869,7 @@ export class Agent {
     if (type === 'apple') return checkApple(app, { ...account, key });
     // Asking Google Play opens a draft, and the one of a release that is going would be lost.
     if ([...this.runs.values()].some((run) => this.apps.get(run.info?.app)?.packages.android === app)) return { ok: false, why: 'busy' };
-    return checkGoogle(app, key);
+    return this.lookAtPlay(app, () => checkGoogle(app, key));
   }
 
   /** The environment with the Java of this Mac first: macOS doesn't find by itself the one that Homebrew installs. */

@@ -120,7 +120,7 @@ test('the stores are asked when somebody opens an app, and what they said stays'
   const first = (await call('GET', '/api/apps/shop/stores')).body;
   assert.deepEqual([first.asking, first.askedAt], [true, null], 'it answers right away, without making anybody wait');
   const stores = await settled();
-  assert.deepEqual(asked, [['android', 'com.example.shop', 'main'], ['ios', 'com.example.shop', null]], 'with the only account there is');
+  assert.deepEqual(asked.toSorted(), [['android', 'com.example.shop', 'main'], ['ios', 'com.example.shop', null]], 'with the only account there is');
   assert.deepEqual([stores.android.tracks.map((one) => [one.track, one.releases[0].build]), stores.ios.testflight[0].build, stores.ios.versions[0].notes], [[['internal', 57], ['production', 55]], 61, 'Trails']);
   assert.ok(Math.abs(stores.askedAt - Date.now()) < 5000);
   assert.equal((await call('GET', '/api/apps/shop/stores')).body.asking, false, 'a moment later it is still good');
@@ -239,6 +239,23 @@ test('a job waits for the draft that is only looking', async () => {
   await until(() => fs.existsSync(path.join(box, 'started')), 'it to start');
   assert.equal((await ended(id)).status, 'ok');
   fs.rmSync(path.join(box, 'started'));
+});
+
+test('and whoever checks an account waits for it too, because each draft closes the one before', async () => {
+  let answer;
+  const [android, before, order] = [said.android, count(), []];
+  said.android = () => new Promise((resolve) => (answer = resolve));
+  const asking = call('POST', '/api/apps/shop/stores').then(() => order.push('stores'));
+  await until(() => asked.slice(before).some(([platform]) => platform === 'android'), 'the draft');
+  const checking = agent.checkAccount({ type: 'google', id: 'main', app: 'com.example.shop' }).then(() => order.push('check'));
+  await wait(300);
+  assert.deepEqual(order, []);
+  order.push('answer');
+  answer(android);
+  said.android = android;
+  await Promise.all([asking, checking]);
+  assert.equal(order[0], 'answer');
+  assert.equal(agent.drafts.size, 0, 'nobody is left waiting');
 });
 
 test('a moment after something is published, the stores are asked again on their own', async () => {
