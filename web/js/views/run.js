@@ -45,7 +45,7 @@ async function download(run, file) {
 }
 
 /** A command, which only goes on in the next line between its parts: cut after its hyphens, an option looks like another. */
-const commandLine = (text) => h('code', { class: 'mono command' }, text.split(' ').flatMap((part, i) => [i > 0 && raw(' '), h('span', {}, raw(part))]));
+const commandLine = (text) => h('code', { class: 'mono typed' }, text.split(' ').flatMap((part, i) => [i > 0 && raw(' '), h('span', {}, raw(part))]));
 
 /** Something to run in a terminal, or to paste somewhere: whole, and with its button. */
 const toCopy = (text, label = null) => h('div', { class: 'invite' }, label && h('span', {}, label), commandLine(text), button('Copy', { icon: 'copy', small: true, 'aria-label': `${t('Copy')}: ${text}`, onclick: () => copyText(text) }));
@@ -144,8 +144,8 @@ export function runView([id]) {
       // What never got to start has neither.
       one.hidden = !run.phases.length;
       other.hidden = !run.logSize && (!run.startedAt || run.command === '—');
-      if (next === 'good') swap(body, files, facts, h('div', { class: 'card list folds' }, one, other));
-      else swap(body, h('aside', {}, facts, h('div', { class: 'card list folds' }, one)), h('div', { class: 'card list folds' }, other));
+      if (next === 'good') swap(body, files, facts, h('div', { class: 'card list run-parts' }, one, other));
+      else swap(body, h('aside', {}, facts, h('div', { class: 'card list run-parts' }, one)), h('div', { class: 'card list run-parts' }, other));
       // A failure is copied for an AI, and one that was cancelled may have been waiting for somebody: both need what it said.
       if (open || next === 'bad' || run.status === 'cancelled') listen();
       if (reading) {
@@ -324,7 +324,7 @@ export function runView([id]) {
         pasted.map((way) => toCopy(way.copy ?? way.command, way.label)),
         h('div', { class: 'buttons' }, controls.map((one, i) => (typeof one === 'function' ? one(i === first ? 'primary' : 'quiet') : one)), !failure.passes && again('ghost')),
         opinion(failure.known),
-        run.error && run.logSize > 0 && h('div', { class: 'said' }, h('h3', {}, 'What stands out in its output'), h('pre', { tabindex: '0', 'aria-label': 'What stands out in its output', data: { key: 'said' } }, raw(run.error)))),
+        run.error && run.logSize > 0 && h('div', { class: 'raw-lines' }, h('h3', {}, 'What stands out in its output'), h('pre', { tabindex: '0', 'aria-label': 'What stands out in its output', data: { key: 'said' } }, raw(run.error)))),
     );
   }
 
