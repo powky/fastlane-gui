@@ -7,6 +7,8 @@
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
 //   DEMO_SOLD=1        the App Store has no version of Trail that can be edited, only the one for sale
+//   DEMO_REVIEW=1      Google is reviewing the version of Harbor that goes to everyone, and turned down one of Trail. The one of
+//                      Trail for the Mac is in review in the App Store
 //   DEMO_ASLEEP=1      the Mac goes to sleep once everything is there, to see the pages without it
 //   DEMO_MOVED=1       somebody goes on working after asking for the update that waits for a yes
 //   DEMO_FIRST=1       the first day: one app that only gets built, and no account in any store
@@ -311,7 +313,7 @@ class DemoAgent extends Agent {
   constructor(options) {
     super(options);
     for (const action of this.system.actions) action.command = ['fastlane-gui', ...action.command.slice(2)];
-    demoStores(this, { published: path.join(box, 'published'), sold: Boolean(process.env.DEMO_SOLD) });
+    demoStores(this, { published: path.join(box, 'published'), sold: Boolean(process.env.DEMO_SOLD), ...(process.env.DEMO_REVIEW ? { named: false } : {}) });
   }
 
   look() {
@@ -334,7 +336,10 @@ class DemoAgent extends Agent {
     await new Promise((resolve) => setTimeout(resolve, PAUSE / 2));
     const said = SHELVES[id]?.[platform];
     if (!said) return { id, at: Date.now(), ...(platform === 'android' ? { tracks: [], error: `Google Play doesn't know ${id} yet` } : { whole: false, testflight: [], versions: [], error: `App Store Connect has no app with ${id}` }), reason: 'missing' };
-    return structuredClone({ id, at: Date.now(), ...said, ...(said.versions && { testflight: said.testflight.map(processed), versions: said.versions.map(reviewed) }) });
+    return structuredClone({
+      id, at: Date.now(), ...said, ...(said.versions && { testflight: said.testflight.map(processed), versions: said.versions.map(reviewed) }),
+      ...(said.tracks && { tracks: said.tracks.map((one) => ({ ...one, releases: one.releases.map(letOut) })) }),
+    });
   }
 
   /** What is launched here moves its version along, as it would in its store. */
@@ -355,27 +360,29 @@ class DemoAgent extends Agent {
 // ── the stores ───────────────────────────────────────────────────────────────
 
 const daysAgo = (days) => Date.now() - days * 86_400e3;
-const release = (version, build, status = 'completed', more = {}) => ({ version, build, status, fraction: null, notes: null, language: null, at: null, ...more });
+const release = (version, build, status = 'completed', more = {}) => ({ version, build, status, fraction: null, review: 'out', notes: null, language: null, at: null, ...more });
 const track = (name, ...releases) => ({ track: name, releases });
 const fine = { error: null, reason: null };
 const connect = { ...fine, app: '6446998023', whole: true };
 const build = (version, number, days, more = {}) => ({ version, build: number, state: 'ready', outside: null, at: daysAgo(days), ...more });
 const version = (number, one, state, more = {}) => ({ version: number, build: one, state, release: 'auto', phased: null, on: null, notes: null, at: null, ...more });
+const HELD = Boolean(process.env.DEMO_REVIEW);
 /** Trail has a version ahead in testing in both stores. Harbor, one that reaches some people and another in review. Roast, a store that says no. */
 const SHELVES = {
   'com.example.trail': {
-    android: { ...fine, tracks: [track('internal', release('2.3.0', 57)), track('production', release('2.2.0', 55, 'completed', { at: daysAgo(25) }))] },
+    android: { ...fine, tracks: [track('internal', release('2.3.0', 57)), track('production', ...(HELD ? [release('2.2.1', 56, 'completed', { review: 'refused' })] : []), release('2.2.0', 55, 'completed', { at: daysAgo(25) }))] },
     ios: { ...connect, testflight: [build('2.3.0', 61, 2), build('2.2.0', 58, 27)], versions: [version('2.2.0', 58, 'live', { at: daysAgo(24) })] },
   },
   'com.example.harbor': {
-    android: { ...fine, tracks: [track('internal', release('2.4.0', 34)), track(say('captains', 'capitanes'), release('2.4.0', 34)), track('production', release('2.4.0', 34, 'inProgress', { fraction: 0.2, at: daysAgo(3) }), release('2.3.1', 22, 'completed', { at: daysAgo(12) }))] },
+    android: { ...fine, tracks: [track('internal', release('2.4.0', 34)), track(say('captains', 'capitanes'), release('2.4.0', 34)), track('production', release('2.4.0', 34, 'inProgress', { fraction: 0.2, at: daysAgo(3), ...(HELD ? { review: 'reviewing' } : {}) }), release('2.3.1', 22, 'completed', { at: daysAgo(12) }))] },
     ios: { ...connect, testflight: [build('2.4.1', 29, 0.01, { state: 'processing' }), build('2.4.0', 27, 3.7)], versions: [version('2.4.0', 27, 'review', { release: 'manual', at: daysAgo(1) }), version('2.3.1', 21, 'live', { at: daysAgo(11) })] },
   },
   'com.example.roast': { android: { tracks: [], error: "Google Play doesn't let that account into com.example.roast", reason: 'permission' } },
 };
 
-/** Apple takes its time too: what gets there is processed, and what is sent is reviewed, a while after. */
+/** Each store takes its time too: what gets there is processed, and what is sent is reviewed, a while after. */
 const MINUTE = 60e3;
+const letOut = (one) => (one.review === 'reviewing' && one.sentAt && Date.now() - one.sentAt > MINUTE ? { ...one, review: 'out' } : one);
 const processed = (one) => (one.sentAt && Date.now() - one.sentAt > MINUTE / 3 ? { ...one, state: 'ready' } : one);
 function reviewed(one) {
   const since = one.sentAt ? Date.now() - one.sentAt : 0;
@@ -396,7 +403,8 @@ function moveAlong(app, { action: id, inputs }, after) {
     const [one] = place(inputs.from).releases;
     const share = Number(inputs.rollout) / 100;
     // Google never says since when. The panel knows, because it went out from here.
-    if (one) place('production').releases = share < 1 ? [{ ...one, at: null, status: 'inProgress', fraction: share }, ...people()] : [{ ...one, at: null }];
+    const sent = { ...one, at: null, review: 'reviewing', sentAt: now };
+    if (one) place('production').releases = share < 1 ? [{ ...sent, status: 'inProgress', fraction: share }, ...people()] : [sent];
   }
   if (recipe === 'google-play-rollout') {
     const [one, ...rest] = place('production').releases;

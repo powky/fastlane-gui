@@ -88,9 +88,10 @@ Encuentra una ruta cerca de ti, mira qué tan larga y empinada es, y síguela en
 
 /**
  * Puts the made-up stores in place of the real ones, for that agent. `published` is the file that the stand-in of fastlane
- * leaves when it ends, and with `sold` the App Store has no version that can be edited.
+ * leaves when it ends, and with `sold` the App Store has no version that can be edited. With `named: false`, another system of
+ * that app is in review, and its name can't change.
  */
-export function demoStores(agent, { published, sold = false }) {
+export function demoStores(agent, { published, sold = false, named = !sold }) {
   const files = new Map();
   const keep = (kind) => (bytes) => {
     const key = print(kind, bytes);
@@ -105,7 +106,7 @@ export function demoStores(agent, { published, sold = false }) {
       'en-US': { texts: { title: 'Trail: hiking maps', short_description: 'Find a route, save it, and walk it without a signal.', full_description: ENGLISH }, pictures: { phoneScreenshots: ['map', 'list', 'hill'].map((one) => play(draw(one))), tenInchScreenshots: ['map', 'hill'].map((one) => play(draw(one, 1620, 2880))), featureGraphic: [play(banner())], icon: [play(badge())] } },
       'es-419': { texts: { title: 'Trail: mapas y rutas', short_description: 'Encuentra una ruta y camínala.', full_description: SPANISH }, pictures: { phoneScreenshots: ['hill', 'map', 'saved'].map((one) => play(draw(one))) } },
     } },
-    'trail ios': { language: 'en-US', version: { name: sold ? '2.2.0' : '2.3.0', state: sold ? 'READY_FOR_DISTRIBUTION' : 'PREPARE_FOR_SUBMISSION', live: '2.2.0' }, languages: {
+    'trail ios': { language: 'en-US', version: { name: sold ? '2.2.0' : '2.3.0', state: sold ? 'READY_FOR_DISTRIBUTION' : 'PREPARE_FOR_SUBMISSION', live: '2.2.0', named }, languages: {
       'en-US': { texts: appleTexts({ name: 'Trail: hiking maps', subtitle: 'Walk without a signal', promotional_text: 'The autumn routes are here: 320 new ones, all of them walked this month.', description: ENGLISH, keywords: 'routes,gps,mountain,outdoors,offline,trekking,walk' }), pictures: { APP_IPHONE_61: ['map', 'list', 'hill', 'heart'].map((one) => apple(draw(one, 1206, 2622))), APP_IPHONE_67: ['map', 'list'].map((one) => apple(draw(one))) } },
       'es-MX': { texts: appleTexts({ name: 'Trail: mapas y rutas', subtitle: 'Camina sin señal', promotional_text: 'Llegaron las rutas de otoño: 320 nuevas.', description: SPANISH, keywords: 'senderismo, gps, montaña, sin conexión, caminata' }), pictures: { APP_IPHONE_61: ['hill', 'map'].map((one) => apple(draw(one, 1206, 2622))) } },
     } },

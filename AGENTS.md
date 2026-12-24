@@ -320,7 +320,8 @@ test/      the tests, and a demo with made-up apps
   `DEMO_BIG=1` there is one more, with sixty actions: look at every page with it too, also at the width of a phone.
   `DEMO_FIRST=1` is the first day, with one app and no accounts. `DEMO_LAN=0` is a panel closed to the network, and
   `DEMO_LAN=container` one in Docker. `DEMO_MOVED=1` changes the folder after something was asked,
-  and `DEMO_SOLD=1` is an App Store without a version to edit.
+  `DEMO_SOLD=1` is an App Store without a version to edit, and `DEMO_REVIEW=1` has versions that a store is reviewing or
+  turned down.
 - **Every text people read is written in English in the code and has its Spanish in `shared/es.mjs`.** A test fails when
   one is missing; `node test/texts.mjs` lists them. The lanes say both with `say(english, spanish)`.
 - Commands, options, files and folders are named in English.
