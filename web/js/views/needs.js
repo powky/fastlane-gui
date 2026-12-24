@@ -152,8 +152,9 @@ export function gate(asked, { email = null, now = false, onAnswer = () => {}, st
 }
 
 /** Until something of the app went well in its store, what is still missing there, or how to know. */
-export function gateOf(app) {
+export function gateOf(app, { known = () => false } = {}) {
   const asks = [['google', 'android'], ['apple', 'ios']].flatMap(([type, platform]) => {
+    if (known(platform)) return [];
     const account = S.accounts.find((one) => one.type === type && one.id === app.setup?.[type]);
     // The ones that get to its store. Signing a file for a phone also takes an Apple account, and never gets there.
     const there = app.actions.filter((one) => RECIPES[one.recipe]?.needs.includes(type) && (one.group === 'release' || one.recipe === 'google-play-status'));

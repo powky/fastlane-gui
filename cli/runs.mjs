@@ -13,6 +13,7 @@ import { expand, tilde } from '../agent/config.mjs';
 import { listingOf, showChanges } from './listing.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
+import { storeFactsOf } from './stores.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yellow, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
@@ -132,7 +133,9 @@ async function approvalNow(run) {
   // The folder can have changed a moment ago, and what goes out is how it is now.
   await client.post('/api/refresh').catch(() => {});
   const { agent, active } = await loadState();
-  return { ...approvalOf(run, apps.get(run.app), { active, nameOf }), online: agent.online };
+  const about = approvalOf(run, apps.get(run.app), { active, nameOf });
+  const ofStore = (await storeFactsOf(run)).map(([label, text], i) => ({ id: `store-${i}`, label, lines: [{ text }] }));
+  return { ...about, facts: [...about.facts, ...ofStore], online: agent.online };
 }
 
 /** In what the code is no longer the one that was asked for, with the commits that came and the ones that are gone. */

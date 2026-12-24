@@ -373,12 +373,15 @@ export class Store {
     for (const table of ['listings', 'listing_changes']) this.sql(`DELETE FROM ${table} WHERE app NOT IN (SELECT id FROM apps WHERE removed_at IS NULL OR removed_at > ?)`).run(before);
   }
 
-  /** What went out from here for a platform, the newest first: { version, build, commit, at }. */
+  /**
+   * What went out from here for a platform, the newest first: { version, build, commit, at, audience, track, raised }. When
+   * it raised the number of the platform, that build is the one that went out, and not the last one of before.
+   */
   releases(app, platform) {
-    const rows = this.sql("SELECT after, git, bumps, ended_at FROM runs WHERE app = ? AND grp = 'release' AND status = 'ok' AND after IS NOT NULL AND git IS NOT NULL ORDER BY id DESC LIMIT 100").all(app);
-    return rows.map((r) => ({ after: parse(r.after), git: parse(r.git), bumps: parse(r.bumps, []), at: r.ended_at }))
+    const rows = this.sql("SELECT after, git, bumps, ended_at, audience, inputs FROM runs WHERE app = ? AND grp = 'release' AND status = 'ok' AND after IS NOT NULL AND git IS NOT NULL ORDER BY id DESC LIMIT 100").all(app);
+    return rows.map((r) => ({ after: parse(r.after), git: parse(r.git), bumps: parse(r.bumps, []), at: r.ended_at, audience: r.audience, track: parse(r.inputs, {}).track ?? null }))
       .filter(({ after, git, bumps }) => after?.version && git?.commit && (!bumps.length || bumps.includes(platform)))
-      .map(({ after, git, at }) => ({ version: after.version, build: after[platform] ?? null, commit: git.commit, at }));
+      .map(({ after, git, bumps, at, audience, track }) => ({ version: after.version, build: after[platform] ?? null, commit: git.commit, at, audience, track, raised: bumps.includes(platform) }));
   }
 
   // ── runs ──────────────────────────────────────────────────────────────────

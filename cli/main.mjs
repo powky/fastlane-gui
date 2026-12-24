@@ -19,6 +19,7 @@ import { PHONE } from './phone.mjs';
 import { line, RUNS } from './runs.mjs';
 import * as service from './service.mjs';
 import { SETUP } from './setup.mjs';
+import { STORES } from './stores.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, yellow, yes } from './text.mjs';
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--json');
@@ -64,6 +65,7 @@ const COMMANDS = {
 
   ...RUNS,
   ...NOTES,
+  ...STORES,
   ...LISTINGS,
   ...APPS,
   ...SETUP,

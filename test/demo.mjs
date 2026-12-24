@@ -7,6 +7,7 @@
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
 //   DEMO_SOLD=1        the App Store has no version of Trail that can be edited, only the one for sale
+//   DEMO_ASLEEP=1      the Mac goes to sleep once everything is there, to see the pages without it
 //   DEMO_MOVED=1       somebody goes on working after asking for the update that waits for a yes
 //   DEMO_FIRST=1       the first day: one app that only gets built, and no account in any store
 //   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
@@ -316,9 +317,87 @@ class DemoAgent extends Agent {
     return { ok: false, why: type === 'google' && app === 'com.example.roast' ? 'invite' : 'first' };
   }
 
-  /** What the stores would answer: people still have the 2.2.0. */
-  async live(app, platform) {
-    return app.id === 'trail' ? { version: '2.2.0', build: platform === 'android' ? 55 : null, at: null } : null;
+  /** What the stores would answer. No real one is asked for anything. */
+  async askStore(platform, id) {
+    await new Promise((resolve) => setTimeout(resolve, PAUSE / 2));
+    const said = SHELVES[id]?.[platform];
+    if (!said) return { id, at: Date.now(), ...(platform === 'android' ? { tracks: [], error: `Google Play doesn't know ${id} yet` } : { whole: false, testflight: [], versions: [], error: `App Store Connect has no app with ${id}` }), reason: 'missing' };
+    return structuredClone({ id, at: Date.now(), ...said, ...(said.versions && { testflight: said.testflight.map(processed), versions: said.versions.map(reviewed) }) });
+  }
+
+  /** What is launched here moves its version along, as it would in its store. */
+  async launch(asked) {
+    await super.launch(asked);
+    const run = this.runs.get(asked.id);
+    if (!run) return;
+    const { onEnd } = run;
+    run.onEnd = (ended) => {
+      if (ended.info.result.status === 'ok') moveAlong(this.apps.get(asked.app), asked, ended.info.result.after ?? {});
+      onEnd(ended);
+    };
+  }
+}
+
+// ── the stores ───────────────────────────────────────────────────────────────
+
+const daysAgo = (days) => Date.now() - days * 86_400e3;
+const release = (version, build, status = 'completed', more = {}) => ({ version, build, status, fraction: null, notes: null, language: null, at: null, ...more });
+const track = (name, ...releases) => ({ track: name, releases });
+const fine = { error: null, reason: null };
+const connect = { ...fine, app: '6446998023', whole: true };
+const build = (version, number, days, more = {}) => ({ version, build: number, state: 'ready', outside: null, at: daysAgo(days), ...more });
+const version = (number, one, state, more = {}) => ({ version: number, build: one, state, release: 'auto', phased: null, on: null, notes: null, at: null, ...more });
+/** Trail has a version ahead in testing in both stores. Harbor, one that reaches some people and another in review. Roast, a store that says no. */
+const SHELVES = {
+  'com.example.trail': {
+    android: { ...fine, tracks: [track('internal', release('2.3.0', 57)), track('production', release('2.2.0', 55, 'completed', { at: daysAgo(25) }))] },
+    ios: { ...connect, testflight: [build('2.3.0', 61, 2), build('2.2.0', 58, 27)], versions: [version('2.2.0', 58, 'live', { at: daysAgo(24) })] },
+  },
+  'com.example.harbor': {
+    android: { ...fine, tracks: [track('internal', release('2.4.0', 34)), track(say('captains', 'capitanes'), release('2.4.0', 34)), track('production', release('2.4.0', 34, 'inProgress', { fraction: 0.2, at: daysAgo(3) }), release('2.3.1', 22, 'completed', { at: daysAgo(12) }))] },
+    ios: { ...connect, testflight: [build('2.4.1', 29, 0.01, { state: 'processing' }), build('2.4.0', 27, 3.7)], versions: [version('2.4.0', 27, 'review', { release: 'manual', at: daysAgo(1) }), version('2.3.1', 21, 'live', { at: daysAgo(11) })] },
+  },
+  'com.example.roast': { android: { tracks: [], error: "Google Play doesn't let that account into com.example.roast", reason: 'permission' } },
+};
+
+/** Apple takes its time too: what gets there is processed, and what is sent is reviewed, a while after. */
+const MINUTE = 60e3;
+const processed = (one) => (one.sentAt && Date.now() - one.sentAt > MINUTE / 3 ? { ...one, state: 'ready' } : one);
+function reviewed(one) {
+  const since = one.sentAt ? Date.now() - one.sentAt : 0;
+  if (since < MINUTE / 3) return one;
+  if (since < MINUTE) return { ...one, state: 'review' };
+  return one.release === 'manual' ? { ...one, state: 'approved', at: null } : { ...one, state: 'live', at: one.sentAt + MINUTE, phased: one.release === 'phased' ? { state: 'active', day: 1 } : null };
+}
+
+function moveAlong(app, { action: id, inputs }, after) {
+  const { recipe, bumps } = app.actions.find((one) => one.id === id);
+  const { android, ios } = SHELVES[app.packages.android ?? app.packages.ios] ?? {};
+  const now = Date.now();
+  const place = (name) => android.tracks.find((one) => one.track === name) ?? android.tracks[android.tracks.push(track(name)) - 1];
+  const people = android?.tracks && (() => place('production').releases.filter((one) => one.status === 'completed'));
+  if (android?.tracks && bumps.includes('android') && after.android) place(inputs.track ?? 'internal').releases = [release(after.version, after.android)];
+  if (ios && bumps.includes('ios') && after.ios) ios.testflight.unshift(build(after.version, after.ios, 0, { state: 'processing', sentAt: now }));
+  if (recipe === 'google-play-production') {
+    const [one] = place(inputs.from).releases;
+    const share = Number(inputs.rollout) / 100;
+    // Google never says since when. The panel knows, because it went out from here.
+    if (one) place('production').releases = share < 1 ? [{ ...one, at: null, status: 'inProgress', fraction: share }, ...people()] : [{ ...one, at: null }];
+  }
+  if (recipe === 'google-play-rollout') {
+    const [one, ...rest] = place('production').releases;
+    if (inputs.to === '100') place('production').releases = [{ ...one, at: null, status: 'completed', fraction: null }];
+    else place('production').releases = [{ ...one, ...(inputs.to === 'halt' ? { status: 'halted' } : { status: 'inProgress', fraction: Number(inputs.to) / 100 }) }, ...rest];
+  }
+  if (recipe === 'app-store-review') {
+    const one = ios.testflight.map(processed).find((other) => other.state === 'ready');
+    if (one) ios.versions = [version(one.version, one.build, 'waiting', { release: inputs.release, at: now, sentAt: now }), ...ios.versions.map(reviewed).filter((other) => other.state === 'live')];
+  }
+  if (recipe === 'app-store-release') {
+    const all = ios.versions.map(reviewed).map(({ sentAt, ...one }) => one);
+    const phased = (state) => all.map((one) => (one.phased ? { ...one, phased: { ...one.phased, state } } : one));
+    if (inputs.what === 'release') ios.versions = all.filter((one) => one.state === 'approved').slice(0, 1).map((one) => ({ ...one, state: 'live', at: now }));
+    else ios.versions = phased({ pause: 'paused', resume: 'active', everyone: 'complete' }[inputs.what]);
   }
 }
 
@@ -379,6 +458,12 @@ if (process.env.DEMO_MOVED) {
   for (const args of [['add', 'map.txt'], ['commit', '-q', '-m', say('fix(map): wrong names in two parks', 'fix(mapa): nombres mal puestos en dos parques')]]) execFileSync('git', ['-C', path.join(box, 'dev/trail'), '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args]);
   write('dev/trail/change-2.txt', '');
   await agent.sync();
+}
+// Somebody already looked at each app, so the list knows what is going on in the stores.
+await Promise.all(definitions.map(({ id }) => fetch(`http://127.0.0.1:${PORT}/api/apps/${id}/stores`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })));
+if (process.env.DEMO_ASLEEP) {
+  await agent.stop();
+  while (panel.agent.online) await new Promise((resolve) => setTimeout(resolve, 200));
 }
 console.log(`The demo is at http://localhost:${PORT}, and its password is: demo demo demo`);
 for (const signal of ['SIGINT', 'SIGTERM']) {

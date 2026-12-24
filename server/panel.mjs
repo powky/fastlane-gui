@@ -20,6 +20,7 @@ import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, L
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
 import { Store } from './store.mjs';
+import { StoreAnswers } from './stores.mjs';
 
 const KEEP_RUNS_WITH_FILES = 4;
 const KEEP_BACKUPS = 14;
@@ -126,9 +127,10 @@ class AgentLink {
 
 /**
  * `hosts` are names of your own for the panel, for when it sits behind a reverse proxy. `reach` says whether it answers to
- * other devices of the network, and at which addresses: { lan, addresses, container }. See reach.mjs.
+ * other devices of the network, and at which addresses: { lan, addresses, container }. See reach.mjs. `moment` is how long
+ * after publishing something its store is asked, in ms.
  */
-export function createPanel({ data, web, shared, hosts = [], reach = () => ({ lan: false, addresses: [] }), now = Date.now, log = (line) => console.error(line) }) {
+export function createPanel({ data, web, shared, hosts = [], reach = () => ({ lan: false, addresses: [] }), now = Date.now, moment, log = (line) => console.error(line) }) {
   const files = path.join(data, 'artifacts');
   const backups = path.join(data, 'backups');
   for (const dir of [files, backups]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -147,6 +149,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   if (lastSeen) Object.assign(agent, JSON.parse(lastSeen));
   setLanguage(store.setting('language'));
   agent.platform = store.setting('platform') ?? 'darwin';
+  const storeAnswers = new StoreAnswers({ store, agent, accounts: () => accounts(), announce: (id) => announceApp(id), now, moment });
 
   // ── what the web sees ─────────────────────────────────────────────────────
 
@@ -181,6 +184,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       addons: facts.addons ?? [],
       notes: store.notes(app.id, facts.versions?.version),
       olderNotes: store.olderNotes(app.id, facts.versions?.version),
+      stores: storeAnswers.view(app),
       listing: listings.summary(app),
       writing: writing.get(app.id) ?? [],
       keys: keysIn(app),
@@ -612,7 +616,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     store.updateRun(run.id, { endedAt: now(), note: null, ...changes, phases });
     store.packLog(run.id);
     listings.ended(store.run(run.id));
-    return announceRun(store.run(run.id));
+    const ended = announceRun(store.run(run.id));
+    storeAnswers.ended(ended);
+    return ended;
   }
 
   const PHASE_STATES = new Set(['pending', 'active', 'done', 'skipped', 'failed', 'cancelled']);
@@ -800,6 +806,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const body = await readJson(req);
       return changesFor(id, { ...body, how: body.how === 'list' ? 'list' : 'ai' });
     }],
+    ['GET', `/api/apps/${APP}/stores`, 'user', ({ params: [id] }) => storeAnswers.look(appIn(id))],
+    ['POST', `/api/apps/${APP}/stores`, 'user', ({ params: [id] }) => storeAnswers.ask(appIn(id))],
     ...listings.routes(APP, RUN),
     ['POST', '/api/ai', 'user', async ({ req }) => agent.ask('ai', { writer: String((await readJson(req)).id ?? '').slice(0, 40) })],
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
@@ -1012,6 +1020,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     },
     close() {
       clearInterval(minute);
+      storeAnswers.close();
       browsers.close();
       macs.close();
       store.close();
