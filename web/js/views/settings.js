@@ -10,7 +10,7 @@ import { macLine, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { S } from '../state.js';
 import { inTabs, showInTabs } from './app-tabs.js';
-import { accountForm } from './form.js';
+import { accountGuide } from './needs.js';
 import { phoneSection } from './phone.js';
 
 export function applyTheme(theme = remembered('theme', 'system')) {
@@ -132,7 +132,7 @@ export function settingsView([place] = []) {
         h('div', { class: 'row' },
           h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(account.name)), h('span', { class: 'tag' }, account.type === 'google' ? 'Google Play' : 'App Store')), h('span', { class: account.ok ? 'sub' : 'wait' }, account.ok ? (account.email ? raw(account.email) : `Team ${account.team}`) : `Can't find ${account.missing.join(', ')}`)),
           button('Remove', { kind: 'ghost', small: true, 'aria-label': `Remove ${account.name}`, onclick: () => askToForget(account) })))),
-      adding ? h('div', { class: 'card form' }, accountForm(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'For the ready-made actions. All your apps can use them.')),
+      adding ? h('div', { class: 'card form' }, h('h3', {}, adding === 'google' ? 'Google Play' : 'App Store Connect'), accountGuide(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'For the ready-made actions. All your apps can use them.')),
     );
   }
 

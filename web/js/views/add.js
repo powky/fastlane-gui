@@ -7,7 +7,8 @@ import { api } from '../api.js';
 import { button, h, icon, raw, swap, toast, write } from '../dom.js';
 import { appIcon } from '../parts.js';
 import { S } from '../state.js';
-import { busy, commandList, field, foundCard, input, KINDS, needRows, recipePicker, taskPicker } from './form.js';
+import { busy, commandList, field, foundCard, input, KINDS, recipePicker, taskPicker } from './form.js';
+import { needRows } from './needs.js';
 
 const linkTo = (folder) => `#/new/${encodeURIComponent(folder)}`;
 /** The folder that somebody picked here. One that comes in the address, from a link of who knows where, is asked first. */

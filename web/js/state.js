@@ -20,6 +20,10 @@ const tell = (change) => {
 };
 
 export const appOf = (id) => S.apps.find((app) => app.id === id) ?? (S.mac?.id === id ? S.mac : null);
+/** What the panel answers and what it tells everybody travel apart: this waits, a little, until the page knows it too. */
+export async function arrives(check) {
+  for (let i = 0; i < 40 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+}
 export const findRun = (id) => S.active.find((run) => run.id === id) ?? S.recent.find((run) => run.id === id) ?? null;
 
 async function load() {

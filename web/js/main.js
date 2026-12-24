@@ -20,7 +20,7 @@ const ROUTES = [
   [/^\/?$/, homeView, null],
   [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, (which) => (inTabs() ? tabsView : appView)(which), () => '#/'],
   // «edit» is what it was called before.
-  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
+  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)(?:\/([a-z-]+))?$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
   [/^\/run\/([\w-]+)$/, runView, () => (!view?.app ? '#/' : appOf(view.app)?.system ? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
