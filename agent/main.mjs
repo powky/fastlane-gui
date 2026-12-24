@@ -22,6 +22,7 @@ import { devicesOf } from './devices.mjs';
 import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.mjs';
 import { sha256File } from './files.mjs';
 import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
+import { chosenFile, KEY_FILES, pickFile } from './pick.mjs';
 import { planRun, shell } from './plan.mjs';
 import { requestFor } from './prompt.mjs';
 import { Reader } from './reader.mjs';
@@ -65,6 +66,7 @@ export class Agent {
     this.env = env;
     this.confirm = confirm;
     this.pick = pickFolder;
+    this.pickFile = pickFile;
     this.client = new Client(config);
     this.apps = new Apps(path.join(base, 'apps'), log);
     this.accounts = new Accounts(path.join(base, 'accounts.json'));
@@ -362,6 +364,7 @@ export class Agent {
         scan: () => this.projects(),
         inspect: () => this.inspect(folder, ends),
         'choose-folder': () => this.chooseFolder(),
+        'choose-file': () => this.chooseFile(file ?? {}),
         add: () => this.add(app ?? {}, ends),
         edit: () => this.edit(app, changes ?? {}, ends),
         remove: () => this.remove(app),
@@ -610,25 +613,39 @@ export class Agent {
     return real;
   }
 
-  /** The window of macOS to choose a folder, on the screen of this Mac. Picking one there is also saying yes to it. */
-  async chooseFolder() {
+  /** A window of macOS to choose something, on the screen of this Mac and one at a time. What was picked, or null. */
+  async window(open) {
     if (this.asking) throw new DefinitionError('Your Mac already has a question on screen: answer that one first');
     if (Date.now() - (this.refusedAt ?? 0) < AFTER_A_NO) throw new DefinitionError('Somebody just said no on your Mac: wait a little to ask again');
     this.asking = true;
     try {
-      const picked = await this.pick(t('Choose the folder of the app'));
-      if (!picked) {
-        // Closing it isn't saying no to anything, but nobody opens windows on this Mac without a break.
-        this.refusedAt = Date.now() - AFTER_A_NO + 3000;
-        return { folder: null };
-      }
-      const real = fs.realpathSync(picked);
-      if (!this.isYours(real)) throw new DefinitionError('The folder has to be inside your home folder');
-      this.allowed = real;
-      return { folder: tilde(real) };
+      const picked = await open();
+      // Closing it isn't saying no to anything, but nobody opens windows on this Mac without a break.
+      if (!picked) this.refusedAt = Date.now() - AFTER_A_NO + 3000;
+      return picked;
     } finally {
       this.asking = false;
     }
+  }
+
+  /** The one of a folder. Picking it there is also saying yes to it. */
+  async chooseFolder() {
+    const picked = await this.window(() => this.pick(t('Choose the folder of the app')));
+    if (!picked) return { folder: null };
+    const real = fs.realpathSync(picked);
+    if (!this.isYours(real)) throw new DefinitionError('The folder has to be inside your home folder');
+    this.allowed = real;
+    return { folder: tilde(real) };
+  }
+
+  /** The one of the file of a key. Only where it is goes to the panel, never what it has inside. */
+  async chooseFile({ what, app }) {
+    if (typeof what !== 'string' || !Object.hasOwn(KEY_FILES, what)) throw new DefinitionError("That isn't one of the files of a key");
+    // It opens where that file usually is: what was just downloaded, or the project.
+    const folder = what === 'signing' ? this.apps.get(app)?.folder ?? this.allowed : '~/Downloads';
+    const from = folder && fs.existsSync(expand(folder)) ? expand(folder) : null;
+    const picked = await this.window(() => this.pickFile({ ...KEY_FILES[what], says: t(KEY_FILES[what].says), from }));
+    return picked ? chosenFile(what, picked) : { file: null };
   }
 
   /** What is known of a project before adding it, besides what its files say: how it looks, and what this Mac has for it. */

@@ -267,12 +267,12 @@ export const ES = {
   'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve': 'Una persona tiene que decir que sí: en el panel, o en una terminal con fastlane-gui approve',
   'That file is no longer kept': 'Ese archivo ya no se guarda',
   "That file doesn't exist": 'Ese archivo no existe',
-  'Open the panel on your Mac to choose it there': 'Abre el panel en tu Mac y elige ahí',
   'The order has to include every app': 'El orden tiene que traer todas las apps',
   'It has jobs going: wait for them to end or cancel them': 'Tiene trabajos en marcha: espera a que terminen o cancélalos',
   'The icon has to be a PNG': 'El ícono tiene que ser PNG',
   "The panel no longer keeps that file, and it isn't on your Mac either": 'El panel ya no guarda ese archivo, y en tu Mac tampoco está',
   'There is no backup yet': 'Todavía no hay ninguna copia',
+  'Open the panel on your Mac to choose it there': 'Abre el panel en tu Mac y elige ahí',
   'Too many tries: wait {0}': 'Demasiados intentos: espera {0}',
   'Not found': 'No encontrado',
   'Releases': 'Publicaciones',
@@ -397,6 +397,7 @@ export const ES = {
   'Let the panel work with this folder of your Mac?': '¿Dejar que el panel trabaje con esta carpeta de tu Mac?',
   'Somebody just said no on your Mac: wait a little to ask again': 'Alguien acaba de decir que no en tu Mac: espera un poco para volver a preguntar',
   'Choose the folder of the app': 'Elige la carpeta de la app',
+  "That isn't one of the files of a key": 'Ese no es uno de los archivos de una llave',
   'Add {0} commands at a time at most': 'Agrega como mucho {0} comandos a la vez',
   'Name of the command': 'Nombre del comando',
   'Command': 'Comando',
@@ -419,6 +420,14 @@ export const ES = {
   "Couldn't open Finder": 'No pude abrir Finder',
   'backup of the database: {0}': 'copia de la base: {0}',
   'This machine has no window to choose it: write the folder': 'En esta máquina no hay una ventana para elegirla: escribe la carpeta',
+
+  // agent/pick.mjs
+  'Choose the JSON key that you downloaded from Google Cloud': 'Elige la llave JSON que descargaste de Google Cloud',
+  'Choose the .p8 key that you downloaded from App Store Connect': 'Elige la llave .p8 que descargaste de App Store Connect',
+  'Choose the key.properties of the app': 'Elige el key.properties de la app',
+  'This machine has no window to choose it: write where the file is': 'Esta máquina no tiene ventana para elegirlo: escribe dónde está el archivo',
+  'It has to be a .{0} file': 'Tiene que ser un archivo .{0}',
+  "That isn't a file": 'Eso no es un archivo',
 
   // agent/plan.mjs
   'ready': 'lista',

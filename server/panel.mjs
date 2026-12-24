@@ -641,9 +641,13 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['GET', '/api/projects', 'user', () => agent.ask('scan')],
     ['POST', '/api/projects/inspect', 'user', async ({ req }) => agent.ask('inspect', { folder: (await readJson(req)).folder }, SLOW)],
     ['POST', '/api/projects/choose', 'user', ({ req }) => {
-      // The window opens on the screen of the Mac: only who has it in front can ask for it.
-      if (!req.socket.fromSocket && !isLoopback(req.socket.remoteAddress)) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
+      onlyAtTheMac(req);
       return agent.ask('choose-folder', {}, SLOW);
+    }],
+    ['POST', '/api/files/choose', 'user', async ({ req }) => {
+      onlyAtTheMac(req);
+      const { what, app } = await readJson(req, 4096);
+      return agent.ask('choose-file', { file: { what, app } }, SLOW);
     }],
     ['POST', '/api/accounts', 'user', async ({ req }) => agent.ask('add-account', { account: await readJson(req) })],
     ['DELETE', '/api/accounts/(google|apple)/([a-z0-9-]{1,40})', 'user', ({ params: [type, id] }) => agent.ask('remove-account', { account: { type, id } })],
@@ -758,6 +762,18 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return { token };
   }
 
+  const nameOf = (req) => String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+
+  /**
+   * A window opens on the screen of the Mac: only who has it in front can ask for it. The Mac comes through its socket or
+   * from this same computer. So does a proxy that lets others in, but it says so, or comes by another name.
+   */
+  function onlyAtTheMac(req) {
+    const near = req.socket.fromSocket || isLoopback(req.socket.remoteAddress);
+    const passed = req.headers['x-forwarded-for'] || req.headers.forwarded || !/^(([\w-]+\.)*localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(nameOf(req));
+    if (!near || passed) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
+  }
+
   const tooMany = (wait) => `Too many tries: wait ${wait < 60 ? `${wait}s` : `${Math.ceil(wait / 60)}min`}`;
 
   /** Closes sessions, and with them what they still had open: their streams and their download links. */
@@ -816,7 +832,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
   async function handle(req, res) {
     // Only by an address, a .localhost name or one of yours: a site that points its own domain here gets nothing.
-    const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+    const host = nameOf(req);
     if (!/^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|([\w-]+\.)*localhost)$/.test(host) && !hosts.includes(host)) throw new HttpError(421, 'Address not allowed. If it is yours, tell the installer: ./install.sh --host');
     // Joined, not resolved: in «//x» the x is part of the path, not another host.
     if (!URL.canParse(`http://panel${req.url}`)) throw new HttpError(400, 'Invalid address');
