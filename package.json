@@ -11,7 +11,7 @@
   "engines": { "node": ">=24" },
   "bin": { "fastlane-gui": "bin/fastlane-gui" },
   "scripts": {
-    "test": "node --test --test-timeout=60000 'test/*.test.mjs'",
+    "test": "node --import ./test/offline.mjs --test --test-timeout=60000 'test/*.test.mjs'",
     "demo": "node test/demo.mjs"
   }
 }
