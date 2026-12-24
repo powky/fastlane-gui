@@ -36,6 +36,18 @@ export const PRESETS = {
     ['Exporting', /exportArchive|Successfully exported/],
     ['Uploading to TestFlight', /Step: upload_to_testflight|Step: pilot|Upload succeeded|Uploading package/],
   ],
+  // The ones that only talk to a store say each step themselves, in the language of the Mac.
+  'google-production': [START[0], ['Checking Google Play', /── (Checking Google Play|Revisando Google Play)/], ['Sending it to production', /── (Sending it to production|Mandándola a producción)/]],
+  'google-rollout': [START[0], ['Checking Google Play', /── (Checking Google Play|Revisando Google Play)/], ['Changing who gets it', /── (Changing who gets it|Cambiando a quién le llega)/]],
+  'app-store-review': [
+    START[0],
+    ['Checking App Store Connect', /── (Checking App Store Connect|Revisando App Store Connect)/],
+    ['Preparing the version', /── (Preparing the version|Preparando la versión)/],
+    ['Reading the listing', /── (Reading the listing|Leyendo la ficha)/],
+    ['Sending it to review', /── (Sending it to review|Mandándola a revisión)/],
+  ],
+  'app-store-release': [START[0], ['Checking App Store Connect', /── (Checking App Store Connect|Revisando App Store Connect)/], ['Changing who gets it', /── (Changing who gets it|Cambiando a quién le llega)/]],
+  'apple-device': [START[0], ['Checking your Apple account', /── (Checking your Apple account|Revisando tu cuenta de Apple)/], ['Registering it', /── (Registering it|Registrándolo)/]],
 };
 /** What a run of another branch does before the steps of its action. */
 const BRANCH = [['Getting the branch', /^── (Branch|Rama)/], ['Installing dependencies', /^── (Dependencies|Dependencias)/]];

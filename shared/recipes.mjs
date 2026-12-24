@@ -4,7 +4,7 @@
 /** What each store takes of a text about a version. */
 export const NOTES_LIMIT = { android: 500, ios: 4000 };
 const NOTES = { id: 'notes', type: 'notes', label: "What's new", help: 'It goes with this version to Google Play.', max: NOTES_LIMIT.android };
-const IOS_NOTES = { id: 'notes', type: 'notes', label: "What's new", help: 'Your testers see it in TestFlight. For the App Store, copy it when you send the version to review.', max: NOTES_LIMIT.ios };
+const IOS_NOTES = { id: 'notes', type: 'notes', label: "What's new", help: 'Your testers see it in TestFlight. It stays with the version, for when you send it to the App Store.', max: NOTES_LIMIT.ios };
 const TRACK = { id: 'track', type: 'choice', label: 'Track', options: [{ value: 'internal', label: 'Internal' }, { value: 'alpha', label: 'Closed' }], default: 'internal' };
 const FORMAT = {
   id: 'format', type: 'choice', label: 'File', options: [{ value: 'apk', label: 'APK' }, { value: 'aab', label: 'AAB' }, { value: 'both', label: 'APK and AAB' }], default: 'apk',
@@ -19,10 +19,56 @@ const METHOD = {
   help: 'Registered devices are the ones in your Apple Developer account.',
 };
 
+const PRODUCTION_FROM = {
+  id: 'from', type: 'choice', label: 'Where it is now', default: 'internal', options: [
+    { value: 'internal', label: 'Internal testing', help: 'The newest version that the people you invited there can already download.' },
+    { value: 'alpha', label: 'Closed testing', help: 'The newest version that everybody in your closed test can already download.' },
+    { value: 'beta', label: 'Open testing', help: 'The newest version that anybody can already try from Google Play.' },
+  ],
+};
+/** What a release in stages is, said with its number: whoever comes here for the first time doesn't have to know it. */
+const partOf = (n) => `Google gives it to ${n} of every 100 people who have the app, and the rest wait. You raise it when you see that it goes well.`;
+const ROLLOUT = {
+  id: 'rollout', type: 'choice', label: 'Who gets it', default: '10', help: 'If the version before is still going out little by little, this one takes its place.',
+  options: [...[5, 10, 25, 50].map((n) => ({ value: String(n), label: `${n}%`, help: partOf(n) })), { value: '100', label: 'Everyone', help: 'All of them at once. If something is wrong with it, everyone has it.' }],
+};
+const ROLLOUT_TO = {
+  id: 'to', type: 'choice', label: 'Who gets it', default: '50', help: 'It can only grow: whoever already got it keeps it. One that was stopped goes on from here too.',
+  options: [
+    ...[10, 25, 50].map((n) => ({ value: String(n), label: `${n}%`, help: partOf(n) })), { value: '100', label: 'Everyone', help: 'It ends here: everyone who has the app gets it.' },
+    { value: 'halt', label: 'Nobody else', help: 'It stops. Whoever has it keeps it, nobody else gets it, and you can go on with it another day.' },
+  ],
+};
+const COMES_OUT = {
+  id: 'release', type: 'choice', label: 'When it comes out', default: 'auto', options: [
+    { value: 'auto', label: 'When Apple approves it', help: 'By itself and for everyone, as soon as they do.' },
+    { value: 'manual', label: 'When you say', help: 'Once it is approved it waits for you, and you release it with “App Store release”.' },
+    { value: 'phased', label: 'Little by little', help: 'Once it is approved, phones update by themselves over 7 days: 1% of them on the first, then 2, 5, 10, 20, 50 and 100%. Whoever looks for it in the App Store has it from the first day.' },
+  ],
+};
+const REVIEW_NOTES = {
+  id: 'notes', type: 'notes', label: "What's new", max: NOTES_LIMIT.ios,
+  help: 'People read it in the App Store, in every language of your listing. Only the first version of an app goes without it. It is the one of the version in your folder: check that TestFlight has the same.',
+};
+const WHAT = {
+  id: 'what', type: 'choice', label: 'What to do', default: 'release', options: [
+    { value: 'release', label: 'Release it', help: 'The version that Apple approved and that waits for you goes out: for everyone or little by little, as you chose when you sent it.' },
+    { value: 'pause', label: 'Pause it', help: 'For one that comes out little by little: no other phone updates to it, for up to 30 days in all. Whoever looks for it in the App Store still gets it.' },
+    { value: 'resume', label: 'Resume it', help: 'It goes on from the day when it was paused.' },
+    { value: 'everyone', label: 'Release to everyone', help: 'The rest of the phones get it now, without waiting for the 7 days.' },
+  ],
+};
+const DEVICE = [
+  { id: 'name', type: 'text', label: 'Name', help: 'To tell it apart from the others in your account.', max: 50, required: true },
+  { id: 'udid', type: 'text', label: 'UDID', help: 'The number that only that iPhone has. With it connected to your Mac, open Finder and press on the line under its name until it shows up.', max: 60, required: true },
+];
+
 /**
  * `asks` are the questions that depend on the project: its flavors, its schemes… They only show up when it has more
  * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose. `verb` is
- * what its button says, when it isn't «Publish», «Build» or «Run».
+ * what its button says, when it isn't «Publish», «Build» or «Run». `later` is one that makes no sense until testers have a
+ * version: an app that is being added doesn't start with it. And the answers to a `fresh` one are of that moment: the next
+ * time it doesn't start from them.
  */
 export const RECIPES = {
   'google-play': {
@@ -50,6 +96,31 @@ export const RECIPES = {
   'google-play-status': {
     lane: ['android', 'google_play_status'], platform: 'android', group: 'checks', where: 'mac-light', audience: null, label: "What's on Google Play",
     description: 'What each track has. It changes nothing, and tells whether the account has access.', needs: ['google'], bumps: [], phases: [], files: [], inputs: [], asks: [], inside: false,
+  },
+  // The rest of the way, for a version that testers already have. They only talk to the stores: nothing is built.
+  'google-play-production': {
+    lane: ['android', 'google_play_production'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Release it', label: 'Google Play production',
+    description: 'Takes a version from your testers to everyone, without building it again. It can go out little by little: first to a part of the people, and then to more.', needs: ['google'], bumps: [], phases: 'google-production', files: [],
+    inputs: [PRODUCTION_FROM, ROLLOUT, { id: 'notes', type: 'text', label: "What's new", help: 'Leave it empty and it goes out with what it already says to your testers.', max: NOTES_LIMIT.android }], asks: [], inside: false, later: true,
+  },
+  'google-play-rollout': {
+    lane: ['android', 'google_play_rollout'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Change', label: 'Staged release on Google Play',
+    description: 'Changes how many people get the version that is going out little by little: more of them, everyone, or nobody else.', needs: ['google'], bumps: [], phases: 'google-rollout', files: [], inputs: [ROLLOUT_TO], asks: [], inside: false, later: true, fresh: true,
+  },
+  'app-store-review': {
+    lane: ['ios', 'app_store_review'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Send to review', label: 'App Store review',
+    description: 'Sends the newest build of TestFlight to Apple, which looks at every version before it goes to the App Store. It usually takes less than a day.', needs: ['apple'], bumps: [], phases: 'app-store-review', files: [], inputs: [COMES_OUT, REVIEW_NOTES],
+    asks: [], inside: false, later: true,
+  },
+  'app-store-release': {
+    lane: ['ios', 'app_store_release'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Do it', label: 'App Store release',
+    description: 'Releases a version that Apple approved and that waits for you. With one that already comes out little by little, it pauses it, resumes it, or gives it to everyone.', needs: ['apple'], bumps: [], phases: 'app-store-release', files: [], inputs: [WHAT],
+    asks: [], inside: false, later: true, fresh: true,
+  },
+  'apple-device': {
+    lane: ['ios', 'apple_device'], platform: 'ios', group: 'build', where: 'mac-light', audience: null, verb: 'Register', label: 'Register an iPhone',
+    description: 'Adds an iPhone or an iPad to your Apple Developer account, so that an app signed for registered devices can be installed on it. Apple allows 100 of each a year.', needs: ['apple'], bumps: [], phases: 'apple-device', files: [], inputs: DEVICE,
+    asks: [], inside: false, later: true,
   },
 };
 

@@ -1,6 +1,7 @@
 // Adding an app: pick its folder, and the rest comes from there. What is found gets shown, and only what is missing is
 // asked.
 
+import { RECIPES } from '../../shared/recipes.mjs';
 import { suggested } from '../../shared/tasks.mjs';
 import { api } from '../api.js';
 import { button, h, icon, raw, swap, toast, write } from '../dom.js';
@@ -136,7 +137,8 @@ export function newView([encoded]) {
       needsSection.hidden = needs.empty;
     };
     const lanes = taskPicker(project.tasks ?? [], tasks);
-    const ready = recipePicker(app.platforms, recipes, drawNeeds);
+    // What goes after testers can wait until there is something to try: it is in “Add more actions”.
+    const ready = recipePicker(app.platforms, recipes, drawNeeds, { except: Object.keys(RECIPES).filter((id) => RECIPES[id].later) });
     // The ones that it starts with go first. The rest is there for whoever wants it.
     const mine = first.tasks.length > 0 && !first.recipes.length;
     const rest = [mine ? ready : lanes, commandList(commands)];
