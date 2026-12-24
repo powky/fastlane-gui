@@ -136,7 +136,7 @@ cd fastlane-gui
       <p align="center"><b>Cómo terminó</b>, y qué sigue</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/es/failed.png" alt="Una compilación que falló: qué pasó en palabras simples, el comando que lo resuelve y un botón para probar otra vez">
+      <img src="docs/images/es/failed.png" alt="Una compilación que falló: qué pasó en palabras simples, un botón que lo resuelve y otro para probar otra vez">
       <p align="center"><b>Por qué falló</b>, y cómo se resuelve</p>
     </td>
   </tr>

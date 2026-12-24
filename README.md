@@ -138,7 +138,7 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
       <p align="center"><b>How it ended</b>, and what comes next</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/failed.png" alt="A build that failed: what happened in plain words, the command that solves it and a button to try again">
+      <img src="docs/images/failed.png" alt="A build that failed: what happened in plain words, a button that solves it and another one to try again">
       <p align="center"><b>Why it failed</b>, and how to solve it</p>
     </td>
   </tr>
