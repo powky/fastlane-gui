@@ -20,7 +20,7 @@ const NEED = { android: 'google', ios: 'apple' };
 /** Where the pictures of the stores are. Nobody goes for one anywhere else. */
 const PLACES = /(^|\.)(googleusercontent\.com|ggpht\.com|mzstatic\.com)$/;
 /** The long side of a picture, in pixels, for a list and to look at it. Whole, it comes as the store gives it back. */
-const SIDE = { small: 480, big: 1800 };
+const SIDES = { small: 480, big: 1800 };
 
 const print = (kind, bytes) => createHash(kind).update(bytes).digest('hex');
 
@@ -100,9 +100,10 @@ export async function readAppStore(id, account) {
 
 /** Where a picture is at that size. The address is the one that the store gave, with the way that each one has to ask for less. */
 function addressOf({ url, width, height, type }, size) {
-  if (!url?.includes('{w}')) return url && `${url}=s${SIDE[size] ?? 0}`;
-  const scale = Math.min(1, (SIDE[size] ?? Infinity) / Math.max(width, height));
-  return url.replace('{w}', String(Math.round(width * scale))).replace('{h}', String(Math.round(height * scale))).replace('{f}', SIDE[size] ? 'jpg' : type);
+  const side = Object.hasOwn(SIDES, size) ? SIDES[size] : 0;
+  if (!url?.includes('{w}')) return url && `${url}=s${side}`;
+  const scale = side ? Math.min(1, side / Math.max(width, height)) : 1;
+  return url.replace('{w}', String(Math.round(width * scale))).replace('{h}', String(Math.round(height * scale))).replace('{f}', side ? 'jpg' : type);
 }
 
 async function bring(address) {

@@ -411,7 +411,14 @@ test('the pictures of a store come through the Mac, and nobody else decides from
   assert.equal(asked.length, 1, 'in small it stays for the next time');
   assert.equal((await call('GET', `${LISTINGS}/android/pictures/${'0'.repeat(64)}`)).status, 404);
   assert.equal((await call('GET', `${LISTINGS}/android/pictures/${key}?size=huge`)).status, 400);
+  const [{ key: shotOfApple }] = (await read('ios')).store.languages['en-US'].pictures.APP_IPHONE_67;
+  asked.length = 0;
+  good(await call('GET', `${LISTINGS}/ios/pictures/${shotOfApple}`));
+  assert.match(asked[0], /\/221x480bb\.jpg$/, 'the App Store gives it back at the size that it is asked for');
   const listings = new Listings({ base, apps: agent.apps, accounts: agent.accounts, busy: () => false });
+  asked.length = 0;
+  await listings.picture({ app: 'trail', platform: 'android', key, size: 'constructor' });
+  assert.match(asked[0], /=s0$/, 'a size that is not one is the whole picture');
   const file = listings.file('trail', 'android');
   for (const url of ['http://169.254.169.254/latest', 'file:///etc/passwd', 'https://googleusercontent.com.example.com/x']) {
     write(file, JSON.stringify({ languages: { 'en-US': { pictures: { icon: [{ key: 'bad', url }] } } } }));
