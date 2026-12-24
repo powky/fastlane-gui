@@ -7,6 +7,7 @@ import { t } from '../shared/i18n.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { client, link, loadState } from './panel.mjs';
+import { checkApp, showSteps } from './steps.mjs';
 import { answer, bold, dim, fail, hidden, isPerson, json, MARK, only, parse, say } from './text.mjs';
 
 /** A password is for people: it isn't written in a command, where the history of the terminal keeps it. */
@@ -43,7 +44,7 @@ export const SETUP = {
       if (json) return answer(made);
       say(`${MARK.ok} ${t('Account saved')}: ${id}`);
       if (made?.email) say(t(`Invite it in Play Console → Users and permissions, only with “Release apps to testing tracks”: ${made.email}`));
-      return;
+      return say(dim(`${t('To know whether it gets into one of your apps')}: fastlane-gui accounts check my-app --${type} ${id}`));
     }
     if (what === 'remove') {
       const [type, id] = words;
@@ -51,7 +52,9 @@ export const SETUP = {
       await client.request('DELETE', `/api/accounts/${type}/${encodeURIComponent(id)}`);
       return answer({ removed: id }, t('Account removed. Its file is still on your Mac.'));
     }
-    if (what) fail(`“${what}” is unknown: add or remove`, 2);
+    if (what === 'steps') return showSteps(words[0]);
+    if (what === 'check') return checkApp(words[0], only(options, ['google', 'apple'], 'accounts'));
+    if (what) fail(`“${what}” is unknown: add, remove, check or steps`, 2);
     const { accounts } = await loadState();
     if (json) return answer(accounts);
     if (!accounts.length) return say(t('There are no store accounts yet'));

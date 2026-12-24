@@ -14,6 +14,7 @@ import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { changesOf, listOf } from './changes.mjs';
+import { checkApple, checkGoogle, checkSigning } from './check.mjs';
 import { Client } from './client.mjs';
 import { BASE, expand, HOME, readConfig, terminalEnv, tilde, writeFile } from './config.mjs';
 import { asker, parseCommand, shown, shownName } from './confirm.mjs';
@@ -370,7 +371,8 @@ export class Agent {
         remove: () => this.remove(app),
         'add-account': () => this.addAccount(account),
         'remove-account': () => this.removeAccount(account),
-        'create-signing': () => createSigning(this.base, signing ?? {}, this.env),
+        'check-account': () => this.checkAccount(account ?? {}),
+        'create-signing': () => createSigning(this.base, signing ?? {}, this.withJava()),
         reveal: () => this.reveal(file),
         branches: () => this.branches(app, ends),
         branch: () => this.branch(app, branch),
@@ -797,6 +799,32 @@ export class Agent {
     const { type, id } = this.accounts.add(account);
     await this.sync();
     return { type, id };
+  }
+
+  /**
+   * Whether an account gets to an app in its store, by the identifier that it has there, or a key.properties has what it
+   * takes. See check.mjs.
+   */
+  async checkAccount({ type, id, app, file, folder }) {
+    if (type === 'signing') {
+      const known = this.apps.list().some((one) => one.folder === folder) || (this.allowed && tilde(this.allowed) === folder);
+      return checkSigning(expand(String(file ?? '')), known ? expand(folder) : null);
+    }
+    const account = this.accounts.get(type, id);
+    if (!account) throw new DefinitionError('That account is gone');
+    if (!/^[\w.-]{1,155}$/.test(app ?? '')) throw new DefinitionError('Say of which app, with its identifier in the store');
+    const key = expand(account.key);
+    if (!fs.existsSync(key)) return { ok: false, why: 'gone' };
+    if (type === 'apple') return checkApple(app, { ...account, key });
+    // Asking Google Play opens a draft, and the one of a release that is going would be lost.
+    if ([...this.runs.values()].some((run) => this.apps.get(run.info?.app)?.packages.android === app)) return { ok: false, why: 'busy' };
+    return checkGoogle(app, key);
+  }
+
+  /** The environment with the Java of this Mac first: macOS doesn't find by itself the one that Homebrew installs. */
+  withJava() {
+    const home = this.toolbox?.known?.javas?.[0]?.home;
+    return home ? { ...this.env, JAVA_HOME: home, PATH: [path.join(home, 'bin'), this.env.PATH].join(':') } : this.env;
   }
 
   async removeAccount({ type, id }) {

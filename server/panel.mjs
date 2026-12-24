@@ -40,7 +40,7 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
+const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'steps.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
 
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -650,6 +650,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       return agent.ask('choose-file', { file: { what, app } }, SLOW);
     }],
     ['POST', '/api/accounts', 'user', async ({ req }) => agent.ask('add-account', { account: await readJson(req) })],
+    ['POST', '/api/accounts/check', 'user', async ({ req }) => agent.ask('check-account', { account: await readJson(req, 4096) }, SLOW)],
     ['DELETE', '/api/accounts/(google|apple)/([a-z0-9-]{1,40})', 'user', ({ params: [type, id] }) => agent.ask('remove-account', { account: { type, id } })],
     ['POST', '/api/signing', 'user', async ({ req }) => agent.ask('create-signing', { signing: await readJson(req) }, SLOW)],
     ['POST', '/api/apps', 'user', async ({ req }) => agent.ask('add', { app: await readJson(req) }, SLOW)],
