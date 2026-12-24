@@ -270,7 +270,7 @@ end
 def signing
   @signing ||= begin
     file = settings["signing"]
-    stop!("The Android signing is missing: point to its key.properties in 'Edit'", "Falta la firma de Android: indícala en «Editar», con su key.properties") if file.to_s.empty?
+    stop!("The Android signing is missing: point to its key.properties in 'Configure'", "Falta la firma de Android: indícala en «Configurar», con su key.properties") if file.to_s.empty?
     stop!("Can't find the signing in #{file}", "No encuentro la firma en #{file}") unless File.file?(file)
     values = File.readlines(file, encoding: "UTF-8").filter_map { |line| line.match(/\A\s*([\w.]+)\s*[=:]\s*(.*?)\s*\z/)&.captures }.to_h
     missing = %w[storeFile storePassword keyAlias].select { |name| values[name].to_s.empty? }
@@ -295,13 +295,13 @@ end
 
 def play_key
   key = settings.dig("google", "key")
-  stop!("The Google Play account is missing: choose it in 'Edit'", "Falta la cuenta de Google Play: elígela en «Editar»") if key.to_s.empty?
+  stop!("The Google Play account is missing: choose it in 'Configure'", "Falta la cuenta de Google Play: elígela en «Configurar»") if key.to_s.empty?
   stop!("Can't find the Google Play key in #{key}", "No encuentro la llave de Google Play en #{key}") unless File.file?(key)
   key
 end
 
 def android_package
-  settings["androidPackage"] || stop!("The Android package of this app is unknown: write it in 'Edit'", "No sé el paquete de Android de esta app: escríbelo en «Editar»")
+  settings["androidPackage"] || stop!("The Android package of this app is unknown: write it in 'Configure'", "No sé el paquete de Android de esta app: escríbelo en «Configurar»")
 end
 
 def play_codes(track)
@@ -596,7 +596,7 @@ def build_setting(name, *extra)
 end
 
 def ios_bundle
-  @ios_bundle ||= build_setting("PRODUCT_BUNDLE_IDENTIFIER", "-sdk", "iphoneos") || settings["iosBundle"] || stop!("The iOS bundle ID of this app is unknown: write it in 'Edit'", "No sé el bundle ID de iOS de esta app: escríbelo en «Editar»")
+  @ios_bundle ||= build_setting("PRODUCT_BUNDLE_IDENTIFIER", "-sdk", "iphoneos") || settings["iosBundle"] || stop!("The iOS bundle ID of this app is unknown: write it in 'Configure'", "No sé el bundle ID de iOS de esta app: escríbelo en «Configurar»")
 end
 
 def ios_version
@@ -647,7 +647,7 @@ end
 
 # The key of the account, which is all that Apple gets from here: never the Apple ID of anybody.
 def apple_key
-  apple = settings["apple"] || stop!("The Apple account is missing: choose it in 'Edit'", "Falta la cuenta de Apple: elígela en «Editar»")
+  apple = settings["apple"] || stop!("The Apple account is missing: choose it in 'Configure'", "Falta la cuenta de Apple: elígela en «Configurar»")
   stop!("Can't find the App Store Connect key in #{apple['key']}", "No encuentro la llave de App Store Connect en #{apple['key']}") unless File.file?(apple["key"].to_s)
   app_store_connect_api_key(key_id: apple["keyId"], issuer_id: apple["issuerId"], key_filepath: apple["key"])
 end
@@ -990,7 +990,7 @@ def standing(version)
 end
 
 def known_bundle
-  settings["iosBundle"] || stop!("The iOS bundle ID of this app is unknown: write it in 'Edit'", "No sé el bundle ID de iOS de esta app: escríbelo en «Editar»")
+  settings["iosBundle"] || stop!("The iOS bundle ID of this app is unknown: write it in 'Configure'", "No sé el bundle ID de iOS de esta app: escríbelo en «Configurar»")
 end
 
 def versions_of(app)

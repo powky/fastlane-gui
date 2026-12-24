@@ -217,7 +217,7 @@ test('why a lane stopped goes in its own words, unless it is something that is k
   assert.deepEqual([long.known, long.own, long.what, long.todo, long.ways], [true, true, "What's new is longer than 500 characters", null, []]);
   const two = stopped('com.example.trail is still a draft. Finish what Play Console asks for, and launch this again.', 'com.example.trail sigue en borrador. Termina lo que pide Play Console, y lanza esto otra vez.');
   assert.deepEqual([two.what, two.todo], ['com.example.trail is still a draft', 'Finish what Play Console asks for, and launch this again.']);
-  assert.deepEqual(waysOf(stopped("The Google Play account is missing: choose it in 'Edit'", 'x'), { app }).map((way) => way.page), ['#/app/trail/configure']);
+  assert.deepEqual(waysOf(stopped("The Google Play account is missing: choose it in 'Configure'", 'x'), { app }).map((way) => way.page), ['#/app/trail/configure']);
   setLanguage('es');
   assert.equal(stopped('A. B', 'Uno solo.').what, 'Uno solo');
   assert.equal(stopped('A', 'La 2.3.0 (58) no sirve. Haz otra.').what, 'La 2.3.0 (58) no sirve');

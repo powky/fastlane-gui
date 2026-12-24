@@ -294,7 +294,7 @@ export function failureOf(run, app = null, recent = []) {
     const [, first = words.replace(/\.$/, ''), rest = null] = /^(.+?)\.\s+(?=[\p{Lu}“«'])(.+)$/u.exec(words) ?? [];
     // They say more than what is known here in general, which has the buttons. Ours name the page of the app where some of
     // them are solved.
-    return { ...NOTHING, id: known?.id ?? null, passes: known?.passes ?? false, inProject: known?.inProject ?? false, known: true, own: true, what: first, todo: rest, ways: known?.ways ?? (/in 'Edit'/.test(reason) ? [{ page: 'configure' }] : []) };
+    return { ...NOTHING, id: known?.id ?? null, passes: known?.passes ?? false, inProject: known?.inProject ?? false, known: true, own: true, what: first, todo: rest, ways: known?.ways ?? (/in 'Configure'/.test(reason) ? [{ page: 'configure' }] : []) };
   }
   const [missing] = known?.ways.flatMap(({ install }) => install ?? []) ?? [];
   if (missing && recent.some((one) => [`install-${missing}`, 'install-missing'].includes(one.action) && one.status === 'ok' && one.endedAt > run.endedAt)) {
