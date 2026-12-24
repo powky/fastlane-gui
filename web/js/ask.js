@@ -19,6 +19,7 @@ import { notesBox } from './notes.js';
 import { appIcon } from './parts.js';
 import { openDialog } from './sheet.js';
 import { appOf, keepRun, listen, S } from './state.js';
+import { askForYes } from './stores.js';
 import { CONNECT } from './views/connect.js';
 
 const [A] = SLOTS;
@@ -55,6 +56,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const everyone = action.audience === 'everyone';
   const verb = verbOf(action);
   const withCode = takesCode(app, action);
+  /** Whether it takes a version further in a store. Which one it is, only the store knows. */
+  const step = isStep(action);
   /** What changes in the page of its store, when that is what goes out. */
   const goes = isListing(action) ? goingOut(app, action) : null;
   const run = (inputs, more = {}) => api.post('/api/runs', { app: app.id, action: action.id, inputs, ...more });
@@ -157,7 +160,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
     const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
     // Nobody says yes to a list that isn't in front yet, or that has nothing in it.
-    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark);
+    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark) || (step && now.stores.asking && !seenOf(now.stores, action.recipe, values));
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');
     waiting.hidden = !waiting.textContent;
@@ -217,8 +220,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     drawButtons();
     try {
       if (box && !bare) await box.save(true);
-      // For everybody, this button is already the yes: it is to the code that is in front.
-      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, goes ? { seen: goes.mark } : everyone && withCode ? { seen: stampOf(code()) } : {});
+      // For everybody, this button is already the yes: it is to the code, or to the version, that is in front.
+      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, goes ? { seen: goes.mark } : step ? { seen: seenOf(now.stores, action.recipe, values) } : everyone && withCode ? { seen: stampOf(code()) } : {});
       started(one);
     } catch (error) {
       sending = false;
@@ -291,6 +294,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   goes?.look().then(draw);
   const from = action.inputs.find((input) => input.type === 'branch');
   if (values.branch) pickBranch(from, values.branch);
-  // It says how the folder is now, and what the Mac said last can be a minute old.
+  // It says how the folder is now, and what the Mac said last can be a minute old. What takes a version further goes by its store.
   if (withCode) api.post('/api/refresh').catch(() => {});
+  if (step) askForYes(app);
 }

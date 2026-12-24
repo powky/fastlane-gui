@@ -2,15 +2,19 @@
 // what was asked for. The card of a job and its page show the same.
 
 import { approvalOf } from '../shared/going.mjs';
+import { isStep } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
 import { factList, factsOfStore, phrase } from './facts.js';
 import { appOf, S } from './state.js';
+import { askForYes } from './stores.js';
 
 /** What happened in the code of each job since it was asked, for the code that it has now: it is asked to the Mac once. */
 const looked = new Map();
 /** The ones that somebody opened. The card is drawn again with each news, and stays as they left it. */
 const open = new Set();
+/** The ones whose store was asked for whoever has to say yes, which is done once: the panel asks again when it is said. */
+const asked = new Set();
 
 const commits = (list, mark, name) => list.length > 0 && h('ul', { class: 'commits', 'aria-label': name }, list.map((one) => h('li', {}, h('span', {}, raw(`${mark} ${one.subject}`)), h('span', { class: 'mono' }, raw(one.commit.slice(0, 7))))));
 
@@ -43,6 +47,10 @@ export function approvalFacts(run) {
   if (run.status !== 'waiting') return null;
   const app = appOf(run.app);
   const action = app?.actions.find((one) => one.id === run.action);
+  if (isStep(action) && S.agent.online && !asked.has(run.id)) {
+    asked.add(run.id);
+    askForYes(app);
+  }
   const { facts, moved, commit, ahead } = approvalOf(run, app, { active: S.active, nameOf });
   return h('div', { class: 'approval' },
     factList([...facts, ...(action ? factsOfStore(app, action, run.inputs) : [])]),
@@ -57,14 +65,17 @@ export function approvalFacts(run) {
 const saying = new Set();
 
 /**
- * The button that says yes, to the code that is in front with it. The Mac is asked first whether it is still that one: it
- * takes a moment, and when it isn't, the facts change and the yes has to be said again.
+ * The button that says yes, to the code or to the version that is in front with it. The Mac is asked first whether it is still
+ * that one: it takes a moment, and when it isn't, the facts change and the yes has to be said again.
  */
 export function allowButton(run) {
-  const { seen } = approvalOf(run, appOf(run.app));
+  const app = appOf(run.app);
+  const { seen } = approvalOf(run, app);
+  // Nobody says yes to a version that isn't in front yet, while somebody is asking which one it is.
+  const early = !seen && app?.stores.asking && isStep(app.actions.find((one) => one.id === run.action));
   const key = `allow-${run.id}`;
   const stop = (on) => document.querySelectorAll(`[data-key="${key}"]`).forEach((one) => (one.disabled = on));
-  return button('Allow and publish', { kind: 'danger', data: { key }, disabled: saying.has(run.id), onclick: async () => {
+  return button('Allow and publish', { kind: 'danger', data: { key }, disabled: saying.has(run.id) || early, onclick: async () => {
     saying.add(run.id);
     stop(true);
     await api.post(`/api/runs/${run.id}/approve`, { seen }).catch((error) => toast(error.message));

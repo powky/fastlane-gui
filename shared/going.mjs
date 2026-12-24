@@ -6,6 +6,7 @@
 import { nextVersion, notesOf, uncommitted } from './format.mjs';
 import { SLOTS, t } from './i18n.mjs';
 import { RECIPES } from './recipes.mjs';
+import { isStep, seenOf, versionName } from './stores.mjs';
 
 const [A, B] = SLOTS;
 
@@ -168,6 +169,7 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   const ofBranch = Boolean(run.inputs?.branch);
   const takes = takesCode(app, action);
   const code = !takes ? null : (app && codeOf(app, run.inputs)) ?? asked?.git ?? null;
+  const step = isStep(action);
   const versions = (ofBranch ? asked?.versions : app?.versions ?? asked?.versions) ?? null;
   return {
     facts: [
@@ -178,9 +180,10 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
       ...textFacts(action, run.inputs),
       notesFact(action, run.inputs),
     ].filter(Boolean),
-    moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : [],
+    moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : step && asked?.goes && seenOf(app.stores, action.recipe, run.inputs) !== versionName(asked.goes) ? [{ text: `The version was ${A}.`, data: [versionName(asked.goes)] }] : [],
     commit: asked?.git && code && !sameCommit(asked.git.commit, code.commit) ? code.commit : null,
-    ahead: aheadOf({ id: run.id, place: run.place, takes: takes && !ofBranch }, active, nameOf),
-    seen: takes ? stampOf(app && codeOf(app, run.inputs)) : '',
+    ahead: aheadOf({ id: run.id, app: run.app, place: run.place, stores: asked?.stores, takes: takes && !ofBranch }, active, nameOf),
+    // Of what takes a version further in a store, what is in front is that version: '' when nobody knows which one it is.
+    seen: takes ? stampOf(app && codeOf(app, run.inputs)) : step ? seenOf(app.stores, action.recipe, run.inputs) : '',
   };
 }

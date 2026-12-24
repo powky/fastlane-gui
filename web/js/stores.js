@@ -37,6 +37,14 @@ const isOld = (app) => Date.now() + (S.skew ?? 0) - (app?.stores?.askedAt ?? 0) 
 /** The panel asks by itself what is old. It only has to know that somebody is looking at that app. */
 const lookAt = (id) => api.get(`/api/apps/${id}/stores`).catch(() => {});
 
+/** How long what a store said is still how it is, for whoever is about to say yes to something of it. */
+const RECENT = 30_000;
+/** Somebody is about to say yes to what takes a version further: which one it is has to be the one of now. */
+export function askForYes(app) {
+  const { askedAt, asking } = app.stores;
+  if (S.agent.online && !asking && Date.now() + (S.skew ?? 0) - (askedAt ?? 0) > RECENT) api.post(`/api/apps/${app.id}/stores`).catch(() => {});
+}
+
 /** What matters most right now of an app in its stores, when there is something like that: «2.4.0 · In review». */
 export function storeNews(app) {
   const news = newsOf(app.stores);

@@ -39,6 +39,9 @@ const WRITING = 175_000;
 /** What the Mac said last can be a minute old. One that doesn't say it again in this time is like one that is offline. */
 const FRESH = 10_000;
 const LOOK_AGAIN = 'It is no longer the code that you had in front. Look at what goes out now before you say yes';
+const ANOTHER_ONE = 'The store has another version now, and not the one that you had in front. Look at which one goes out before you say yes';
+const NOW_KNOWN = 'Now it is known which version goes out. Look at it before you say yes';
+const NOBODY_KNOWS = "The store can't be asked now, so it isn't known which version goes out. Look at that before you say yes";
 const PLATFORMS = ['android', 'ios', 'both'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -296,6 +299,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
       asked: {
         versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), stores: talksTo(action),
+        // While it waits, the store is asked again: what is old now would only say that it isn't that one any more.
+        ...(isStep(action) ? { goes: waits && storeAnswers.isOld(app) ? null : goesOf(app, action, values) } : {}),
       },
     });
     if (plan) store.setPlan(run.id, plan);
@@ -303,7 +308,15 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     // Its answers are the ones that the next one starts from, on any device.
     announceApp(app.id);
     if (!waits) agent.send({ type: 'wake' });
+    // Whoever has to say yes needs to know which version it is, and nobody may have asked that store in days.
+    if (waits && isStep(action)) storeAnswers.look(app);
     return run;
+  }
+
+  /** The version that a step takes now, by what its store said last, for the job to take that one and no other. Null when nobody knows. */
+  function goesOf(app, action, values) {
+    const { one = null } = whatGoes(storeAnswers.view(app), action.recipe, values, now()) ?? {};
+    return one && { version: one.version, build: one.build };
   }
 
   const whatIsThere = (app) => ({ system: app.definition.system, keys: keysIn(app), tools: app.facts.tools ?? [] });
@@ -321,22 +334,35 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return announceRun(store.updateRun(run.id, { asked: { ...run.asked, versions: versionsOver(store.app(run.app)?.facts.versions, versions, run.bumps) } }));
   }
 
+  /** Asks the Mac how everything is now: the code, the keys, the branches. Without it, what it said last is what there is. */
+  const macNow = async () => agent.online && agent.ask('sync', {}, FRESH).catch(() => {});
+
   /**
-   * Whether the code of a job is still the one that was in front of whoever says yes to it, after asking the Mac again: in
-   * the meantime somebody can go on working in that folder. `seen` is what their page or their terminal was showing, and
-   * without it, what this panel knew. What takes no code doesn't depend on it.
+   * Why what goes out is no longer what was in front of whoever says yes to it, or null, after asking again: in the meantime
+   * somebody can go on working in that folder, or give another version to its testers. `seen` is what their page or their
+   * terminal was showing, and without it, what this panel knew. What takes neither code nor a version doesn't depend on it.
    */
-  async function stillThere({ app: id, action: actionId, inputs }, seen) {
-    const look = () => {
+  async function whyNotTheSame({ app: id, action: actionId, inputs }, seen) {
+    const there = () => {
       const app = store.app(id);
-      const action = app?.definition.actions.find((a) => a.id === actionId);
-      return action && takesCode(app.definition, action) ? stampOf(codeOf(app.facts, inputs)) : null;
+      return { app, action: app?.definition.actions.find((a) => a.id === actionId) ?? null };
+    };
+    const step = isStep(there().action);
+    const look = () => {
+      const { app, action } = there();
+      if (!action) return null;
+      if (step) return seenOf(storeAnswers.view(app), action.recipe, answersOf(app, action, inputs), now());
+      return takesCode(app.definition, action) ? stampOf(codeOf(app.facts, inputs)) : null;
     };
     const before = typeof seen === 'string' ? seen : look();
-    if (agent.online) await agent.ask('sync', {}, FRESH).catch(() => {});
-    const now = look();
-    return now === null || now === before;
+    await Promise.all([macNow(), step && storeAnswers.fresh(there().app)]);
+    const after = look();
+    if (after === null || after === before) return null;
+    return !step ? LOOK_AGAIN : !after ? NOBODY_KNOWS : before ? ANOTHER_ONE : NOW_KNOWN;
   }
+
+  /** The answers of an action with the ones that nobody gave, as a job of it would have them. */
+  const answersOf = ({ id, definition, facts }, action, given) => Object.fromEntries(inputsFor(definition, action, facts.options ?? {}, store.answers(id)[action.id]).map((input) => [input.id, given?.[input.id] ?? input.default ?? '']));
 
   /** The next run the Mac should start, already marked as running, or null. */
   function claim() {
@@ -399,13 +425,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       return run;
     };
     const run = waiting();
-    const same = await stillThere(run, seen);
+    const why = await whyNotTheSame(run, seen);
     waiting();
     const app = store.app(run.app);
     const action = app?.definition.actions.find((a) => a.id === run.action);
     if (action) refuse(lacksOf(whatIsThere(app), action));
-    if (!same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
-    const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now() }));
+    if (why) throw new HttpError(409, why, { changed: true });
+    // The yes is for the version that was in front, so that is the one that the job takes.
+    const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now(), ...(isStep(action) ? { asked: { ...run.asked, goes: goesOf(app, action, run.inputs) } } : {}) }));
     agent.send({ type: 'wake' });
     return updated;
   }
@@ -738,10 +765,11 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       };
       const id = String(body.app ?? '');
       const everyone = store.app(id)?.definition.actions.find((a) => a.id === body.action)?.audience === 'everyone';
-      // A command often comes right after a commit, and it is about that one. In the page, the button of what reaches
-      // everyone is already the yes: it is to what was in front.
-      const same = who.kind === 'web' && !everyone ? true : await stillThere({ app: id, action: body.action, inputs: body.inputs }, body.seen);
-      if (who.kind === 'web' && !same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
+      // A command often comes right after a commit, and it is about that one.
+      if (who.kind !== 'web') await macNow();
+      // In the page, the button of what reaches everyone is already the yes: it is to what was in front.
+      const why = who.kind === 'web' && everyone ? await whyNotTheSame({ app: id, action: body.action, inputs: body.inputs }, body.seen) : null;
+      if (why) throw new HttpError(409, why, { changed: true });
       try {
         return await request();
       } catch (error) {

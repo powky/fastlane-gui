@@ -810,6 +810,9 @@ export const ES = {
 
   // server/panel.mjs
   'It is no longer the code that you had in front. Look at what goes out now before you say yes': 'Ya no es el código que tenías delante. Mira lo que sale ahora antes de decir que sí',
+  'The store has another version now, and not the one that you had in front. Look at which one goes out before you say yes': 'La tienda ahora tiene otra versión, y no la que tenías delante. Mira cuál sale antes de decir que sí',
+  'Now it is known which version goes out. Look at it before you say yes': 'Ahora ya se sabe qué versión sale. Mírala antes de decir que sí',
+  "The store can't be asked now, so it isn't known which version goes out. Look at that before you say yes": 'Ahora no se le puede preguntar a la tienda, así que no se sabe qué versión sale. Mira eso antes de decir que sí',
   'The Mac went offline': 'La Mac se desconectó',
   "The Mac isn't connected": 'La Mac no está conectada',
   "The Mac didn't answer in time": 'La Mac no respondió a tiempo',

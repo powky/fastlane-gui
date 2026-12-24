@@ -849,8 +849,12 @@ end
 
 # «2.3.0 (57)», also when Play Console called it «57 (2.3.0)». One without a version in its name goes by its code.
 def release_title(release)
-  version = release.name.to_s[/\d+(?:\.\d+)+/]
+  version = version_in(release)
   version ? "#{version} (#{code_of(release)})" : code_of(release).to_s
+end
+
+def version_in(release)
+  release.name.to_s[/\d+(?:\.\d+)+/]
 end
 
 # How many of every 100 people a release reaches: 10, 12.5. One that was stopped when it was already for everyone says none.
@@ -973,6 +977,19 @@ def finish_by_hand(title, numbers = {})
   )
 end
 
+# The version that a person had in front when they said yes, which the agent leaves in the settings. Another one doesn't go in
+# its place, however new it is: nobody said yes to it. Without one, nobody knew, and the newest goes.
+def same_as_seen!(title, version, build)
+  seen = settings["goes"]
+  return if seen.nil?
+  return if [nil, build.to_s].include?(seen["build"]&.to_s) && [seen["version"], version].compact.map { |one| comparable(one) }.uniq.length < 2
+  before = [seen["version"], seen["build"] && (seen["version"] ? "(#{seen['build']})" : seen["build"])].compact.join(" ")
+  stop!(
+    "The yes was for #{before}, and now the one that would go is #{title}. Nothing was changed: look at it, and launch this again.",
+    "El sí era para la #{before}, y ahora la que saldría es la #{title}. No se cambió nada: mírala, y lanza esto otra vez."
+  )
+end
+
 # Google doesn't tell whether an app has it on, and with it what we say that goes out waits for one more click. Of a release
 # that is stopped, its help doesn't say whether that waits too, so it is said as well.
 def note_about_managed_publishing
@@ -1023,6 +1040,7 @@ platform :android do
       )
     end
     title = release_title(release)
+    same_as_seen!(title, version_in(release), code_of(release))
     english, spanish = PLAY_REVIEWS[tested[code_of(release)]]
     stop!("#{title} #{english}. It can go to production once its testers have it.", "La #{title} #{spanish}. Puede ir a producción cuando la tengan sus testers.") if english
     drafts, live = releases_in(tracks, "production").partition { |one| one.status == "draft" }
@@ -1076,6 +1094,7 @@ platform :android do
       )
     end
     title, now, halted = release_title(release), percent_of(release), release.status == "halted"
+    same_as_seen!(title, version_in(release), code_of(release))
     english, spanish = PLAY_REVIEWS[reviews[code_of(release)]]
     if to == "halt"
       next finish("#{title} was already stopped at #{now}%: nobody else gets it", "La #{title} ya estaba detenida en el #{now}%: no le llega a nadie más") if halted
@@ -1507,6 +1526,7 @@ platform :ios do
       build = newest_build(app)
       version = build.pre_release_version.version
       title = "#{version} (#{build.version})"
+      same_as_seen!(title, version, build.version)
       versions = versions_of(app)
       draft = version_to_send!(versions, build, title)
       encryption_answered!(build, title)
@@ -1560,6 +1580,7 @@ platform :ios do
         waiting = versions.reverse.find { |one| state_of(one) == "PENDING_DEVELOPER_RELEASE" }
         stop!("There is no approved version that waits for you. #{english}.", "No hay una versión aprobada que te espere. #{spanish}.") unless waiting
         title = version_title(waiting)
+        same_as_seen!(title, waiting.version_string, waiting.build&.version)
         phased = phased_release(waiting)
         heading("Changing who gets it", "Cambiando a quién le llega")
         begin
@@ -1581,6 +1602,7 @@ platform :ios do
       else
         stop!("Nothing is coming out little by little. #{english}#{', for everyone' if out && versions.last == out}.", "Nada está saliendo poco a poco. #{spanish}#{', para todos' if out && versions.last == out}.")
       end
+      same_as_seen!(title, out.version_string, out.build&.version)
       heading("Changing who gets it", "Cambiando a quién le llega")
       # The same as with a version: a no can be of the second time that its client asked.
       change = lambda do |wanted, &work|

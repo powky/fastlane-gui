@@ -234,16 +234,23 @@ test('while a job of an app is talking to Google Play, the next one waits for it
   asked();
 });
 
+/** What the stores have from now on, without anybody having asked yet. Without a build, nobody can ask them. */
+const has = (build) => {
+  agent.askStore = async (platform, id) => ({
+    id, at: Date.now(), ...(build ? { error: null, reason: null } : { error: 'There is no connection with it', reason: 'connection' }),
+    ...(platform === 'android'
+      ? { tracks: build ? [{ track: 'internal', releases: [{ version: '2.3.0', build, status: 'completed' }] }, { track: 'production', releases: [{ version: '2.2.0', build: 155, status: 'completed' }] }] : [] }
+      : { app: '77', whole: true, testflight: build ? [{ version: '2.3.0', build, state: 'ready' }] : [], versions: build ? [{ version: '2.2.0', build: 155, state: 'live' }] : [] }),
+  });
+  agent.stores.clear();
+};
+/** What the panel knows of them is of that long ago. */
+const age = (seconds) => panel.store.setSetting('stores:shop', JSON.stringify({ ...JSON.parse(panel.store.setting('stores:shop')), askedAt: Date.now() - seconds * 1000 }));
+
 test('a yes is for the version that was in front, and not for one that arrived after it', async () => {
   const real = agent.askStore;
   const look = async (build) => {
-    agent.askStore = async (platform, id) => ({
-      id, at: Date.now(), error: null, reason: null,
-      ...(platform === 'android'
-        ? { tracks: [{ track: 'internal', releases: [{ version: '2.3.0', build, status: 'completed' }] }, { track: 'production', releases: [{ version: '2.2.0', build: 155, status: 'completed' }] }] }
-        : { app: '77', whole: true, testflight: [{ version: '2.3.0', build, state: 'ready' }], versions: [{ version: '2.2.0', build: 155, state: 'live' }] }),
-    });
-    agent.stores.clear();
+    has(build);
     assert.equal((await call('POST', '/api/apps/shop/stores')).status, 200);
   };
   try {
@@ -261,6 +268,70 @@ test('a yes is for the version that was in front, and not for one that arrived a
       const said = asked();
       assert.ok(status === 409 || JSON.stringify([said.rest, said.settings]).includes('157'), `${action}: the lane takes the newest one, which now is 158, and nobody said yes to it`);
     }
+  } finally {
+    agent.askStore = real;
+    agent.stores.clear();
+  }
+});
+
+test('the store is asked again before a yes, and the version goes with the job to its lane', async () => {
+  const real = agent.askStore;
+  const ask = (seen) => call('POST', '/api/runs', { app: 'shop', action: 'google-play-production', inputs: { rollout: '25' }, seen });
+  try {
+    has(157);
+    await call('POST', '/api/apps/shop/stores');
+    // Of a moment ago it is good. Of a minute ago somebody can have given another one to the testers.
+    has(158);
+    age(60);
+    asked();
+    const late = await ask('2.3.0 (157)');
+    assert.deepEqual([late.status, late.body.changed, /has another version now/.test(late.body.error)], [409, true, true], late.body.error);
+    const { run: one } = (await ask('2.3.0 (158)')).body;
+    assert.equal((await over(one.id)).status, 'ok');
+    assert.deepEqual(asked().settings.goes, { version: '2.3.0', build: 158 }, 'the lane looks at it again');
+
+    // When nobody can ask, that is what is said, and whoever says yes to that takes the newest one.
+    has(null);
+    age(60);
+    const blind = await ask('2.3.0 (158)');
+    assert.deepEqual([blind.status, blind.body.changed, /can't be asked now/.test(blind.body.error)], [409, true, true], blind.body.error);
+    const { run: other } = (await ask('')).body;
+    assert.equal((await over(other.id)).status, 'ok');
+    assert.equal(asked().settings.goes, null);
+
+    // And when it is known again, it is looked at before the yes.
+    has(159);
+    age(60);
+    assert.match((await ask('')).body.error, /Now it is known/);
+  } finally {
+    agent.askStore = real;
+    agent.stores.clear();
+  }
+});
+
+test('what is asked for in a terminal finds out by itself which version it is, for whoever has to say yes', async () => {
+  const real = agent.askStore;
+  const state = async () => (await call('GET', '/api/state')).body;
+  try {
+    has(160);
+    panel.store.setSetting('stores:shop', 'null');
+    const { answer: waiting } = await cli('run', 'shop', 'google-play-production', '--rollout', '25', '--detach', '--json');
+    assert.deepEqual([waiting.status, waiting.asked.goes], ['waiting', null]);
+    const app = await until(async () => (await state()).apps.find((one) => one.id === 'shop' && one.stores.android), 'the panel to ask');
+    const { seen, moved } = approvalOf(waiting, app);
+    assert.deepEqual([seen, moved], ['2.3.0 (160)', []]);
+    asked();
+    assert.equal((await call('POST', `/api/runs/${waiting.id}/approve`, { seen })).status, 200);
+    await over(waiting.id);
+    assert.deepEqual(asked().settings.goes, { version: '2.3.0', build: 160 });
+
+    // What it was when it was asked for is said too, once it is another one.
+    const { answer: next } = await cli('run', 'shop', 'google-play-production', '--rollout', '50', '--detach', '--json');
+    has(161);
+    await call('POST', '/api/apps/shop/stores');
+    const now = approvalOf(next, (await state()).apps.find((one) => one.id === 'shop'));
+    assert.deepEqual([now.seen, now.moved.map(written)], ['2.3.0 (161)', ['The version was 2.3.0 (160).']]);
+    await cli('cancel', next.id);
   } finally {
     agent.askStore = real;
     agent.stores.clear();

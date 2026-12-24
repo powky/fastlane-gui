@@ -718,6 +718,21 @@ end
 produce(rollout: "20")
 check("which parts there are to choose from isn't decided here", now("production").first == [57, "inProgress", 0.2])
 
+# The yes of a person goes with the version that they had in front.
+def with_goes(version, build)
+  { goes: { "version" => version, "build" => build } }
+end
+
+play({ "internal" => [out(58, "2.4.0")], "production" => [out(55, "2.2.0")] })
+@last = run("android google_play_production", { from: "internal", rollout: "10" }, with_goes("2.3.0", 57))
+says("another one doesn't go in the place of the one that somebody said yes to", "stopped: The yes was for 2.3.0 (57), and now the one that would go is 2.4.0 (58). Nothing was changed: look at it, and launch this again.", "stopped: El sí era para la 2.3.0 (57), y ahora la que saldría es la 2.4.0 (58). No se cambió nada: mírala, y lanza esto otra vez.")
+check("and nothing changed", PLAY[:commits].empty? && PLAY[:drafts].zero?)
+@last = run("android google_play_production", { from: "internal", rollout: "10" }, with_goes("2.4.0", 58))
+check("the one that they had in front does", now("production").first == [58, "inProgress", 0.1])
+play({ "internal" => [out(58, nil)], "production" => [out(55, "2.2.0")] })
+@last = run("android google_play_production", { from: "internal", rollout: "10" }, with_goes("2.4.0", 58))
+check("also when Google has no version for it, which its number tells", now("production").first == [58, "inProgress", 0.1])
+
 # ── Google Play: the staged release ─────────────────────────────────────────────────────────────────────────────────────
 
 def stage(to, *production)
@@ -779,6 +794,9 @@ check("nothing is said of a review when there was none, and it can also wait in 
   @last = run("android google_play_rollout", { to: "halt" })
   check("but it can be stopped: #{state}", now("production").first == [57, "halted", 0.1])
 end
+play({ "production" => [out(58, "2.4.0", "inProgress", 0.1), out(55, "2.2.0")] })
+@last = run("android google_play_rollout", { to: "50" }, with_goes("2.3.0", 57))
+check("nor does another one than the one that somebody said yes to", @last.include?("The yes was for 2.3.0 (57), and now the one that would go is 2.4.0 (58)") && PLAY[:commits].empty?)
 # «You can resume a halted release to any percentage of users»: https://support.google.com/googleplay/android-developer/answer/16285429
 stage("10", out(57, "2.3.0", "halted"), out(55, "2.2.0"))
 check("one that everyone had when it was stopped can come back little by little", now("production").first == [57, "inProgress", 0.1])
@@ -895,6 +913,14 @@ store(versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION"), refused])
 refused.select_build(build_id: APPLE[:builds].first.id)
 review
 says("a build that Apple didn't take doesn't go again", /\Astopped: Apple didn't take 2\.3\.0 \(61\), and it wouldn't take it now either\. Upload another build/, /\Astopped: Apple no aceptó la 2\.3\.0 \(61\), y ahora tampoco la aceptaría\./)
+
+store(builds: [B.new(62, "2.4.0")])
+@last = run("ios app_store_review", { release: "auto", notes: "Offline trails" }, with_goes("2.3.0", 61))
+says("another one doesn't go in the place of the one that somebody said yes to", /\Astopped: The yes was for 2\.3\.0 \(61\), and now the one that would go is 2\.4\.0 \(62\)\. Nothing was changed/, /\Astopped: El sí era para la 2\.3\.0 \(61\), y ahora la que saldría es la 2\.4\.0 \(62\)\./)
+check("and nothing of the App Store was touched", untouched?)
+store
+@last = run("ios app_store_review", { release: "auto", notes: "Offline trails" }, with_goes("2.3.0", 61))
+check("the one that they had in front does", sent&.build&.version == "61")
 
 store(versions: [V.new("1.0")])
 review(notes: "Hello")

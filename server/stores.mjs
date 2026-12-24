@@ -8,6 +8,8 @@ import { HttpError } from './http.mjs';
 
 /** When there is news on the way, or something went wrong that may be over, it is worth asking before that. */
 const RETRY = 60e3;
+/** What was asked a moment ago is still how a store is, for whoever is about to say yes to something. */
+const RECENT = 30e3;
 /** What a store takes to know what was just published in it. */
 const MOMENT = 5000;
 /** The two of them, step by step, with a slow network. */
@@ -63,6 +65,16 @@ export class StoreAnswers {
   look(app) {
     if (this.agent.online && !this.busy(app.id) && this.isOld(app)) this.ask(app, { again: false }).catch(() => {});
     return this.view(app);
+  }
+
+  /**
+   * What the stores have at this moment, for whoever is about to say yes. When nobody can ask them, because the Mac is away or
+   * something of the app is running, it is what they said last.
+   */
+  async fresh(app) {
+    const { askedAt } = this.view(app);
+    if (askedAt !== null && this.now() - askedAt < RECENT && !this.going.has(app.id)) return;
+    await Promise.resolve().then(() => this.ask(app)).catch(() => {});
   }
 
   /** Asks the stores now. Without `again`, what the Mac asked a moment ago for something else is good too. */

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { LANGUAGES, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
-import { accountFor, cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
+import { accountFor, cleanStores, FRESH, isMoving, onlyVersion, peopleHave } from '../shared/stores.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { changesOf, listOf } from './changes.mjs';
@@ -359,7 +359,7 @@ export class Agent {
       // Checked here again: what runs on this Mac is decided on this Mac.
       const listing = RECIPES[action.recipe]?.listing ? await this.listings.take(this.client, asked.id, app, action.platform, tracked.dir) : null;
       const plan = await planRun({
-        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing,
+        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing, goes: onlyVersion(asked.asked?.goes),
       });
       if (plan.own) this.remember(app.id, { ran: true }, app.folder);
       this.log(`${asked.id} starts: ${app.name}, ${action.label}`);
