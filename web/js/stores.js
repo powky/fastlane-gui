@@ -8,7 +8,7 @@ import { t } from '../shared/i18n.mjs';
 import { lacksOf } from '../shared/lacks.mjs';
 import { STORE } from '../shared/notes.mjs';
 import { HOW_MANY, RECIPES } from '../shared/recipes.mjs';
-import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, isOfNow, newsOf, OTHER_ACCOUNT, pathOf, refusalOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, isOfNow, isStep, newsOf, OTHER_ACCOUNT, pathOf, refusalOf, sinceWhen, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { askToRun } from './ask.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
@@ -22,12 +22,6 @@ const TITLE = { android: 'On Google Play', ios: 'On the App Store' };
 const NEWER = { android: compareAndroid, ios: compareIos };
 /** The mark of each tone. Its shape says the same as its color, and the words next to it too. */
 const MARKS = { good: 'check', bad: 'cross', here: 'person' };
-
-/** Whether an action takes a version one step further. It has its place in the path, and in the search of the actions. */
-export const isStep = (action) => Object.values(STEPS).flat().includes(action.recipe);
-
-/** What a store says that matters before running `action` with these answers: [[label, text]…]. */
-export const storeFacts = (app, action, values) => stepFacts(app.stores, action.recipe, values);
 
 /** The account that an app is published with in a store: the one that somebody chose, or the only one there is. */
 const accountOf = (app, platform) => accountFor(S.accounts, app.setup, platform);
@@ -47,7 +41,9 @@ export function askForYes(app) {
 export function storeNews(app) {
   const news = newsOf(app.stores);
   if (!news) return null;
-  const parts = [news.version && raw(news.version), news.text, app.packages.android && app.packages.ios && STORE[news.platform], isOld(app) && !app.stores.asking && `seen ${when(app.stores.askedAt)}`];
+  // «Turned down by Google» already says of which store it is.
+  const isSaid = /Google|Apple|App Store/.test(news.text);
+  const parts = [news.version && raw(news.version), news.text, app.packages.android && app.packages.ios && !isSaid && STORE[news.platform], isOld(app) && !app.stores.asking && `seen ${when(app.stores.askedAt)}`];
   return h('span', { class: `news-now ${news.tone}` }, parts.filter(Boolean).flatMap((one, i) => (i ? [raw(' · '), one] : [one])));
 }
 

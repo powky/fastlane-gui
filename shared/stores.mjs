@@ -647,9 +647,10 @@ export function inputsNow(stores, { recipe }, inputs, now = Date.now()) {
 export const optionsNow = (input) => input.options.filter((option) => option.now !== false);
 
 /**
- * What the stores say that matters before running one of STEPS with those answers: [[label, text]…]. What the step does,
- * its own sentence already says it. This is what only a store knows: which version it is, since when testers have it, what
- * people have, and what would be refused. When nobody knows which one it is, that is said, and a person decides.
+ * What the stores say that matters before running one of STEPS with those answers: [[label, text, kind]…]. What the step
+ * does, its own sentence already says it. This is what only a store knows: which version it is, since when testers have it,
+ * what people have, and what would be refused. When nobody knows which one it is, that is said, and a person decides: what
+ * waits for them has `wait` for its kind, as in the facts of going.mjs.
  */
 export function stepFacts(stores, recipe, values = {}, now = Date.now()) {
   const platform = storeOf(recipe);
@@ -661,14 +662,20 @@ export function stepFacts(stores, recipe, values = {}, now = Date.now()) {
   if (!found) {
     const last = said && said.whole !== false ? chosenIn(said, recipe, values, now).one : null;
     const why = stores?.asking ? 'Asking the store which one it is now' : said?.error ? `It isn't known. ${said.error}` : stores?.trouble ? `It isn't known. ${stores.trouble}` : "It isn't known: nobody has asked the store yet";
-    return [['Version', why], ...(last ? [['The last time', versionName(last)]] : []), ...have];
+    return [['Version', why, ...(stores?.asking ? [] : ['wait'])], ...(last ? [['The last time', versionName(last)]] : []), ...have];
   }
 
-  const { one, no, after = null } = found;
+  const { one, after = null } = found;
+  const no = found.no && [...found.no, 'wait'];
   if (!one) return [no, ...have];
-  /** How far one that reaches only some people is. */
-  const inStages = (release, share = release.fraction) => (!share ? versionName(release) : release.status === 'halted' || release.phased?.state === 'paused' ? `${versionName(release)}, stopped at ${percent(share)}` : `${versionName(release)}, going out at ${percent(share)}`);
-  const stops = [...(no ? [no] : []), ...(after ? [['Before that', after]] : [])];
+  /** How far one that reaches only some people is, or how far it will be. */
+  const inStages = (release, share = release.fraction) => {
+    const name = versionName(release);
+    if (!share) return name;
+    if (release.status === 'halted' || release.phased?.state === 'paused') return `${name}, stopped at ${percent(share)}`;
+    return isOut(release) ? `${name}, going out at ${percent(share)}` : `${name}, for ${percent(share)} once Google lets it out`;
+  };
+  const stops = [...(no ? [no] : []), ...(after ? [['Before that', after, 'wait']] : [])];
   // It is about the version itself, so it goes in its place.
   if (no?.[0] === 'Version') return [no, ...have];
   const tried = one.at ? [['Your testers have it', sinceWhen({ at: one.at }, now)]] : [];

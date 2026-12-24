@@ -68,19 +68,21 @@ export function approvalFacts(run) {
 const saying = new Set();
 
 /**
- * The button that says yes, to the code or to the version that is in front with it. The Mac is asked first whether it is still that one: it
- * takes a moment, and when it isn't, the facts change and the yes has to be said again. It says what it does, as the one of
- * the question, and what stops something doesn't look like what lets it out.
+ * The button that says yes, to the code or to the version that is in front with it. The Mac is asked first whether it is
+ * still that one: it takes a moment, and when it isn't, the facts change and the yes has to be said again. It says what it
+ * does, as the one of the question, and what stops something doesn't look like what lets it out.
  */
 export function allowButton(run) {
   const app = appOf(run.app);
   const { seen } = approvalOf(run, app);
   const action = app?.actions.find((one) => one.id === run.action) ?? {};
   // Nobody says yes to a version that isn't in front yet, while somebody is asking which one it is.
-  const early = isStep(action) && !seen.version && app?.stores.asking;
+  const early = isStep(action) && !seen.version && app.stores.asking;
   const key = `allow-${run.id}`;
   const stop = (on) => document.querySelectorAll(`[data-key="${key}"]`).forEach((one) => (one.disabled = on));
-  return button(verbWith(action, run.inputs, { stopped: isStopped(app?.stores) }) ?? 'Allow and publish', { kind: isBrake(action, run.inputs) ? 'primary' : 'yes', data: { key }, disabled: saying.has(run.id) || early || !isInFront(run), onclick: async () => {
+  const kind = isBrake(action, run.inputs) ? 'primary' : 'yes';
+  if (early) return button('Asking the store', { icon: 'spinner', kind, class: 'busy', disabled: true, data: { key } });
+  return button(verbWith(action, run.inputs, { stopped: isStopped(app?.stores) }) ?? 'Allow and publish', { kind, data: { key }, disabled: saying.has(run.id) || !isInFront(run), onclick: async () => {
     saying.add(run.id);
     stop(true);
     await api.post(`/api/runs/${run.id}/approve`, { seen }).catch((error) => toast(error.message));

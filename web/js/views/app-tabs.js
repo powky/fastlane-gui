@@ -4,11 +4,12 @@
 // app.js has the same things all in one page, with the pieces that both use. Settings chooses between the two.
 
 import { t } from '../../shared/i18n.mjs';
+import { isStep } from '../../shared/stores.mjs';
 import { button, h, icon, raw, remember, remembered, swap } from '../dom.js';
 import { isListing, listingLine } from '../listing.js';
 import { appIcon, historyList, jobList, LONG, segmented } from '../parts.js';
 import { appOf } from '../state.js';
-import { isStep, storePath } from '../stores.js';
+import { storePath } from '../stores.js';
 import { addonsCard, commandRow, factsOf, inviteCard, keysReady, newsSection, noWayOut, releaseRow, toolsCard } from './app.js';
 import { peopleLine } from './connect.js';
 

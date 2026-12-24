@@ -38,7 +38,7 @@ const problemList = (problems) => problems.map((one) => h('p', { class: one.stop
 function versionNote(store) {
   if (!store.version) return 'The App Store has no version of this app yet. What you write stays here until there is one.';
   const { name, state, open } = store.version;
-  if (isNameLocked(store)) return `Another system of this app is in review. Until that ends, its name, its subtitle and its privacy policy can't change, and it takes no new language. The rest is saved in version ${name}.`;
+  if (isNameLocked(store)) return `This app is in review for another system, like the Mac. Until that ends, its name, its subtitle and its privacy policy can't change, and it takes no new language. The rest is saved in version ${name}.`;
   if (open === 'all') return `This is version ${name}, which isn't for sale yet. What you publish is saved in it, and people see it when it goes out.`;
   if (open === 'texts') return `Version ${name} is waiting for its review: its texts can change, and its screenshots can't until it ends.`;
   if (open === 'always') return `Version ${name} is for sale, and there is no other one to edit. Now only the promotional text can be published: the rest that you write stays here, and goes with the next version.`;

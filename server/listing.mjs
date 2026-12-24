@@ -276,7 +276,7 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
     const all = known ? changesOf(platform, known.data, draft) : [];
     if (!all.length) throw new HttpError(409, 'There is nothing to publish: change something in the store listing first');
     const changes = all.filter((change) => !change.waits);
-    if (!changes.length) throw new HttpError(409, isNameLocked(known.data) ? 'What you changed waits until another system of this app comes out of its review' : 'What you changed waits for the next version of the App Store');
+    if (!changes.length) throw new HttpError(409, isNameLocked(known.data) ? 'What you changed waits until the review of this app for another system ends' : 'What you changed waits for the next version of the App Store');
     const goes = new Set(changes.map(({ language, field }) => `${language} ${field}`));
     const wrong = problemsIn(platform, known.data, draft, files).find(({ stops, language, field }) => stops && (goes.has(`${language} ${field}`) || !draft[language]?.[field]));
     if (wrong) throw new HttpError(409, `“${fieldOf(platform, wrong.field).label}” in ${wrong.language}: ${wrong.text}`);

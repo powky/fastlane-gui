@@ -81,7 +81,7 @@ export function icon(name, extra = '') {
 export const guide = (part = {}) => `https://github.com/powky/fastlane-gui/blob/main/README${language() === 'es' ? '.es' : ''}.md${part[language()] ? `#${part[language()]}` : ''}`;
 
 export function button(label, { icon: name, kind = 'quiet', small = false, ...props } = {}) {
-  return h('button', { type: 'button', ...props, class: ['btn', kind, small && 'small', props.class].filter(Boolean).join(' ') }, name && icon(name), label);
+  return h('button', { type: 'button', ...props, class: ['btn', kind, small && 'small', props.class].filter(Boolean).join(' ') }, name && icon(name, name === 'spinner' ? 'spin' : ''), label);
 }
 
 /**

@@ -5,6 +5,7 @@ import { bytes, duration, isActive, notesOf, STATUS, when } from '../../shared/f
 import { language, t } from '../../shared/i18n.mjs';
 import { aboutFile, answersOf, APK_WARNING, commandOf, forYourAi, nameOfFile, neededBy, outcomeOf } from '../../shared/outcome.mjs';
 import { lastLineOf, relevantPart } from '../../shared/phases.mjs';
+import { isStep } from '../../shared/stores.mjs';
 import { failureOf, isAsking, waysOf } from '../../shared/troubles.mjs';
 import { api } from '../api.js';
 import { allowButton, approvalFacts } from '../approval.js';
@@ -15,7 +16,7 @@ import { terminal, textOf, watch } from '../log.js';
 import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { fileLine, phoneAddress, phoneCode } from '../phone-code.js';
 import { appOf, findRun, launchedFrom, S } from '../state.js';
-import { isStep, take } from '../stores.js';
+import { take } from '../stores.js';
 
 const ASKED = { web: 'from the panel', mac: "from your Mac's terminal" };
 const PHONE = matchMedia('(max-width: 780px)');
@@ -385,7 +386,7 @@ export function runView([id]) {
     const same = over && !(run.status === 'ok' && isListing(action)) && commandOf(run, app);
     // What came out of it goes first, and doing it again, at the end. One that installed something has nothing to do again,
     // and neither has one that published what changed, or took a version one step further: the next one is in its path.
-    const repeat = run.status === 'ok' && !app?.system && !isListing(action) && !(action && isStep(action)) && again('quiet');
+    const repeat = run.status === 'ok' && !app?.system && !isListing(action) && !isStep(action) && again('quiet');
     swap(
       facts,
       h('h2', { class: over ? null : 'sr' }, 'Details'),

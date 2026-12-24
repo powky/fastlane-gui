@@ -58,8 +58,8 @@ function show(app, platform, said, path, email) {
 }
 
 /**
- * What the stores say of a step, for whoever has to say yes to it: { facts, stores }, with each fact as [label, text]. They are
- * asked first, and what they answer stays with the app: the yes is to that.
+ * What the stores say of a step, for whoever has to say yes to it: { facts, stores }, with each fact as `stepFacts` gives it.
+ * They are asked first, and what they answer stays with the app: the yes is to that.
  */
 export async function storeFactsOf(run) {
   const app = apps.get(run.app);

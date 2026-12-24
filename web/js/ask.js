@@ -82,7 +82,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const isOpen = (input) => input.type === 'text' || (input.type === 'choice' && (values[input.id] === null || (withCode ? input.open && given?.[input.id] === undefined : !settled.includes(input.id))));
   const why = (input) => (!withCode || input.type === 'text' ? null : input.default === null ? 'Nobody has chosen it for this action yet, so say which one.' : 'Nobody has chosen it yet: this is only the first one of your project.');
   const front = others.filter(isOpen);
-  const behind = others.filter((input) => !front.includes(input));
+  // Behind the line goes what can be changed. When only one answer is possible, the sentence already says it.
+  const behind = others.filter((input) => !front.includes(input) && !(input.type === 'choice' && input.options.length === 1));
   const fields = new Map(others.map((input) => [input.id, inputField(app, input, values[input.id], (value) => {
     values[input.id] = value;
     if (input.type === 'branch') pickBranch(input, value);
@@ -177,13 +178,15 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   function drawButtons() {
     const { keys, tools } = lacksOf(now, action);
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
+    // Nobody says yes to a version that isn't in front yet, while its store is asked which one it is.
+    const asking = step && now.stores.asking && !versionThatGoes(now.stores, action.recipe, values);
     const deletes = app.system && action.id === 'free-space';
     const label = app.system ? (deletes ? 'Delete them' : 'Install') : verbWith(action, values, { stopped: isStopped(now.stores) }) ?? (everyone ? 'Publish to everyone' : verb);
     // What reaches everyone looks like it. What stops something doesn't: nobody has to think twice before the brake.
     go.className = `btn go ${deletes ? 'danger' : everyone && !isBrake(action, values) ? 'yes' : 'primary'}`;
     // Nobody says yes to a list that isn't in front yet, or that has nothing in it.
-    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark) || (step && now.stores.asking && !versionThatGoes(now.stores, action.recipe, values));
-    swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
+    go.disabled = writing || sending || asking || keys.length > 0 || Boolean(goes && !goes.mark);
+    swap(go, writing || asking ? [icon('spinner', 'spin'), writing ? 'Waiting for the text' : 'Asking the store'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');
     waiting.hidden = !waiting.textContent;
     const { need } = keys.find((key) => CONNECT[key.need]) ?? {};

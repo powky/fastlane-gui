@@ -200,7 +200,7 @@ async function approvalNow(run) {
   // The yes goes with what they just answered.
   const about = approvalOf(run, apps.get(run.app), { active, nameOf });
   const action = actionOf(run);
-  const ofStore = facts.map(([label, text], i) => ({ id: `store-${i}`, label, lines: [{ text }] }));
+  const ofStore = facts.map(([label, text, kind], i) => ({ id: `store-${i}`, label, lines: [{ text, kind }] }));
   return { ...about, facts: [...about.facts, ...ofStore], refusals: action ? refusalsOf(stores, action) : [], online: agent.online, verb: action && verbWith(action, run.inputs, { stopped: isStopped(stores) }) };
 }
 

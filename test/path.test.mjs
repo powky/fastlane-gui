@@ -263,18 +263,28 @@ test('for a yes, an answer is only good for a moment, and not when somebody is a
   assert.deepEqual([is(), is({ askedAt: NOW - 31_000 }), is({ askedAt: null }), is({ asking: true }), is({ trouble: 'The Mac took too long' })], [true, false, false, false, false]);
 });
 
+test('of one that Google is reviewing, it is not said that anybody has it, and what stops a step waits for a person', () => {
+  const stores = { android: play({ internal: [release(57)], production: [release(57, 'inProgress', { fraction: 0.2, review: 'reviewing' }), release(55)] }) };
+  const have = ['Now people have', '2.2.0 (55)'];
+  assert.deepEqual(stepFacts(stores, 'google-play-rollout', { to: 'halt' }, NOW), [['Version', '2.3.0 (57), for 20% once Google lets it out'], have], 'stopping it can be done now');
+  assert.deepEqual(stepFacts(stores, 'google-play-rollout', { to: '50' }, NOW), [['Version', '2.3.0 (57), for 20% once Google lets it out'], ['Before that', 'Google is reviewing it', 'wait'], have]);
+  // Only stopping it is possible, and there is why.
+  assert.deepEqual(asked(stores, 'google-play-rollout').to, ['halt', 'halt', 'Google is reviewing it']);
+});
+
 test('when nobody knows which version it is, that is what is said, and a person decides', () => {
   const said = (stores, recipe = 'google-play-production', values = { from: 'internal' }) => [stepFacts(stores, recipe, values, NOW), versionThatGoes(stores, recipe, values, NOW)];
   const android = play({ internal: [release(57)], production: [release(55)] });
   assert.deepEqual(said({ android }), [[['Version', '2.3.0 (57)'], ['Now people have', '2.2.0 (55)']], '2.3.0 (57)'], 'the yes goes with this name');
-  assert.deepEqual(said(null), [[['Version', "It isn't known: nobody has asked the store yet"]], '']);
+  // What a person has to decide on is told apart. While somebody is asking, there is nothing to decide yet.
+  assert.deepEqual(said(null), [[['Version', "It isn't known: nobody has asked the store yet", 'wait']], '']);
   assert.deepEqual(said({ android: null, asking: true }), [[['Version', 'Asking the store which one it is now']], '']);
-  assert.deepEqual(said({ android: null, trouble: "The Mac isn't connected" }), [[['Version', "It isn't known. The Mac isn't connected"]], '']);
+  assert.deepEqual(said({ android: null, trouble: "The Mac isn't connected" }), [[['Version', "It isn't known. The Mac isn't connected", 'wait']], '']);
   // What it had the last time says something, but it isn't what it has now.
   const no = { ...android, error: 'There is no connection with Google Play', reason: 'connection' };
-  assert.deepEqual(said({ android: no }), [[['Version', "It isn't known. There is no connection with Google Play"], ['The last time', '2.3.0 (57)'], ['Now people have', '2.2.0 (55)']], '']);
+  assert.deepEqual(said({ android: no }), [[['Version', "It isn't known. There is no connection with Google Play", 'wait'], ['The last time', '2.3.0 (57)'], ['Now people have', '2.2.0 (55)']], '']);
   // The same when it was the Mac that couldn't ask: what it said before that is of before.
-  assert.deepEqual(said({ android, trouble: 'The Mac took too long' }), [[['Version', "It isn't known. The Mac took too long"], ['The last time', '2.3.0 (57)'], ['Now people have', '2.2.0 (55)']], '']);
+  assert.deepEqual(said({ android, trouble: 'The Mac took too long' }), [[['Version', "It isn't known. The Mac took too long", 'wait'], ['The last time', '2.3.0 (57)'], ['Now people have', '2.2.0 (55)']], '']);
   // Without an account there is only what the App Store shows to anybody.
   assert.deepEqual(said({ ios: apple([], [version(58, 'live')], { whole: false }) }, 'app-store-review', { release: 'auto' })[1], '');
   setLanguage('es');

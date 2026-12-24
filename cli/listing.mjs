@@ -215,7 +215,7 @@ function showStore(app, platform, one, { language: chosen }) {
   showChanges(platform, shown);
   for (const problem of problems) say(`  ${problem.stops ? red('✗') : yellow('!')} ${problem.language} ${problem.field}: ${t(problem.text)}`);
   if (changes.some((change) => change.stale)) say(dim(t(`Yours stays with --keep <field>, and the one of the store with --undo <field>`)));
-  if (changes.some((change) => change.waits)) say(dim(t(isNameLocked(store) ? "Another system of this app is in review. Until that ends, its name, its subtitle and its privacy policy can't change, and it takes no new language" : 'What waits goes with the next version of the App Store')));
+  if (changes.some((change) => change.waits)) say(dim(t(isNameLocked(store) ? "This app is in review for another system, like the Mac. Until that ends, its name, its subtitle and its privacy policy can't change, and it takes no new language" : 'What waits goes with the next version of the App Store')));
   const stops = problems.some((problem) => problem.stops && canGo(platform, store, problem.field));
   if (changes.some((change) => !change.waits)) say(`\n${t(stops ? 'What has a ✗ is turned down by the store: change it before you publish' : `To publish it: fastlane-gui run ${app.id} ${LISTING[platform].action}`)}`);
   if (link()) say(dim(link(`/#/app/${app.id}/listing`)));

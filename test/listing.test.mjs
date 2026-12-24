@@ -563,7 +563,7 @@ test('while another system of the app is in review, only its name has to wait', 
   apple.infos[1].state = 'IN_REVIEW';
   await read('ios');
   good(await put('ios', { language: 'en-US', field: 'subtitle', value: 'Trails' }));
-  assert.match((await ask('app-store-listing')).body.error, /waits until another system of this app comes out of its review/);
+  assert.match((await ask('app-store-listing')).body.error, /waits until the review of this app for another system ends/);
   good(await put('ios', { language: 'en-US', field: 'description', value: 'Run.' }, ...Object.entries({ name: 'Sentier', description: 'Courir.', keywords: 'carte', support_url: 'https://example.com/fr' }).map(([field, value]) => ({ language: 'fr-FR', field, value }))));
   const { run } = good(await ask('app-store-listing', {}, TOKEN));
   assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).changes.map(({ language, field }) => [language, field]), [['en-US', 'description']], 'nor does a language that it would have to be in');
