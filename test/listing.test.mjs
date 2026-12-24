@@ -252,6 +252,17 @@ test('a picture is known by what it has inside, and goes to the device of its si
   assert.equal(problem('android', 'icon', { width: 512, height: 512, alpha: true }), '');
 });
 
+test('a listing can be in every language that Google Play has', () => {
+  // https://support.google.com/googleplay/android-developer/answer/9844778
+  assert.deepEqual(['sq', 'gu', 'kk', 'fa-AE', 'fa-AF', 'fa-IR', 'pa', 'ur'].filter((code) => !LISTING.android.languages.includes(code)), []);
+});
+
+test('the iPhone Duo is a device of the App Store too', () => {
+  // «Starting in April 2027, screenshots will be required for any app using the iOS 27.1 SDK or later»:
+  // https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
+  for (const [width, height] of [[1398, 2034], [2034, 1398], [2007, 2853], [2853, 2007]]) assert.notEqual(kindFor({ width, height }), null, `${width}×${height}`);
+});
+
 test('taking out the transparency leaves the same picture', async () => {
   const [see, solid] = [shot(1, [120, 200], { alpha: true }), shot(1, [120, 200])];
   const flat = await withoutAlpha(see);
@@ -289,6 +300,12 @@ test('the question says when people get it, which in the App Store depends on it
   assert.match(say('google-play-listing'), /Google Play listing go out for everyone/);
   assert.match(say('app-store-listing', 'always'), /promotional text goes out on the App Store for everyone/);
   for (const open of ['all', 'texts', null]) assert.match(say('app-store-listing', open), /saved in the version that isn't out yet/);
+});
+
+test('and that Google reviews it first, which can take longer than a few hours', () => {
+  // «All app changes need to be processed before they can be published. Processing can take a few hours or up to seven days»:
+  // https://support.google.com/googleplay/android-developer/answer/9859654
+  assert.match(written(sentenceOf({}, { ...RECIPES['google-play-listing'], recipe: 'google-play-listing' }, {})), /review/i);
 });
 
 test('a language that starts with a copy says what nobody has translated yet', () => {
