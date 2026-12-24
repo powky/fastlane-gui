@@ -26,7 +26,7 @@ when you install it, and every command is the same with the page and without it.
    stop or pause something.
 3. **What reaches everyone needs the yes of a person** (exit code 3). Tell them, and don't give it for them in any way.
    `fastlane-gui approve <id> --json` gives `facts` and `moved`, to tell the person what goes out. It ends with 3 and
-   approves nothing.
+   approves nothing. A job can come back to wait after the yes, when the code changed before it started: `note` says why.
 4. **Don't answer for the person** what the machine asks on its screen or with `fastlane-gui allow`, and don't accept
    the licenses of the Android SDK for them.
 5. **Don't change their project to make a build pass** without telling them what and why.
