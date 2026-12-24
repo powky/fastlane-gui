@@ -5,6 +5,7 @@ import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
 import { askToRun } from '../ask.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
+import { takenBy } from '../listing.js';
 import { terminal, textOf, watch } from '../log.js';
 import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { appOf, findRun, S } from '../state.js';
@@ -108,6 +109,7 @@ export function runView([id]) {
       run.phases.length > 0 && phaseList(run.phases),
       files.length > 0 &&
         h('div', { class: 'files' }, files.map((file) => fileCard(run, file))),
+      takenBy(run) && h('div', { class: 'field' }, h('span', { class: 'label' }, 'What changes in the store'), takenBy(run)),
       h(
         'dl',
         {},

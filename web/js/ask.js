@@ -5,6 +5,7 @@ import { t } from '../shared/i18n.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { api } from './api.js';
 import { $, button, h, raw, remember, remembered, swap, toast, write } from './dom.js';
+import { goingOut, isListing } from './listing.js';
 import { notesBox } from './notes.js';
 import { appIcon, nextVersion, segmented } from './parts.js';
 import { openDialog } from './sheet.js';
@@ -64,6 +65,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const everyone = action.audience === 'everyone';
   const verb = verbOf(action);
   const needsQuestion = ask || asksFirst(action);
+  /** What changes in the page of its store, when that is what goes out. */
+  const goes = isListing(action) ? goingOut(app, action) : null;
   /** The text of the version that goes out, which is the same one as in the page of the app. */
   const notes = new Map(action.inputs.filter((input) => input.type === 'notes').map((input) => [input.id, notesBox(app, { platform: action.platform ?? 'both', given: values[input.id], max: input.max, required: input.required })]));
 
@@ -71,13 +74,14 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const go = $('#dialog .go');
     const long = [...notes.values()].map((box) => box.problem).find(Boolean);
     if (long) return write($('#dialog .ask > .problem'), long);
+    if (goes && !goes.mark) return;
     if (go) go.disabled = true;
     try {
       for (const [id, box] of notes) {
         await box.save(true);
         values[id] = box.text;
       }
-      const { run } = await api.post('/api/runs', { app: app.id, action: action.id, inputs: values });
+      const { run } = await api.post('/api/runs', { app: app.id, action: action.id, inputs: values, ...(goes && { seen: goes.mark }) });
       remember(`last:${app.id}:${action.id}`, JSON.stringify(Object.fromEntries(action.inputs.filter((input) => input.type === 'choice').map((input) => [input.id, values[input.id]]))));
       keepRun(run);
       if ($('#dialog').open) $('#dialog').close();
@@ -106,7 +110,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
       facts,
       version && fact('Version', h('span', { class: 'num strong' }, raw(version))),
       action.audience && fact('Who gets it', h('span', { class: everyone ? 'bad strong' : '' }, everyone ? 'Everyone' : 'Your testers')),
-      git && !code && fact('Code', ...commit.filter(Boolean)),
+      git && !code && !goes && fact('Code', ...commit.filter(Boolean)),
       action.estimateMs && fact('Usually takes', duration(action.estimateMs)),
     );
     facts.hidden = !facts.children.length;
@@ -142,7 +146,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     h(
       'form',
       {
-        class: `ask ${texts.length ? 'wide' : ''}`.trim(),
+        class: `ask ${texts.length ? 'wide' : goes ? 'listing-ask' : ''}`.trim(),
         onsubmit: (event) => {
           event.preventDefault();
           start();
@@ -151,7 +155,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
       h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system ? action.label : [verb === 'Run' ? 'Run in' : verb, ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, action.label))),
       h('div', { class: 'ask-body' },
         h('div', { class: 'ask-side' }, asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
-        texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text))),
+        texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text)), goes?.el),
       h('p', { class: 'problem', role: 'alert' }),
       h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : app.system ? 'Install' : verb)),
     ),

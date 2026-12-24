@@ -5,6 +5,7 @@
 
 import { t } from '../../shared/i18n.mjs';
 import { button, h, icon, raw, remember, remembered, swap } from '../dom.js';
+import { isListing, listingLine } from '../listing.js';
 import { appIcon, historyList, jobList, LONG, segmented } from '../parts.js';
 import { appOf } from '../state.js';
 import { addonsCard, commandRow, factsOf, inviteCard, keysReady, newsSection, noWayOut, releaseRow, toolsCard } from './app.js';
@@ -13,7 +14,7 @@ import { addonsCard, commandRow, factsOf, inviteCard, keysReady, newsSection, no
 export const inTabs = () => remembered('app-page', 'tabs') === 'tabs';
 export const showInTabs = (on) => remember('app-page', on ? null : 'one');
 
-const seenOf = (app, group) => app.actions.filter((action) => !action.hidden && action.group === group);
+const seenOf = (app, group) => app.actions.filter((action) => !action.hidden && action.group === group && !isListing(action));
 
 /** How an app reaches people: through the stores, over the air, or both. One that does neither from here gets built. */
 function waysOf(app) {
@@ -98,7 +99,8 @@ function publishTab(id) {
   const news = newsSection();
   // What is new goes with a version of a store, and never with an update over the air.
   const newsOf = h('div', {}, news.el);
-  const el = h('div', { class: 'tab' }, facts, tools, h('section', { class: 'section' }, h('div', { class: 'section-head' }, title, keys), rows, invite), newsOf, faster);
+  const listing = h('div', {});
+  const el = h('div', { class: 'tab' }, facts, tools, h('section', { class: 'section' }, h('div', { class: 'section-head' }, title, keys), rows, invite), newsOf, listing, faster);
   let chosen = remembered(`way:${id}`, null);
   let shown = null;
 
@@ -125,6 +127,8 @@ function publishTab(id) {
     invite.hidden = !invite.childNodes.length;
     news.draw(app);
     newsOf.hidden = way?.group === 'ota';
+    swap(listing, (way?.group !== 'ota' || ways.length === 1) && listingLine(app));
+    listing.hidden = !listing.childNodes.length;
     swap(faster, (way?.group === 'build' && addonsCard(app)) || []);
     faster.hidden = !faster.childNodes.length;
   }

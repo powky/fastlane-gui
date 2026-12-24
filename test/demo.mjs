@@ -6,6 +6,7 @@
 //   PAUSE=2            seconds between lines, to see a run go by
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
+//   DEMO_SOLD=1        the App Store has no version of Trail that can be edited, only the one for sale
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,6 +26,7 @@ const { createPanel } = await import('../server/panel.mjs');
 const { sha256 } = await import('../server/store.mjs');
 const { phasesOf, PRESETS } = await import('../shared/phases.mjs');
 const { checkDefinition } = await import('../shared/definition.mjs');
+const { demoChanges, demoStores } = await import('./demo-listing.mjs');
 
 const ROOT = path.join(import.meta.dirname, '..');
 const PORT = Number(process.env.PORT || 4971);
@@ -140,7 +142,7 @@ const definitions = [
     links: [{ label: 'Play Console', url: 'https://play.google.com/console' }, { label: 'App Store Connect', url: 'https://appstoreconnect.apple.com' }],
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: last, ios: last },
     actions: [
-      ...['google-play', 'testflight', 'android-build', 'ios-build', 'ios-simulator', 'google-play-status'].map((id) => ({ id, recipe: id })),
+      ...['google-play', 'testflight', 'android-build', 'ios-build', 'ios-simulator', 'google-play-status', 'google-play-listing', 'app-store-listing'].map((id) => ({ id, recipe: id })),
       { id: 'ota', group: 'ota', label: say('OTA update to production', 'OTA a producción'), description: say('Everyone gets it the next time they open the app.', 'Les llega a todos la próxima vez que abran la app.'), platform: 'both', audience: 'everyone', where: 'auto', command: ['true'] },
       { id: 'lint', group: 'checks', label: 'Lint', where: 'auto', command: ['true'] },
       { id: 'typecheck', group: 'checks', label: say('Types', 'Tipos'), where: 'auto', command: ['true'] },
@@ -192,6 +194,8 @@ const LINES = {
   testflight_beta: ["Driving the lane 'ios testflight_beta' 🚀", '--- Step: app_store_connect_api_key ---', '$ npx expo prebuild --platform ios --clean', 'Installing CocoaPods', '--- Step: build_app ---', '▸ Compiling Trail', 'Successfully exported and signed the ipa file', '--- Step: upload_to_testflight ---', 'Successfully uploaded the new binary to App Store Connect'],
   'android signed_build': ["Driving the lane 'android signed_build' 🚀", '$ npx expo prebuild --platform android --clean', ...ANDROID, say('Signed with your key: 5F2A9C0E71B4…', 'Firmado con tu llave: 5F2A9C0E71B4…')],
   'ios signed_build': ["Driving the lane 'ios signed_build' 🚀", '$ npx expo prebuild --platform ios --clean', 'Installing CocoaPods', '--- Step: build_app ---', '▸ Compiling Trail', 'Successfully exported and signed the ipa file'],
+  google_play_listing: ["Driving the lane 'android google_play_listing' 🚀", say('── Looking at Google Play', '── Mirando Google Play'), say('── Texts', '── Textos'), 'es-419: short_description', say('── Screenshots', '── Capturas'), 'en-US: phoneScreenshots, 4', say('── Publishing', '── Publicando'), say('Google Play has it. It can take a few hours to show up', 'Google Play ya lo tiene. Puede tardar unas horas en verse')],
+  app_store_listing: ["Driving the lane 'ios app_store_listing' 🚀", '--- Step: app_store_connect_api_key ---', say('── Looking at the App Store', '── Mirando la App Store'), say('── Texts', '── Textos'), 'es-MX: promotional_text', say('It is saved in version 2.3.0 of the App Store. People see it when that version goes out', 'Quedó guardado en la versión 2.3.0 de la App Store. La gente lo ve cuando esa versión salga')],
   simulator_build: ["Driving the lane 'ios simulator_build' 🚀", 'Installing CocoaPods', '── Building for the simulator', '▸ Compiling Trail', '── Packing'],
 };
 const TALK = `const time = () => new Date().toTimeString().slice(0, 8);
@@ -212,7 +216,8 @@ const s = JSON.parse(fs.readFileSync(settings.slice(9), 'utf8'));
 (async () => {
   await talk(lines[lane] ?? lines[platform + ' ' + lane] ?? ['${say('Done', 'Listo')}'], ${PAUSE});
   const code = (platform === 'android' ? s.lastAndroid : s.lastIos) + 1;
-  const kinds = lane === 'google_play_status' ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
+  if (s.listing) fs.writeFileSync('${path.join(box, 'published')}', '');
+  const kinds = lane === 'google_play_status' || s.listing ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
   const size = { aab: 38412907, apk: 61240118, ipa: 41250113, zip: 52117420 };
   for (const kind of kinds) fs.writeFileSync(s.output + '/' + [s.app, s.flavor, '2.3.0', code].filter(Boolean).join('-') + '.' + kind, Buffer.alloc(size[kind], 1));
   if (/play$|testflight/.test(lane)) fs.writeFileSync(s.result, JSON.stringify({ [platform]: code }));
@@ -246,6 +251,7 @@ class DemoAgent extends Agent {
   constructor(options) {
     super(options);
     for (const action of this.system.actions) action.command = ['fastlane-gui', ...action.command.slice(2)];
+    demoStores(this, { published: path.join(box, 'published'), sold: Boolean(process.env.DEMO_SOLD) });
   }
 
   look() {
@@ -299,6 +305,7 @@ const agent = new DemoAgent({ config: { url: `http://127.0.0.1:${PORT}`, token: 
 await agent.start();
 while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50));
 panel.store.orderApps(['trail', 'roast', ...(BIG ? ['harbor'] : [])]);
+await demoChanges(async (method, route, body) => (await fetch(`http://127.0.0.1:${PORT}${route}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) }, body })).json(), panel.store);
 console.log(`The demo is at http://localhost:${PORT}, and its password is: demo demo demo`);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {

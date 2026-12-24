@@ -9,6 +9,7 @@ import { STORE, storesOf } from '../../shared/notes.mjs';
 import { api } from '../api.js';
 import { asksFirst, askToRun, verbOf } from '../ask.js';
 import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
+import { isListing, listingLine } from '../listing.js';
 import { notesBox } from '../notes.js';
 import { appIcon, AUDIENCE, groupLine, historyList, jobList, LONG, nextVersion, platformTag, segmented } from '../parts.js';
 import { appOf, S } from '../state.js';
@@ -18,7 +19,7 @@ const GROUPS = [['build', 'Build'], ['ota', 'OTA updates'], ['versions', 'Versio
 
 /** What goes first and big: publishing, or building in an app that doesn't publish from here. */
 export function firstGroup(app) {
-  const has = (group) => app.actions.some((action) => !action.hidden && action.group === group);
+  const has = (group) => app.actions.some((action) => !action.hidden && action.group === group && !isListing(action));
   return !has('release') && has('build') ? 'build' : 'release';
 }
 
@@ -238,7 +239,8 @@ export function appView([id]) {
   const tools = h('section', { class: 'card hint wait-hint' });
   const addons = h('details', { class: 'card fold hint' });
   const news = newsSection();
-  const el = h('div', { class: 'page' }, head, missing, jobs.el, facts, tools, releaseSection, news.el, addons, commandSection, history.el);
+  const listing = h('div', {});
+  const el = h('div', { class: 'page' }, head, missing, jobs.el, facts, tools, releaseSection, news.el, listing, addons, commandSection, history.el);
   /** The sections that somebody left open in this browser. */
   const open = new Set(JSON.parse(remembered(`groups:${id}`, '[]')));
   const toggle = (group) => {
@@ -250,7 +252,7 @@ export function appView([id]) {
     const app = appOf(id);
     const wanted = search.value.trim().toLowerCase();
     const first = firstGroup(app);
-    const others = app.actions.filter((a) => !a.hidden && a.group !== first);
+    const others = app.actions.filter((a) => !a.hidden && a.group !== first && !isListing(a));
     const long = others.length > LONG;
     commandSection.hidden = !others.length;
     search.hidden = !long;
@@ -272,6 +274,8 @@ export function appView([id]) {
     missing.hidden = Boolean(app);
     for (const part of [facts, releaseSection, commandSection, tools, addons]) part.hidden = !app;
     news.draw(app);
+    swap(listing, app && listingLine(app));
+    listing.hidden = !listing.childNodes.length;
     if (!app) return swap(head, h('h1', {}, raw(id)));
     for (const [card, content] of [[tools, toolsCard(app)], [addons, addonsCard(app)]]) {
       card.hidden = !content;
@@ -291,7 +295,7 @@ export function appView([id]) {
     swap(inviteBox, inviteCard(app));
     inviteBox.hidden = !inviteBox.childNodes.length;
     const first = firstGroup(app);
-    const actions = app.actions.filter((a) => !a.hidden && a.group === first);
+    const actions = app.actions.filter((a) => !a.hidden && a.group === first && !isListing(a));
     write(heading, first === 'build' ? 'Build' : 'Publish');
     swap(releases, actions.length ? actions.map((a) => releaseRow(app, a)) : noWayOut());
     drawCommands();

@@ -5,7 +5,7 @@
 // phoneScreenshots/… A picture goes by its key, which is the print that its store keeps of the file: a SHA-256 in Google
 // Play and an MD5 in the App Store. So the same file is the same picture, wherever it comes from.
 
-import { locale } from './i18n.mjs';
+import { locale, t } from './i18n.mjs';
 import { STORE } from './notes.mjs';
 
 const MB = 1024 * 1024;
@@ -15,11 +15,12 @@ export const BIGGEST = 15 * MB;
 export const LONGEST = 8000;
 
 const device = (label, like, ...exact) => ({ label, like, most: 10, exact });
+const SCALED = 'Without any, the App Store uses the ones of another size.';
 /** Each kind of device of the App Store, with its sizes in pixels. They go standing or lying. */
 const APPLE = {
-  APP_IPHONE_61: device('iPhone 6.3″', '18 Pro, 17, 16, 15, 14 Pro', [1206, 2622], [1179, 2556]),
-  APP_IPHONE_67: device('iPhone 6.9″', '18 Pro Max, Air, 16 Plus', [1320, 2868], [1290, 2796], [1260, 2736]),
-  APP_IPAD_PRO_3GEN_129: device('iPad 13″', 'Pro, Air', [2064, 2752], [2048, 2732]),
+  APP_IPHONE_61: { ...device('iPhone 6.3″', '18 Pro, 17, 16, 15, 14 Pro', [1206, 2622], [1179, 2556]), help: 'Apple asks for at least one of this size.' },
+  APP_IPHONE_67: { ...device('iPhone 6.9″', '18 Pro Max, Air, 16 Plus', [1320, 2868], [1290, 2796], [1260, 2736]), help: SCALED },
+  APP_IPAD_PRO_3GEN_129: { ...device('iPad 13″', 'Pro, Air', [2064, 2752], [2048, 2732]), help: 'Apple asks for them when the app runs on iPad.' },
   APP_IPHONE_65: device('iPhone 6.5″', '14 Plus, 13 Pro Max, 11', [1284, 2778], [1242, 2688]),
   APP_IPHONE_58: device('iPhone 6.1″', '17e, 14, 13, 12, X', [1170, 2532], [1125, 2436], [1080, 2340]),
   APP_IPHONE_55: device('iPhone 5.5″', '8 Plus, 7 Plus', [1242, 2208]),
@@ -40,8 +41,8 @@ const APPLE = {
 const MAIN = 3;
 
 /**
- * What each store takes. Of a text: how long it can be, whether it can be empty, whether it has several lines, and in the
- * App Store whether it is of the app and not of a version, and whether it can always be changed. Of a kind of pictures:
+ * What each store takes. Of a text: how long it can be, whether it can be empty, whether it has several lines or is an
+ * address, and in the App Store whether it is of the app and not of a version, and whether it can always be changed. Of a kind of pictures:
  * how many, which sizes, and how much each one can weigh. A `rare` kind only shows up when there is something in it.
  */
 export const LISTING = {
@@ -53,10 +54,10 @@ export const LISTING = {
       full_description: { label: 'Full description', max: 4000, required: true, lines: true },
     },
     pictures: {
-      phoneScreenshots: { label: 'Phone', most: 8, sides: [320, 3840], ratio: 2.3, weight: 8 * MB },
-      sevenInchScreenshots: { label: '7-inch tablet', most: 8, sides: [320, 7680], weight: 8 * MB, tablet: true },
-      tenInchScreenshots: { label: '10-inch tablet', most: 8, sides: [320, 7680], weight: 8 * MB, tablet: true },
-      featureGraphic: { label: 'Feature graphic', most: 1, exact: [[1024, 500]], fixed: true, required: true },
+      phoneScreenshots: { label: 'Phone', most: 8, sides: [320, 3840], ratio: 2.3, weight: 8 * MB, help: 'With four or more from 1080px, Google Play can recommend the app in more places.' },
+      sevenInchScreenshots: { label: '7-inch tablet', most: 8, sides: [320, 7680], ratio: 2.3, weight: 8 * MB, tablet: true },
+      tenInchScreenshots: { label: '10-inch tablet', most: 8, sides: [320, 7680], ratio: 2.3, weight: 8 * MB, tablet: true },
+      featureGraphic: { label: 'Feature graphic', most: 1, exact: [[1024, 500]], fixed: true, required: true, help: 'The cover that Google Play shows when it recommends the app.' },
       icon: { label: 'Icon', most: 1, exact: [[512, 512]], fixed: true, weight: MB, types: ['png'], alpha: true, required: true },
       wearScreenshots: { label: 'Watch', most: 8, sides: [384, 3840], weight: 8 * MB, rare: true },
       tvScreenshots: { label: 'TV', most: 8, sides: [320, 3840], weight: 8 * MB, rare: true },
@@ -72,9 +73,9 @@ export const LISTING = {
       promotional_text: { label: 'Promotional text', max: 170, lines: true, always: true, help: 'It goes above the description. It is the only text that can change without a new version.' },
       description: { label: 'Description', max: 4000, required: true, lines: true },
       keywords: { label: 'Keywords', max: 100, required: true, help: 'What people search for, separated by commas and without spaces. Nobody sees them.' },
-      support_url: { label: 'Support page', max: 1000, required: true, address: true },
-      marketing_url: { label: 'Website', max: 1000, address: true },
-      privacy_url: { label: 'Privacy policy', max: 1000, address: true, of: 'app', asked: true },
+      support_url: { label: 'Support page', required: true, address: true },
+      marketing_url: { label: 'Website', address: true },
+      privacy_url: { label: 'Privacy policy', address: true, of: 'app', asked: true },
     },
     pictures: {
       ...Object.fromEntries(Object.entries(APPLE).map(([kind, one], i) => [kind, { ...one, rare: i >= MAIN }])),
@@ -91,14 +92,22 @@ export const fieldOf = (platform, field) => (isPicture(platform, field) ? LISTIN
 /** A language as a store writes it. It ends up as the name of a folder, so it is nothing else. */
 export const isLanguage = (code) => typeof code === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/.test(code);
 
-/** «es-419» → «Español (Latinoamérica)». */
-export function languageName(code) {
+/** «es-419» → «español (Latinoamérica)», as it goes inside of a sentence. */
+export const languageWord = (code) => {
   try {
-    const name = new Intl.DisplayNames([locale()], { type: 'language', languageDisplay: 'standard' }).of(code);
-    return name[0].toLocaleUpperCase(locale()) + name.slice(1);
+    return new Intl.DisplayNames([locale()], { type: 'language', languageDisplay: 'standard' }).of(code);
   } catch {
     return code;
   }
+};
+
+/** «es-419» → «Español (Latinoamérica)». */
+export const languageName = (code) => languageWord(code).replace(/^./u, (first) => first.toLocaleUpperCase(locale()));
+
+/** «English and Spanish»: a few languages in a line, without their countries. */
+export function languagesSaid(codes) {
+  const names = [...new Set(codes.map((code) => languageWord(code.split('-')[0])))];
+  return new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names.length > 4 ? [...names.slice(0, 3), t(`${names.length - 3} more languages`)] : names);
 }
 
 /** A text as it is kept: with the same line breaks everywhere, without what doesn't show, and in one line where the store has only one. */
@@ -163,6 +172,45 @@ export function changesOf(platform, store, draft = {}) {
   ).filter((change) => !same(platform, change.field, change.before, change.after));
 }
 
+/**
+ * What changes between two texts, by lines: [{ is, text }], where `is` says whether a line goes away (`out`), comes in
+ * (`in`) or stays (`same`). Of what stays only the lines next to a change are there: `more` stands for the rest.
+ */
+export function linesOf(before, after) {
+  const [a, b] = [before, after].map((text) => (text ? text.split('\n') : []));
+  let [start, end] = [0, 0];
+  while (start < Math.min(a.length, b.length) && a[start] === b[start]) start++;
+  while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const [x, y] = [a.slice(start, a.length - end), b.slice(start, b.length - end)];
+  // How many lines two endings share. Of texts with too many of them, everything goes away and comes in.
+  const shared = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+  if (x.length * y.length < 250_000) for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) shared[i][j] = x[i] === y[j] ? shared[i + 1][j + 1] + 1 : Math.max(shared[i + 1][j], shared[i][j + 1]);
+  const lines = a.slice(0, start).map((text) => ({ is: 'same', text }));
+  let [i, j] = [0, 0];
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j] && shared[i][j]) {
+      lines.push({ is: 'same', text: x[i++] });
+      j++;
+    } else if (i < x.length && (j === y.length || shared[i + 1][j] >= shared[i][j + 1])) lines.push({ is: 'out', text: x[i++] });
+    else lines.push({ is: 'in', text: y[j++] });
+  }
+  lines.push(...a.slice(a.length - end).map((text) => ({ is: 'same', text })));
+  const near = lines.map((line, at) => line.is !== 'same' || (line.text.trim() !== '' && [at - 1, at + 1].some((next) => lines[next] && lines[next].is !== 'same')));
+  return lines.flatMap((line, at) => (near[at] ? [line] : near[at - 1] !== false ? [{ is: 'more', text: '' }] : []));
+}
+
+/** What changes in a list of pictures, in words: «2 pictures added, 1 picture removed, in another order». */
+export function picturesSaid(before, after) {
+  const only = (list, other) => list.filter((key) => !other.includes(key)).length;
+  const kept = (list, other) => list.filter((key) => other.includes(key)).join(' ');
+  const [added, removed] = [only(after, before), only(before, after)];
+  return [
+    added > 0 && (added === 1 ? '1 picture added' : `${added} pictures added`),
+    removed > 0 && (removed === 1 ? '1 picture removed' : `${removed} pictures removed`),
+    kept(before, after) !== kept(after, before) && 'in another order',
+  ].filter(Boolean).map(t).join(', ');
+}
+
 // ── what each store takes ────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Something that is wrong: `stops` when the store would turn it down for sure, and not when it only could. */
@@ -221,10 +269,10 @@ export function textProblems(platform, field, value, texts = {}) {
   const about = LISTING[platform].texts[field];
   const text = tidy(about, value);
   if (!text) return about.required ? [stop(`${STORE[platform]} doesn't take it empty`)] : about.asked ? [warn('The App Store asks for it before it reviews a version')] : [];
+  if (about.address) return isAddress(text) ? [] : [stop('It has to be a whole address, like https://example.com/help')];
   const found = [];
   if (text.length > about.max) found.push(stop(`${STORE[platform]} takes up to ${about.max} characters`));
   if (about.min && text.length < about.min) found.push(stop(`${STORE[platform]} asks for at least ${about.min} characters`));
-  if (about.address) return isAddress(text) ? found : [...found, stop('It has to be a whole address, like https://example.com/help')];
   if (field === 'keywords') found.push(...keywordRisks(text, texts));
   for (const [risk, where, say] of [...RISKS[platform], ...BOTH]) {
     const [word] = (!where || where.includes(field)) ? risk.exec(text) ?? [] : [];
@@ -236,8 +284,8 @@ export function textProblems(platform, field, value, texts = {}) {
 /** The size of a picture as it is said: 1290×2796px. */
 export const sizeOf = ({ width, height }) => `${width}×${height}px`;
 const fits = ({ exact, fixed }, { width, height }) => exact.some(([a, b]) => (a === width && b === height) || (!fixed && a === height && b === width));
-/** The kind of device of the App Store that a picture is of, by its size, or null. */
-export const kindFor = (picture) => Object.keys(APPLE).find((kind) => fits(APPLE[kind], picture)) ?? null;
+/** The kind of device of the App Store that a picture is of, by its size, or null. Two of them share one: `wanted` goes first. */
+export const kindFor = (picture, wanted = null) => (wanted && fits(LISTING.ios.pictures[wanted], picture) ? wanted : Object.keys(APPLE).find((kind) => fits(APPLE[kind], picture)) ?? null);
 
 /** What is wrong with a picture of a kind: [{ stops, text }]. `picture` is { type, width, height, size, alpha }. */
 export function pictureProblems(platform, kind, picture) {
@@ -279,8 +327,9 @@ export function listProblems(platform, kind, count, { total = count, usual = fal
 export function problemsIn(platform, store, draft, files = {}) {
   const changes = changesOf(platform, store, draft);
   const valueOf = (language, field) => draft[language]?.[field]?.value ?? inStore(platform, store, language, field);
+  const main = store?.language ?? '';
   const found = [];
-  for (const { language, field, after, stale } of changes) {
+  for (const { language, field, after, stale, added } of changes) {
     const add = (problems) => found.push(...problems.map((one) => ({ language, field, ...one })));
     if (stale) add([stop('It changed in the store since you wrote this. Say which one stays')]);
     if (isPicture(platform, field)) {
@@ -289,7 +338,12 @@ export function problemsIn(platform, store, draft, files = {}) {
       add(listProblems(platform, field, after.length, { total: shots, usual: language === store?.language }));
       if (after.some((key) => !there.has(key) && !files[key])) add([stop('One of these pictures is no longer in the store')]);
       for (const key of after) if (files[key] && !there.has(key)) add(pictureProblems(platform, field, files[key]));
-    } else add(textProblems(platform, field, after, Object.fromEntries(Object.keys(LISTING[platform].texts).map((one) => [one, valueOf(language, one)]))));
+    } else {
+      add(textProblems(platform, field, after, Object.fromEntries(Object.keys(LISTING[platform].texts).map((one) => [one, valueOf(language, one)]))));
+      // A new language can start with a copy of another one. A name can be the same in both, and an address too.
+      const { address, max } = LISTING[platform].texts[field];
+      if (added && after && !address && max > 30 && after === valueOf(main, field) && language.split('-')[0] !== main.split('-')[0]) add([warn(`It says the same as in ${languageWord(main)}`)]);
+    }
   }
   // A language that the store doesn't have goes with everything that it asks for, or it doesn't go.
   for (const language of new Set(changes.filter((change) => change.added).map((change) => change.language))) {
@@ -330,7 +384,7 @@ export function troubleWith(plan) {
       for (const key of after) if (!before.includes(key) && !Object.hasOwn(files, key)) return `${about.label}: one of its pictures is missing`;
       if (after.length > about.most) return `${about.label}: it has too many pictures`;
     } else {
-      if (typeof change.before !== 'string' || typeof change.after !== 'string' || tidy(about, change.after) !== change.after) return `${about.label}: its text can't be read`;
+      if (typeof change.before !== 'string' || typeof change.after !== 'string' || change.after.length > LONGEST || tidy(about, change.after) !== change.after) return `${about.label}: its text can't be read`;
       const problem = textProblems(platform, change.field, change.after).find((one) => one.stops);
       if (problem) return `${about.label}: ${problem.text}`;
     }

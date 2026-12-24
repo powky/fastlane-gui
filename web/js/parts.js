@@ -5,6 +5,7 @@ import { askedWith, bytes, clock, duration, isActive, notesOf, PLATFORM, STATUS,
 import { api } from './api.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
 import { t } from '../shared/i18n.mjs';
+import { takenBy } from './listing.js';
 import { lastLine, watch } from './log.js';
 import { openDialog } from './sheet.js';
 import { appOf, S } from './state.js';
@@ -146,6 +147,7 @@ export function jobCard(first, { showApp = true } = {}) {
         head,
         h('p', { class: 'note' }, askedFor(run)),
         text && h('div', { class: 'field' }, h('span', { class: 'label' }, "What's new"), h('p', { class: 'notes' }, raw(text))),
+        takenBy(run),
         h(
           'div',
           { class: 'buttons' },

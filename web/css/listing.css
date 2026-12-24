@@ -1,0 +1,143 @@
+/* The page of an app in each store: its texts, its pictures, and what changes when it is published. */
+
+.listing-line { color: inherit; }
+.listing-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; }
+.listing-head .title { flex: 1 1 300px; display: flex; flex-direction: column; gap: 3px; }
+.listing-head .title .sub { max-width: 58ch; text-wrap: pretty; }
+.listing-where { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.listing-where .segmented { align-self: center; }
+.listing-where select { width: auto; min-width: 210px; max-width: 100%; }
+.listing-status { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; }
+.listing-status .btn.link.small { min-height: 0; padding: 0; font-size: inherit; }
+.listing-new { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+.listing-new b { color: var(--ink); }
+
+/* ── the texts ─────────────────────────────────────────────────────────────── */
+
+.listing-texts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; align-items: start; padding: 18px; }
+.listing-texts .wide { grid-column: 1 / -1; }
+.field-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; min-height: 20px; }
+.field-count { margin-left: auto; font-size: 0.8125rem; color: var(--ink-3); }
+.field-count.bad { color: var(--bad); font-weight: 600; }
+.field-marks { display: contents; }
+.listing-texts textarea { max-height: 460px; padding: 11px 14px; line-height: 1.55; field-sizing: content; }
+.listing [aria-invalid='true'] { border-color: var(--bad); }
+.field-under { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; font-size: 0.8125rem; }
+.field-under:empty { display: none; }
+.field-under > .bad, .field-under > .wait, .listing-warnings li { display: flex; align-items: flex-start; gap: 7px; overflow-wrap: anywhere; }
+.field-under .ic, .listing-warnings .ic { margin-top: 2px; }
+.field-under .ic svg, .listing-warnings .ic svg { width: 14px; height: 14px; }
+.field-under > p { max-width: 74ch; text-wrap: pretty; }
+.field-under .btn.link.small { min-height: 0; padding: 2px 0; }
+.field-under .trouble-note { width: 100%; }
+.field-under .notes { max-height: 180px; overflow-y: auto; align-self: stretch; }
+
+/* ── the pictures ──────────────────────────────────────────────────────────── */
+
+.shot-picture { position: relative; display: block; height: 100%; min-width: 0; overflow: hidden; border-radius: inherit; background: var(--fill); }
+.shot-picture img { display: block; height: 100%; max-width: 100%; margin: 0 auto; object-fit: contain; border-radius: inherit; transition: opacity 200ms ease-out; }
+.shot-picture:is(.is-coming, .is-missing) img { opacity: 0; }
+.shot-picture.is-missing::after { content: '?'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); font-size: 1.25rem; font-weight: 600; }
+
+.shot-kind { display: flex; flex-direction: column; gap: 10px; padding: 15px 18px 16px; transition: background 120ms; }
+.shot-kind + .shot-kind { border-top: 1px solid var(--line); }
+.shot-kind.is-over { background: var(--live-tint); }
+.shots { --high: 196px; position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.shot { flex: none; display: flex; flex-direction: column; min-width: 92px; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.shot-see { display: block; height: var(--high); padding: 0; border: 0; border-radius: 11px 11px 0 0; background: none; cursor: zoom-in; }
+.shot-see:focus-visible { outline-offset: -2px; border-radius: 11px 11px 0 0; }
+.shot-see .shot-picture { width: 100%; }
+.shot-see img { max-width: 300px; }
+.shot-tools { display: flex; justify-content: space-between; border-top: 1px solid var(--line); }
+.shot-tools:not(:has(.shot-grip:not([hidden]))) { justify-content: flex-end; }
+.shot-tools button { display: grid; place-items: center; width: 44px; height: 38px; padding: 0; border: 0; border-radius: 0 0 11px 11px; background: none; color: var(--ink-3); transition: color 120ms, background 120ms; }
+.shot-tools button:focus-visible { outline-offset: -3px; border-radius: 11px; }
+@media (hover: hover) { .shot-tools button:hover { color: var(--ink); background: var(--fill); } .shot-tools .shot-drop:hover { color: var(--bad); background: var(--bad-tint); } }
+.shot-grip { cursor: grab; touch-action: none; }
+.shot-tools > .ic { margin: 0 auto; height: 38px; align-items: center; color: var(--ink-3); }
+.shot.is-coming .shot-picture { opacity: 0.45; }
+.shots.is-moving { user-select: none; -webkit-user-select: none; }
+.shots.is-moving * { cursor: grabbing !important; }
+/* It is in the hand: over the others, and with nothing in its way. */
+.shot.is-held { position: relative; z-index: 2; box-shadow: 0 14px 34px light-dark(rgb(20 23 31 / 0.2), rgb(0 0 0 / 0.6)); }
+.shot-adding { display: flex; }
+.shot-add { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 92px; height: calc(var(--high) + 40px); padding: 10px; border: 1.5px dashed var(--field); border-radius: 12px; color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; text-align: center; cursor: pointer; transition: background 120ms, color 120ms; }
+@media (hover: hover) { .shot-add:hover { background: var(--fill); color: var(--ink); } }
+.shot-add:active { background: var(--fill); transition-duration: 0s; }
+.shot-add:has(input:focus-visible) { outline: 2px solid var(--live); outline-offset: 2px; }
+.is-empty .shot-adding { flex: 1; }
+.is-empty .shot-add { flex: 1; flex-direction: row; width: auto; height: 58px; }
+/* Where there is only one, adding another one is changing it. */
+.is-one .shot-add { flex-direction: row; width: auto; height: 38px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 10px; }
+.listing-more select { width: auto; max-width: 100%; }
+/* The ones that aren't as tall as a phone. */
+.shot-kind:is([data-field='featureGraphic'], [data-field='tvBanner'], [data-field='tvScreenshots']) .shots { --high: 146px; }
+.shot-kind[data-field='icon'] .shots { --high: 100px; }
+.shot-kind:is([data-field^='APP_WATCH'], [data-field='wearScreenshots']) .shots { --high: 128px; }
+.shots-now { display: flex; gap: 8px; max-width: 100%; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+
+.shot-big { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; }
+.shot-big .shot-picture { height: min(62dvh, 700px); width: 100%; border-radius: 12px; }
+.shot-view .buttons { align-items: center; }
+.shot-view .icon-btn { border: 0; background: none; }
+.shot-view .icon-btn:disabled { opacity: 0.35; }
+@media (hover: hover) { .shot-view .icon-btn:hover:not(:disabled) { background: var(--fill); } }
+
+/* ── what changes, before and after ────────────────────────────────────────── */
+
+.listing-changes { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.listing-changes > li { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 12px 14px 13px; }
+.listing-changes > li + li { border-top: 1px solid var(--line); }
+.change-of { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+.text-diff p { display: grid; grid-template-columns: 16px minmax(0, 1fr); padding: 1px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text-diff.is-long { max-height: 320px; overflow-y: auto; scrollbar-width: thin; }
+.text-diff.is-long:focus-visible { outline-offset: 0; }
+.line-sign { color: var(--ink-3); font-weight: 600; }
+.line-out, .line-same, .line-more { color: var(--ink-3); }
+.line-out del { text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
+.line-in ins { text-decoration: none; }
+.shots-row { display: flex; flex-direction: column; gap: 4px; }
+.shots-row ol { display: flex; gap: 8px; margin: 0; padding: 2px; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.shots-row li { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 170px; }
+.shots-row .shot-picture, .shots-now .shot-picture { width: auto; height: 104px; min-width: 48px; border-radius: 7px; }
+.shots-row img, .shots-now img { max-width: 170px; }
+.listing-goes { margin-top: 18px; }
+.listing-goes > .sub { display: flex; align-items: center; gap: 8px; }
+.listing-warnings { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+
+/* ── what isn't published ──────────────────────────────────────────────────── */
+
+.bar-says { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.bar-says .btn.link { min-height: 0; padding: 0; font-weight: 600; }
+.bar-says .btn.bad { color: var(--bad); }
+
+@media (min-width: 781px) {
+  dialog:has(.ask.shot-view) { width: min(760px, calc(100vw - 32px)); }
+  dialog:has(.ask.listing-ask) { width: min(620px, calc(100vw - 32px)); }
+}
+
+@media (max-width: 780px) {
+  .listing-where { width: 100%; }
+  .listing-where .segmented { width: 100%; align-self: stretch; }
+  .listing-where .segmented button { flex: 1; }
+  .listing-where select { width: 100%; }
+  .listing-texts { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .listing-texts textarea { max-height: 50dvh; }
+  .shot-kind { padding: 14px; }
+  .shots { --high: 184px; }
+  .listing-more select { width: 100%; }
+  /* How much there is to publish is worth its line also here. */
+  .savebar.listing-bar > div:first-child:not(:has(.problem:not(:empty))) { position: static; width: auto; height: auto; clip-path: none; overflow: visible; padding: 0 4px; }
+  .bar-says { flex-direction: row; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+  /* Where to move it goes in a line of its own. */
+  .shot-view .buttons .btn { flex: 1; order: 2; }
+  .shot-view .buttons .left { flex: 0 0 100%; order: 1; }
+  .shot-view .buttons .shot-out { flex: none; order: 0; margin-left: auto; }
+}
+
+@media (pointer: coarse) {
+  .shot-tools button { height: 44px; }
+  .shot-add { height: calc(var(--high) + 46px); }
+  .is-one .shot-add { height: 44px; }
+  .listing-status .btn.link.small, .field-under .btn.link.small { min-height: 0; }
+}
