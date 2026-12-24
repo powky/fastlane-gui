@@ -56,7 +56,6 @@ export function homeView() {
   const stopNews = keepNews();
   return {
     el,
-    title: 'Releases',
     update(change) {
       jobs.update(change);
       history.update(change);

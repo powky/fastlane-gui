@@ -14,6 +14,7 @@
 .run-page .result p { max-width: 68ch; text-wrap: pretty; }
 .run-page .result p:empty { display: none; }
 .run-page .result .buttons { justify-content: flex-start; margin: 6px 0; }
+.run-page .result .buttons:empty { display: none; }
 .run-page .result .btn .ic:last-child:not(:first-child) { color: inherit; opacity: 0.7; }
 .run-page .result .sub .ic { vertical-align: -3px; margin-right: 6px; }
 .run-page .detail { color: var(--ink-2); font-size: 0.8125rem; overflow-wrap: anywhere; }
@@ -32,10 +33,13 @@
 
 /* ── where each part goes ────────────────────────────────────────────────── */
 
-.run-page .run-body h2 { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.005em; }
+.run-page .run-body :is(.now, .run-parts) h2 { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.005em; }
 .run-page .now, .run-page .facts { display: flex; flex-direction: column; gap: 12px; }
 .run-page .now { gap: 20px; }
-.run-page .now .buttons { justify-content: flex-start; }
+/* The answer goes after everything that it is about, with room between the no and the yes. When all of it doesn't fit in the
+   window, it stays at hand and the rest goes by behind. */
+.run-page .answer { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 14px 0 calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--page); }
+.run-page .once-more { margin-top: 4px; }
 .run-page[data-layout='good'] .run-body { grid-template-columns: minmax(0, 1fr) 320px; gap: 26px 32px; }
 .run-page[data-layout='good'] .run-parts { grid-column: 1 / -1; }
 .run-page:not([data-layout='going']) .run-body dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
@@ -68,7 +72,7 @@
 .run-page .card.file { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px 28px; padding: 18px; }
 .run-page .card.file.off { border-style: dashed; background: none; box-shadow: none; }
 .run-page .file-about { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.run-page .file-about h3 { display: flex; align-items: center; gap: 8px; font-size: 1.0625rem; font-weight: 650; }
+.run-page .file-about h3 { display: flex; align-items: center; gap: 8px; }
 .run-page .file-about p { max-width: 58ch; text-wrap: pretty; }
 .run-page .file-about .sub { overflow-wrap: anywhere; }
 .run-page .file-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -95,7 +99,6 @@
   .run-page .raw-lines { padding: 11px 14px 13px; }
   .run-page .raw-lines pre { max-height: 60dvh; }
   .run-page .opinion { padding: 14px; }
-  .run-page .now .buttons .btn { flex: 1; }
   .run-page .card.file { padding: 14px; }
   .run-page .run-parts .steps-of { padding: 4px 14px 16px; }
   .run-page[data-layout='good'] .run-parts .phases { flex-direction: column; }

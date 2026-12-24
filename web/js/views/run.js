@@ -9,12 +9,13 @@ import { failureOf, isAsking, waysOf } from '../../shared/troubles.mjs';
 import { api } from '../api.js';
 import { allowButton, approvalFacts } from '../approval.js';
 import { askToRun } from '../ask.js';
-import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
+import { button, copyButton, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
 import { actionOf, isListing, takenBy } from '../listing.js';
 import { terminal, textOf, watch } from '../log.js';
 import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
 import { fileLine, phoneAddress, phoneCode } from '../phone-code.js';
 import { appOf, findRun, launchedFrom, S } from '../state.js';
+import { take } from '../stores.js';
 
 const ASKED = { web: 'from the panel', mac: "from your Mac's terminal" };
 const PHONE = matchMedia('(max-width: 780px)');
@@ -49,7 +50,7 @@ async function download(run, file) {
 const commandLine = (text) => h('code', { class: 'mono typed' }, text.split(' ').flatMap((part, i) => [i > 0 && raw(' '), h('span', {}, raw(part))]));
 
 /** Something to run in a terminal, or to paste somewhere: whole, and with its button. */
-const toCopy = (text, label = null) => h('div', { class: 'invite' }, label && h('span', {}, label), commandLine(text), button('Copy', { icon: 'copy', small: true, 'aria-label': `${t('Copy')}: ${text}`, onclick: () => copyText(text) }));
+const toCopy = (text, label = null) => h('div', { class: 'invite' }, label && h('span', {}, label), commandLine(text), copyButton(text, { of: text }));
 
 const toLink = ({ label, url }, kind) => h('a', { class: `btn ${kind}`, href: url, target: '_blank', rel: 'noreferrer', data: { key: `to-${url}` } }, label, icon('link'));
 
@@ -146,7 +147,7 @@ export function runView([id]) {
       one.hidden = !run.phases.length;
       other.hidden = !run.logSize && (!run.startedAt || run.command === '—');
       if (next === 'good') swap(body, files, facts, h('div', { class: 'card list run-parts' }, one, other));
-      else swap(body, h('aside', {}, facts, h('div', { class: 'card list run-parts' }, one), files), h('div', { class: 'card list run-parts' }, other));
+      else swap(body, h('aside', { 'aria-label': 'About this job' }, facts, h('div', { class: 'card list run-parts' }, one), files), h('div', { class: 'card list run-parts' }, other));
       // A failure is copied for an AI, and one that was cancelled may have been waiting for somebody: both need what it said.
       if (open || next === 'bad' || run.status === 'cancelled') listen();
       if (reading) {
@@ -170,7 +171,7 @@ export function runView([id]) {
     const version = versionLine(app, run);
     swap(
       head,
-      appIcon(app, 48),
+      appIcon(app ?? { name: run.app }, 48),
       h(
         'div',
         { class: 'title' },
@@ -193,7 +194,7 @@ export function runView([id]) {
       h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && time)),
       waits && [
         h('p', { class: 'note' }, askedFor(run)), approvalFacts(run), takenBy(run),
-        h('div', { class: 'buttons' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), allowButton(run)),
+        h('div', { class: 'answer' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), allowButton(run)),
       ],
       run.status === 'running' && !run.note && far.el,
       run.status === 'queued' && h('p', { class: 'note' }, waitingFor(run)),
@@ -239,10 +240,8 @@ export function runView([id]) {
     const app = appNow();
     const outcome = outcomeOf(run, { app, mac: S.mac });
     const back = app?.system ? appsWaiting().map(({ app: one, href }, i) => h('a', { class: `btn ${i ? 'quiet' : 'primary'}`, href, data: { key: `back-${one.id}` } }, icon('back'), `Back to ${one.name}`)) : [];
-    const links = outcome.links.map((link, i) => toLink(link, i ? 'quiet' : 'primary'));
-    const onward = outcome.onward && app.actions.find((one) => one.id === outcome.onward.action);
-    // One that installed something has nothing to do again, and neither has one that already published what changed.
-    const repeat = run.status !== 'ok' ? again('primary') : !app?.system && !isListing(actionOf(run)) && again(links.length ? 'ghost' : 'quiet');
+    // What comes next is done here, and seeing it in its store takes somewhere else.
+    const links = outcome.links.map((link, i) => toLink(link, outcome.onward || i ? 'ghost' : 'quiet'));
     swap(
       result,
       badge(run.status),
@@ -252,8 +251,14 @@ export function runView([id]) {
         outcome.next && h('p', { class: 'sub' }, outcome.next),
         outcome.problem && h('p', { class: 'note wait-note' }, outcome.problem),
         run.status === 'cancelled' && isAsking(lastLineOf(textOf(id))) && h('p', { class: 'note wait-note' }, 'It was at a point where Xcode sometimes asks for the keychain. Next time, look at the screen of your Mac: if there is a window, answer it there.'),
-        h('div', { class: 'buttons' }, back, links, onward && button(onward.label, { icon: 'play', data: { key: 'onward' }, onclick: () => askToRun(app, onward) }), repeat)),
+        h('div', { class: 'buttons' }, back, outcome.onward && onwardButton(app, outcome.onward), links, run.status !== 'ok' && again('primary'))),
     );
+  }
+
+  /** What usually comes after it, with what this job already knows: its question only has what is left to decide. */
+  function onwardButton(app, { recipe, page, label, inputs }) {
+    if (page) return h('a', { class: 'btn quiet', href: page, data: { key: 'onward' } }, label, icon('next'));
+    return button(label, { icon: 'play', data: { key: 'onward' }, onclick: (event) => take(app.id, { recipe, given: inputs }, run.after?.version, event.currentTarget) });
   }
 
   /** Something that can be done about a failure, as what the page has for it. */
@@ -296,7 +301,7 @@ export function runView([id]) {
         h('p', { class: 'sub' }, 'It only read the end of the output, and it can be wrong: it has done nothing on its own. ', ai && !asking?.busy && button('Ask it again', { kind: 'link', small: true, onclick: () => explain(true), data: { key: 'explain-again' } }))),
       saying,
       asking && !asking.busy && h('div', { class: 'note trouble-note', role: 'alert' }, asking.signIn
-        ? [h('p', {}, `${ai ?? t('That AI')} has no session open on your Mac. Open it there with this command:`), h('div', { class: 'news-tools' }, commandLine(asking.signIn), button('Copy', { icon: 'copy', small: true, onclick: () => copyText(asking.signIn) }))]
+        ? [h('p', {}, `${ai ?? t('That AI')} has no session open on your Mac. Open it there with this command:`), h('div', { class: 'news-tools' }, commandLine(asking.signIn), copyButton(asking.signIn))]
         : h('p', {}, asking.text)),
     ];
   }
@@ -377,6 +382,9 @@ export function runView([id]) {
     const asked = [!run.startedAt && when(run.requestedAt), ASKED[run.requestedBy]].filter(Boolean);
     const text = notesOf(action, run.inputs);
     const same = over && !(run.status === 'ok' && isListing(action)) && commandOf(run, app);
+    // What came out of it goes first, and doing it again, at the end. One that installed something has nothing to do again,
+    // and neither has one that already published what changed.
+    const repeat = run.status === 'ok' && !app?.system && !isListing(action) && again('quiet');
     swap(
       facts,
       h('h2', { class: over ? null : 'sr' }, 'Details'),
@@ -390,9 +398,10 @@ export function runView([id]) {
         git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
         // While it waits for a yes, it is with what goes out.
         text && run.status !== 'waiting' && fact("What's new", h('span', { class: 'notes' }, raw(text))),
-        same && fact('The same from a terminal', h('span', { class: 'with-copy' }, commandLine(same), button('Copy', { icon: 'copy', kind: 'ghost', small: true, class: 'tight', 'aria-label': `${t('Copy')}: ${same}`, title: 'Copy', onclick: () => copyText(same, 'Command copied'), data: { key: 'same' } }))),
+        same && fact('The same from a terminal', h('span', { class: 'with-copy' }, commandLine(same), copyButton(same, { done: 'Command copied', of: same, tight: true, key: 'same' }))),
         run.command && run.command !== '—' && !(over && app?.system) && fact(over ? 'What it started on your Mac' : 'Command', commandLine(run.command)),
       ),
+      repeat && h('div', { class: 'once-more' }, repeat),
     );
   }
 

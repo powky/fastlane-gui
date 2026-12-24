@@ -11,12 +11,12 @@ export async function loginView(onEnter, message = null) {
   try {
     ({ hasPassword } = await api.get('/api/session'));
   } catch (error) {
-    swap(box, h('h1', {}, 'Releases'), h('p', { class: 'sub' }, `${error.message}. Checking again in a few seconds.`));
+    swap(box, h('h1', {}, 'fastlane-gui'), h('p', { class: 'sub' }, `${error.message}. Checking again in a few seconds.`));
     setTimeout(() => location.reload(), 5000);
     return el;
   }
   if (!hasPassword) {
-    swap(box, h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', {}, 'Releases'), h('p', { class: 'sub' }, message ?? (isLocal() ? 'There is no password yet. Sign in from your Mac first with this command and create it in “Settings”.' : 'There is no password yet. Create it on your Mac, with this command in its Terminal:')), h('code', { class: 'mono command' }, isLocal() ? 'fastlane-gui open' : 'fastlane-gui phone'));
+    swap(box, h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', {}, 'fastlane-gui'), h('p', { class: 'sub' }, message ?? (isLocal() ? 'There is no password yet. Sign in from your Mac first with this command and create it in “Settings”.' : 'There is no password yet. Create it on your Mac, with this command in its Terminal:')), h('code', { class: 'mono command' }, isLocal() ? 'fastlane-gui open' : 'fastlane-gui phone'));
     return el;
   }
   const problem = h('p', { class: 'problem', role: 'alert' }, message);
@@ -25,7 +25,7 @@ export async function loginView(onEnter, message = null) {
   swap(
     box,
     h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }),
-    h('h1', {}, 'Releases'),
+    h('h1', {}, 'fastlane-gui'),
     h(
       'form',
       {

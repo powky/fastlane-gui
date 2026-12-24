@@ -3,10 +3,8 @@
 
 import { askedWith, bytes, clock, duration, isActive, nextVersion, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
 import { api } from './api.js';
-import { allowButton, approvalFacts } from './approval.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
 import { t } from '../shared/i18n.mjs';
-import { takenBy } from './listing.js';
 import { lastLine, watch } from './log.js';
 import { openDialog } from './sheet.js';
 import { appOf, S } from './state.js';
@@ -109,7 +107,10 @@ export function waitingFor(run) {
   return 'Starting…';
 }
 
-/** A run that waits, is queued or is going, with its steps and the last thing it said. */
+/**
+ * A run that is queued or going, with its steps and the last thing it said. One that waits for a person is only a line: what
+ * goes out is read in its page, and that is also where they say yes or no.
+ */
 export function jobCard(first, { showApp = true } = {}) {
   let run = first;
   let stopWatching = null;
@@ -119,14 +120,16 @@ export function jobCard(first, { showApp = true } = {}) {
 
   function draw() {
     const app = appOf(run.app);
+    const waits = run.status === 'waiting';
     const details = raw([showApp && t(app?.name), inputsOf(run), versionLine(app, run)].filter(Boolean).join(' · '));
+    const asked = [showApp && [raw(app?.name ?? run.app), raw(' · ')], 'Requested from your terminal', ' ', h('span', { class: 'ago', data: { ts: run.requestedAt } }, when(run.requestedAt))];
     const head = h(
       'header',
       {},
       showApp ? appIcon(app, 40) : badge(run.status),
-      h('div', { class: 'title' }, h('a', { href: `#/run/${run.id}`, class: 'strong', data: { key: `job-${run.id}` } }, run.label), h('span', { class: 'sub' }, details)),
-      run.status === 'waiting'
-        ? null
+      h('div', { class: 'title' }, h('a', { href: `#/run/${run.id}`, class: 'strong', data: { key: `job-${run.id}` } }, run.label), h('span', { class: 'sub' }, waits ? asked : details)),
+      waits
+        ? h('a', { class: 'btn quiet small', href: `#/run/${run.id}`, 'aria-label': `${t('Review it')}: ${t(run.label)}`, data: { key: `review-${run.id}` } }, 'Review it')
         : [
             h('div', { class: 'actions' }, button('Cancel', { icon: 'stop', kind: 'stop', small: true, disabled: run.cancelRequested, onclick: () => askToCancel(run), data: { key: `cancel-${run.id}` } })),
             // On a phone the whole card opens the run, where it can be cancelled: here a thumb would do it by accident.
@@ -134,21 +137,8 @@ export function jobCard(first, { showApp = true } = {}) {
           ],
     );
     el.className = `card job ${run.status}`;
-    if (run.status === 'waiting') {
-      swap(
-        el,
-        head,
-        h('p', { class: 'note' }, askedFor(run)),
-        approvalFacts(run),
-        takenBy(run),
-        h(
-          'div',
-          { class: 'buttons' },
-          button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: `decline-${run.id}` } }),
-          allowButton(run),
-        ),
-      );
-    } else if (run.status === 'queued') {
+    if (waits) swap(el, head);
+    else if (run.status === 'queued') {
       swap(el, head, h('p', { class: 'note' }, waitingFor(run)));
     } else {
       const note = !S.agent.online ? "Your Mac went offline. The job goes on there, and this catches up when it's back." : run.cancelRequested ? 'Cancelling…' : run.note;
@@ -238,7 +228,8 @@ export function runRow(run, { showApp = true } = {}) {
   return h(
     'a',
     { class: 'row run', href: `#/run/${run.id}`, data: { key: `run-${run.id}` } },
-    showApp ? h('span', { class: 'whose' }, appIcon(app, 34), badge(run.status)) : badge(run.status),
+    // One that is no longer in the panel goes by what is left of it, its id.
+    showApp ? h('span', { class: 'whose' }, appIcon(app ?? { name: run.app }, 34), badge(run.status)) : badge(run.status),
     h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, run.label), version && h('span', { class: 'version num' }, version)), line && h('span', { class: 'sub' }, raw(line))),
     h('span', { class: 'meta num' }, h('span', { class: 'ago', data: { ts: run.startedAt ?? run.requestedAt } }, when(run.startedAt ?? run.requestedAt)), h('span', {}, run.startedAt && run.endedAt ? duration(run.endedAt - run.startedAt) : STATUS[run.status])),
   );
