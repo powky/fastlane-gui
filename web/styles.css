@@ -806,9 +806,10 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .icon-btn { width: 44px; height: 44px; }
   .how > summary { min-height: 44px; }
   /* What looks smaller than the tip of a finger is pressed around it too. */
-  .btn.small, .btn.link, .details a, .page-head .sub a { position: relative; }
+  .btn.small, .btn.link, .details a, .page-head .sub a, .command .side > a:not(.btn) { position: relative; }
   .btn.small::after, .segmented button::after { content: ''; position: absolute; inset: -4px 0; }
   .btn.link::after, .details a::after, .page-head .sub a::after { content: ''; position: absolute; inset: -14px -10px; }
+  .command .side > a:not(.btn)::after { content: ''; position: absolute; inset: -14px -4px; }
   input[type='text'], input[type='password'], input[type='search'], .secret input, textarea, select { min-height: 44px; font-size: 1rem; }
 }
 /* On a tablet, what is going has its button to cancel it, so only its name takes to its page. */
