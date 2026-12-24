@@ -3,18 +3,31 @@
 
 import { RECIPES, recipesFor } from './recipes.mjs';
 
-/** Who gets it, unless somebody says otherwise. An OTA reaches everybody, so it waits for a person's yes. */
-export const REACH = { release: 'testers', ota: 'everyone' };
+/** Whole words, also in «deployBeta»: the «test» of «latest» is of nobody. */
+const FOR_TESTERS = /(^|[^a-z])(alpha|beta|internal|test(er|ing|flight)?s?)([^a-z]|$)/;
+
+/**
+ * Who gets what an action publishes, by its name, unless somebody says otherwise. What reaches everybody waits for a
+ * person's yes. So an OTA, and a release that doesn't say that it is for testers, count as for everybody: `deploy` goes to
+ * production more often than not, and only the project knows.
+ */
+export function reachOf(group, name = '') {
+  if (!['release', 'ota'].includes(group)) return null;
+  const text = name.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase();
+  return group === 'release' && FOR_TESTERS.test(text) && !/production|promote/.test(text) ? 'testers' : 'everyone';
+}
 
 /** Where a lane goes, by its name. */
 export function groupOf(name) {
   const text = name.toLowerCase();
   if (/ota/.test(text)) return 'ota';
-  if (/beta|testflight|internal|release|publish|deploy|store|play(?!_aab)/.test(text) && !/check|status/.test(text)) return 'release';
+  if (/beta|testflight|internal|release|publish|promote|deploy|store|play(?!_aab)/.test(text) && !/check|status/.test(text)) return 'release';
   if (/bump|version/.test(text)) return 'versions';
   if (/build|aab|apk|ipa|archive/.test(text)) return 'build';
   if (/test/.test(text)) return 'tests';
   if (/lint|check|typecheck|review|metadata/.test(text)) return 'checks';
+  // The last one: many builds and tests say it too.
+  if (/production/.test(text)) return 'release';
   return 'other';
 }
 
@@ -23,10 +36,10 @@ function labelOf(name) {
   return words[0].toUpperCase() + words.slice(1);
 }
 
-/** What is sent to turn one into an action. */
+/** What is sent to turn one into an action. One that a person marked as for everyone comes with it, also when it left and is back. */
 export function choiceOf(task) {
   const group = groupOf(task.name);
-  return { task: task.id, label: labelOf(task.name), group, platform: task.platform, audience: REACH[group] ?? null };
+  return { task: task.id, label: labelOf(task.name), group, platform: task.platform, audience: task.audience ?? reachOf(group, task.name) };
 }
 
 /**

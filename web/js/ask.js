@@ -3,7 +3,7 @@
 // yet, or can't be known, is in the open.
 
 import { duration } from '../shared/format.mjs';
-import { aheadOf, codeOf, factsBefore, NO_NOTES, sentenceOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { aheadOf, codeOf, factsBefore, NO_NOTES, seenOf, sentenceOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
@@ -220,8 +220,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     drawButtons();
     try {
       if (box && !bare) await box.save(true);
-      // For everybody, this button is already the yes: it is to the code, or to the version, that is in front.
-      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, goes ? { seen: goes.mark } : step ? { seen: versionThatGoes(now.stores, action.recipe, values) } : everyone && withCode ? { seen: stampOf(code()) } : {});
+      // For everybody, this button is already the yes: it is to what is in front.
+      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, everyone ? { seen: { ...seenOf(now, action, values, { code: code() }), ...(goes && { listing: goes.mark }) } } : {});
       started(one);
     } catch (error) {
       sending = false;

@@ -12,6 +12,8 @@ import path from 'node:path';
 import { Agent } from '../agent/main.mjs';
 import { addonsEnv, addonsOf } from '../agent/addons.mjs';
 import { checkDefinition as check, trimDefinition } from '../shared/definition.mjs';
+import { approvalOf } from '../shared/going.mjs';
+import { written } from '../shared/i18n.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
@@ -247,7 +249,7 @@ test('a branch of the server is allowed once on the Mac, and what counts is what
   const push = (message) => {
     gitIn(colleague, 'commit', '-q', '--allow-empty', '-m', message);
     gitIn(colleague, 'push', '-q', 'origin', 'feat/server');
-    return gitIn(colleague, 'log', '-1', '--format=%h');
+    return gitIn(colleague, 'log', '-1', '--format=%H');
   };
   gitIn(colleague, 'checkout', '-q', '-b', 'feat/server', 'origin/main');
   push('feat: from somebody else');
@@ -270,6 +272,60 @@ test('a branch of the server is allowed once on the Mac, and what counts is what
   assert.equal(done.status, 'ok', done.log);
   assert.deepEqual([done.git.branch, done.git.commit, done.git.subject], ['origin/feat/server', commit, 'fix: in the last minute']);
   assert.equal((await run('own', { branch: 'origin/main' })).status, 'ok', 'also by the name it has there when it is the same as the one here');
+});
+
+test('for everyone goes out what somebody said yes to, and what came after it asks for another yes', async () => {
+  const colleague = path.join(box, 'colleague');
+  const push = (message) => {
+    gitIn(colleague, 'commit', '-q', '--allow-empty', '-m', message);
+    gitIn(colleague, 'push', '-q', 'origin', 'feat/server');
+    return gitIn(colleague, 'rev-parse', 'HEAD');
+  };
+  const known = agent.apps.get('shop');
+  agent.apps.save({ ...known, actions: [...known.actions, { id: 'ota', group: 'ota', label: 'OTA', audience: 'everyone', command: ['git', 'rev-parse', 'HEAD'] }] });
+  await call('POST', '/api/apps/shop/branches', {});
+  const now = async (id) => (await call('GET', `/api/runs/${id}`)).body.run;
+  const rest = (id) => until(async () => !['queued', 'running'].includes((await now(id)).status) && now(id), 'it to end or to wait');
+  const inFront = async (run) => approvalOf(run, await appNow());
+  const inputs = { branch: 'refs/remotes/origin/feat/server' };
+
+  // From the page the button is already the yes. Somebody pushes right after it, before this Mac knows.
+  const { seen } = await inFront({ action: 'ota', group: 'ota', bumps: [], inputs, asked: null });
+  const later = push('fix: nobody has seen this one');
+  const { body } = await call('POST', '/api/runs', { app: 'shop', action: 'ota', inputs, seen });
+  assert.ok(body.run, String(body.error));
+  const back = await rest(body.run.id);
+  assert.deepEqual([back.status, back.startedAt, back.command, back.note], ['waiting', null, null, 'It changed between the yes and the moment to start, so nothing was done.']);
+  assert.deepEqual(fs.readdirSync(path.join(base, 'runs')).filter((one) => one === back.id), [], 'and nothing of it stays on the Mac');
+  const { facts, moved, seen: next } = await inFront(back);
+  assert.match(written(facts.find((one) => one.id === 'code').lines[0]), new RegExp(`origin/feat/server · ${later.slice(0, 7)}`), 'it says how it is now');
+  assert.match(moved.map(written).join(), /^The code was [0-9a-f]{7} /, 'and how it was');
+  assert.equal((await call('POST', `/api/runs/${back.id}/approve`, { seen })).body.changed, true, 'the yes of before is not for this one');
+  assert.equal((await call('POST', `/api/runs/${back.id}/approve`, { seen: next })).status, 200);
+  const done = await rest(back.id);
+  assert.deepEqual([done.status, done.git.commit, done.note], ['ok', later, null]);
+  assert.match((await call('GET', `/api/runs/${back.id}/log`)).body, new RegExp(`^${later}$`, 'm'));
+
+  // In the folder, one more file without a commit, or another one, isn't what they saw either. The same one, touched again, is.
+  write(path.join(app, 'one.txt'), 'x');
+  await agent.sync();
+  const ask = async () => (await call('POST', '/api/runs', { app: 'shop', action: 'ota' })).body.run;
+  const held = async (work) => {
+    agent.claim = async () => {};
+    const run = await ask();
+    await work();
+    delete agent.claim;
+    await agent.claim();
+    return rest(run.id);
+  };
+  const other = await held(() => fs.renameSync(path.join(app, 'one.txt'), path.join(app, 'other.txt')));
+  assert.equal(other.status, 'waiting');
+  assert.deepEqual((await inFront(other)).moved.map(written), ['The uncommitted files were other ones.']);
+  await call('POST', `/api/runs/${other.id}/cancel`, {});
+  assert.equal((await held(() => write(path.join(app, 'other.txt'), 'x and more'))).status, 'ok');
+  fs.rmSync(path.join(app, 'other.txt'));
+  agent.apps.save(known);
+  await agent.sync();
 });
 
 test('the yes for one app is not for another that takes its place', async () => {

@@ -474,7 +474,9 @@ A panel that launches commands on your Mac deserves care. This is how it is made
 - **It starts closed to the network.** It only answers to your Mac until you open it with `fastlane-gui phone`, or install
   it with `--lan`.
 - **What reaches everyone always needs a person.** An action marked for everyone and asked from a command waits for your
-  yes, in the page or at the keyboard. It is a brake against slips, not against whoever already controls your Mac.
+  yes, in the page or at the keyboard. The yes is to the code that you had in front: right before it starts your Mac looks
+  again, and with another commit, or other files without one, it waits for another yes. Only a person takes that mark away
+  from an action. It is a brake against slips, not against whoever already controls your Mac.
 - **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to
   the panel through a file that only you can open.
 - **Sessions** go in a header and not in a cookie, because cookies are shared between all the ports of an address. They

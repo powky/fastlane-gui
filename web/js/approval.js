@@ -6,6 +6,7 @@ import { isStep } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
 import { factList, factsOfStore, phrase } from './facts.js';
+import { isInFront } from './listing.js';
 import { appOf, S } from './state.js';
 import { askForYes } from './stores.js';
 
@@ -72,10 +73,10 @@ export function allowButton(run) {
   const app = appOf(run.app);
   const { seen } = approvalOf(run, app);
   // Nobody says yes to a version that isn't in front yet, while somebody is asking which one it is.
-  const early = !seen && app?.stores.asking && isStep(app.actions.find((one) => one.id === run.action));
+  const early = !seen.version && app?.stores.asking && isStep(app.actions.find((one) => one.id === run.action));
   const key = `allow-${run.id}`;
   const stop = (on) => document.querySelectorAll(`[data-key="${key}"]`).forEach((one) => (one.disabled = on));
-  return button('Allow and publish', { kind: 'danger', data: { key }, disabled: saying.has(run.id) || early, onclick: async () => {
+  return button('Allow and publish', { kind: 'danger', data: { key }, disabled: saying.has(run.id) || early || !isInFront(run), onclick: async () => {
     saying.add(run.id);
     stop(true);
     await api.post(`/api/runs/${run.id}/approve`, { seen }).catch((error) => toast(error.message));

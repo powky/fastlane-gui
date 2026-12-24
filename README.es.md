@@ -474,7 +474,9 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
 - **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo abras con `fastlane-gui phone` o lo instales con
   `--lan`.
 - **Lo que llega a todo el mundo siempre necesita a una persona.** Una acción marcada para todos que se pida con un comando
-  espera tu sí, en la página o en el teclado. Es un freno contra descuidos, no contra quien ya controle tu Mac.
+  espera tu sí, en la página o en el teclado. El sí es al código que tenías delante: justo antes de empezar, tu Mac vuelve
+  a mirar, y con otro commit, u otros archivos sin commit, espera otro sí. Solo una persona le quita esa marca a una
+  acción. Es un freno contra descuidos, no contra quien ya controle tu Mac.
 - **La Mac se conecta de adentro hacia afuera**, por ssh, y no abre ningún puerto a la red. El agente y el comando hablan
   con el panel por un archivo que solo tú puedes abrir.
 - **Las sesiones** van en un encabezado y no en una cookie, porque las cookies se comparten entre todos los puertos de una

@@ -21,7 +21,7 @@ export const shell = (argv) => argv.map((part) => (/^[\w@%+=:,./-]+$/.test(part)
 
 const program = (name) => [process.execPath, path.join(import.meta.dirname, name)];
 
-export async function planRun({ app, action, given, dir, base, env: terminal, queue, accounts, toolbox, reader, last, freeCheckout, listing = null, goes = null }) {
+export async function planRun({ app, action, given, dir, base, env: terminal, queue, accounts, toolbox, reader, last, freeCheckout, listing = null, goes = null, exact = false }) {
   const folder = expand(app.folder);
   if (!fs.existsSync(folder)) throw new Error(`Can't find the folder ${app.folder}`);
   const recipe = RECIPES[action.recipe] ?? null;
@@ -73,14 +73,14 @@ export async function planRun({ app, action, given, dir, base, env: terminal, qu
   const numbers = branch ? action.bumps.filter((platform) => app.versions[platform]?.file && Number.isSafeInteger(now[platform])) : [];
   for (const platform of numbers) if (before[platform] < now[platform]) before[platform] = now[platform];
   const ready = branch ? path.join(dir, 'ready') : null;
+  const head = branch ? await headOf(folder, branch.value) : null;
   const checkout = branch
     ? [...program('checkout.mjs'), write('checkout.json', {
-        top: repository.top, prefix, ref: branch.value, label: branch.label, target, cwd,
+        top: repository.top, prefix, ref: branch.value, commit: exact ? head?.commit ?? null : null, label: branch.label, target, cwd,
         carry: app.carry, written: Object.values(app.versions).map((source) => source?.file).filter(Boolean), ready, versions: numbers.map((platform) => ({ name: PLATFORM[platform], source: app.versions[platform], value: now[platform] })),
       }), '--']
     : [];
 
-  const head = branch ? await headOf(folder, branch.value) : null;
   return {
     inputs, own, before, shown, env, ready, workdir, kind: project?.kind ?? null, argv: [...checkout, ...turn, ...prepare, ...command], cwd: branch ? folder : cwd, checkout: target, bring: numbers, output: made?.output ?? null, result: made?.result ?? null,
     git: head ? { branch: branch.label, commit: head.commit, subject: head.subject, committedAt: head.at, changes: 0 } : own ? await gitOf(folder) : null,

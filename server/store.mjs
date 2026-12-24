@@ -132,7 +132,7 @@ const RUN_COLUMNS =
 
 /** Fields a run can change, by their name outside the database. */
 const RUN_FIELDS = {
-  status: 'status', approvedAt: 'approved_at', startedAt: 'started_at', endedAt: 'ended_at', exitCode: 'exit_code', cancelRequested: 'cancel_requested',
+  status: 'status', audience: 'audience', approvedAt: 'approved_at', startedAt: 'started_at', endedAt: 'ended_at', exitCode: 'exit_code', cancelRequested: 'cancel_requested',
   command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error', asked: 'asked', summary: 'summary', explanation: 'explanation',
 };
 const RUN_JSON = new Set(['phases', 'before', 'after', 'git', 'asked', 'summary', 'explanation']);

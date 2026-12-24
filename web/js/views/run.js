@@ -190,9 +190,9 @@ export function runView([id]) {
     const waits = run.status === 'waiting';
     swap(
       now,
-      h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && time)),
+      h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && !waits && time)),
       waits && [
-        h('p', { class: 'note' }, askedFor(run)), approvalFacts(run), takenBy(run),
+        h('p', { class: 'note' }, askedFor(run)), run.note && h('p', { class: 'note wait-note' }, run.note), approvalFacts(run), takenBy(run),
         h('div', { class: 'buttons' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), allowButton(run)),
       ],
       run.status === 'running' && !run.note && far.el,
@@ -387,7 +387,7 @@ export function runView([id]) {
         over && run.startedAt && run.endedAt && short('Took', h('span', { class: 'num' }, duration(run.endedAt - run.startedAt))),
         run.status !== 'waiting' && asked.length > 0 && short('Requested', asked.map((one) => h('span', {}, one))),
         over && !app?.system && answersOf(run, action).map(([label, answer]) => short(label, answer)),
-        git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
+        git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit?.slice(0, 7)}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
         // While it waits for a yes, it is with what goes out.
         text && run.status !== 'waiting' && fact("What's new", h('span', { class: 'notes' }, raw(text))),
         same && fact('The same from a terminal', h('span', { class: 'with-copy' }, commandLine(same), button('Copy', { icon: 'copy', kind: 'ghost', small: true, class: 'tight', 'aria-label': `${t('Copy')}: ${same}`, title: 'Copy', onclick: () => copyText(same, 'Command copied'), data: { key: 'same' } }))),

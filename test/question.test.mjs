@@ -13,7 +13,7 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { checkDefinition, inputsFor } from '../shared/definition.mjs';
-import { aheadOf, approvalOf, factsBefore, firstOf, movedOf, sentenceOf } from '../shared/going.mjs';
+import { aheadOf, approvalOf, factsBefore, firstOf, lookAgain, movedOf, sentenceOf, stampOf } from '../shared/going.mjs';
 import { setLanguage, written } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { writtenElsewhere } from '../shared/notes.mjs';
@@ -320,7 +320,7 @@ test('what waits for a yes keeps what was known when it was asked, and says when
   // Right after the last change: what counts is how it is now, and not what the Mac said a minute ago.
   const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
   assert.equal(run.status, 'waiting');
-  assert.deepEqual([run.asked.versions.version, run.asked.versions.runtime, run.asked.git.branch, run.asked.git.commit, run.asked.git.subject, run.asked.git.changes, run.asked.git.files], ['2.3.0', '2.2.0', 'main', start, 'feat: trails saved for offline', 2, ['app.json', 'half done.txt']]);
+  assert.deepEqual([run.asked.versions.version, run.asked.versions.runtime, run.asked.git.branch, run.asked.git.commit, run.asked.git.subject, run.asked.git.changes, run.asked.git.files], ['2.3.0', '2.2.0', 'main', git(trail, 'rev-parse', 'HEAD'), 'feat: trails saved for offline', 2, ['app.json', 'half done.txt']]);
 
   const lines = ({ facts }) => facts.flatMap((one) => one.lines.map(written));
   const now = async () => approvalOf((await call('GET', `/api/runs/${run.id}`)).body.run, await appNow('trail'));
@@ -351,7 +351,7 @@ test('what waits for a yes keeps what was known when it was asked, and says when
   assert.match(answer.moved[0], /^The code was /);
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`, {})).status, 200, 'now they have seen it');
   const done = await finished(run.id);
-  assert.deepEqual([done.status, done.git.commit.startsWith(last), done.asked.git.commit], ['ok', true, start]);
+  assert.deepEqual([done.status, done.git.commit.startsWith(last), done.asked.git.commit.startsWith(start)], ['ok', true, true]);
 });
 
 test('from the page, the button of what reaches everyone is also to what was in front', async () => {
@@ -395,7 +395,7 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   const { facts, moved, seen } = approvalOf(run, await appNow('trail'));
   assert.deepEqual([facts.map((one) => `${one.id}: ${one.lines.map(written)}`), moved, seen], [[
     'what: The newest version in internal testing goes out on Google Play for 25% of the people who have the app, once Google reviews it: usually in hours, sometimes in days.', 'notes: Trails without signal',
-  ], [], ''], 'the version of the folder is not the one that goes out');
+  ], [], { code: '', runs: 'fastlane android google_play_production', version: '' }], 'the version of the folder is not the one that goes out');
   commit('fix: something else');
   const key = path.join(box, 'play.json');
   fs.renameSync(key, `${key}.away`);
@@ -404,9 +404,9 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   assert.match(early.body.error, /“Google Play” is missing/);
   fs.renameSync(`${key}.away`, key);
   // What is in front is a version of the store, and here nobody can ask for it: a yes to one that isn't there doesn't count.
-  const other = await call('POST', `/api/runs/${run.id}/approve`, { seen: '2.3.0 (57)' });
+  const other = await call('POST', `/api/runs/${run.id}/approve`, { seen: { ...seen, version: '2.3.0 (57)' } });
   assert.deepEqual([other.status, other.body.changed, /isn't known which version/.test(other.body.error)], [409, true, true]);
-  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen })).status, 200);
+  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen })).status, 200, 'the commit that came after it is nothing to it');
   await finished(run.id);
 
   // The next one starts from there, but for what is only about how the store is at that moment.
@@ -454,6 +454,68 @@ test('at the terminal a person reads the same before saying yes, and reads it ag
   assert.match(said.out, /It is no longer the code that you had in front[\s\S]*It is no longer as it was when it was asked[\s\S]*\+ [0-9a-f]{7} {2}feat: the last one[\s\S]*Publish it\?/);
 });
 
+test('a yes is to what was asked for, and not to another thing that took its name', async () => {
+  const cancel = async () => Promise.all(panel.store.active().map((one) => call('POST', `/api/runs/${one.id}/cancel`, {})));
+  const swap = async (command) => {
+    const app = agent.apps.get('trail');
+    agent.apps.save({ ...app, actions: app.actions.map((one) => (one.id === 'ota' ? { ...one, command } : one)) });
+    await agent.sync();
+  };
+  await cancel();
+  const inFront = async (run) => approvalOf(run, await appNow('trail')).seen;
+  const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
+  const seen = await inFront(run);
+  await swap(['echo', 'something else']);
+  const early = await call('POST', `/api/runs/${run.id}/approve`, { seen });
+  assert.deepEqual([early.status, early.body.error], [409, 'What it runs was changed after it was asked. Ask for it again']);
+  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen: await inFront(run) })).status, 409, 'nor with the new one in front, which nobody asked for');
+  const page = await call('POST', '/api/runs', { app: 'trail', action: 'ota', seen });
+  assert.deepEqual([page.status, page.body], [409, { error: 'What it runs was changed. Look at what goes out now before you say yes', changed: true }], 'and the button of a question that was left open is not for it either');
+  await cancel();
+
+  // In the queue, with a yes, it doesn't go out either.
+  agent.claim = async () => {};
+  await swap(['true']);
+  const queued = (await call('POST', '/api/runs', { app: 'trail', action: 'ota', seen: await inFront(run) })).body.run;
+  assert.equal(queued.status, 'queued');
+  await swap(['echo', 'something else']);
+  delete agent.claim;
+  await agent.claim();
+  const done = await finished(queued.id);
+  assert.deepEqual([done.status, done.error, done.command], ['failed', 'What it runs was changed after it was asked. Ask for it again', null]);
+  await swap(['true']);
+});
+
+test('what was asked for testers waits for a yes when it turns out to reach everyone', async () => {
+  const reaches = (audience) => {
+    const app = agent.apps.get('trail');
+    agent.apps.save({ ...app, actions: app.actions.map((one) => (one.id === 'ota' ? { ...one, audience } : one)) });
+  };
+  const now = async (id) => (await call('GET', `/api/runs/${id}`)).body.run;
+  const given = [];
+  agent.launch = (run) => (given.push(run.id), Agent.prototype.launch.call(agent, run));
+  // It is said before its turn comes: the panel knows it, or only the Mac does.
+  for (const known of [true, false]) {
+    reaches('testers');
+    await agent.sync();
+    agent.claim = async () => {};
+    const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
+    assert.equal(run.status, 'queued', 'for testers it needs nobody');
+    reaches('everyone');
+    if (known) await agent.sync();
+    delete agent.claim;
+    await agent.claim();
+    const back = await now(run.id);
+    assert.equal(given.includes(run.id), !known, 'when the panel knows it, it does not even get to the Mac');
+    assert.deepEqual([back.status, back.audience, back.startedAt, back.note], ['waiting', 'everyone', null, 'Since it was asked, somebody said that it reaches everyone: now it needs a yes.']);
+    const said = await cli('approve', run.id, '--json');
+    assert.deepEqual([said.code, said.answer.note], [3, back.note]);
+    assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen: approvalOf(back, await appNow('trail')).seen })).status, 200);
+    assert.deepEqual([(await finished(run.id)).status, (await now(run.id)).note], ['ok', null]);
+  }
+  delete agent.launch;
+});
+
 test('of a branch, its commit and its version are known too, and a branch that is gone says so', async () => {
   for (const one of panel.store.active()) await call('POST', `/api/runs/${one.id}/cancel`, {});
   const { run } = (await ask('trail', 'ota', { branch: 'feat/watch' }, TOKEN)).body;
@@ -461,6 +523,23 @@ test('of a branch, its commit and its version are known too, and a branch that i
   const { facts, moved } = approvalOf(run, await appNow('trail'));
   assert.deepEqual([facts.map((one) => one.id), moved], [['version', 'code'], []], 'what is not committed stays in the folder');
   await call('POST', `/api/runs/${run.id}/cancel`, {});
+});
+
+test('what the Mac says a moment later of a branch does not take away a yes', async () => {
+  let tell;
+  const later = new Promise((resolve) => (tell = resolve));
+  agent.claim = async () => {};
+  agent.branch = async (...about) => (await later, Agent.prototype.branch.apply(agent, about));
+  const asking = ask('trail', 'ota', { branch: 'feat/watch' }, TOKEN);
+  const run = await until(() => panel.store.active().find((one) => one.action === 'ota' && one.status === 'waiting'), 'the job to wait');
+  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen: approvalOf(run, await appNow('trail')).seen })).status, 200);
+  tell();
+  await asking;
+  const { asked } = (await call('GET', `/api/runs/${run.id}`)).body.run;
+  assert.deepEqual([asked.agreed?.git.commit, asked.versions.version], [git(trail, 'rev-parse', 'feat/watch'), '2.3.0']);
+  for (const name of ['claim', 'branch']) delete agent[name];
+  await agent.claim();
+  assert.equal((await finished(run.id)).status, 'ok');
 });
 
 test('each kind of action says what is about to happen, in both languages', () => {
@@ -524,6 +603,22 @@ test('each kind of action says what is about to happen, in both languages', () =
   } finally {
     setLanguage('en');
   }
+});
+
+test('each part of what was in front is compared on its own', () => {
+  const now = { code: 'a', runs: 'b', more: 'c' };
+  assert.equal(lookAgain(now, { ...now }), null);
+  assert.match(lookAgain({ ...now, runs: 'x' }, now), /^What it runs was changed/);
+  assert.ok(lookAgain({ ...now, more: 'x' }, now) && lookAgain({ code: 'a', runs: 'b' }, now), 'one that nobody wrote what to say about stops it too, and so does one that was not there');
+});
+
+test('two commits that begin the same are not the same code, and neither are as many files with other names', () => {
+  const [one, other] = ['87308df63a9a9cc51eabcf1c24ac9e457ebd70d6', '87308df929db3a37d3821aa7ebcdd61fb3f5d209'].map((commit) => ({ branch: 'origin/release', commit, changes: 0 }));
+  assert.notEqual(stampOf(one), stampOf(other));
+  assert.deepEqual(movedOf({ git: one }, { git: other }).map(written), ['The code was 87308df.']);
+  const [some, others] = ['aa', 'bb'].map((which) => ({ ...one, changes: 13, files: ['a.txt'], which }));
+  assert.notEqual(stampOf(some), stampOf(others));
+  assert.deepEqual(movedOf({ git: some }, { git: others }).map(written), ['The uncommitted files were other ones.']);
 });
 
 test('what is not known of then is not compared', () => {

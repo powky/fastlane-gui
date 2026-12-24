@@ -78,7 +78,10 @@ export function progress() {
 }
 
 /** Who asked for what waits for a yes, and who would get it: it is what a person needs to know to answer. */
-export const askedFor = (run) => `Requested from your Mac's terminal ${when(run.requestedAt)}. ${run.audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : ''}`;
+export function askedFor({ requestedBy, requestedAt, audience }) {
+  const yes = audience === 'everyone' ? "It reaches everyone, so it won't go out without your permission." : '';
+  return requestedBy === 'web' ? `Requested from the panel ${when(requestedAt)}. ${yes}` : `Requested from your Mac's terminal ${when(requestedAt)}. ${yes}`;
+}
 
 /** What is going costs minutes, or is half way to a store: a finger that slips doesn't throw it away. */
 export function askToCancel(run) {
@@ -140,6 +143,7 @@ export function jobCard(first, { showApp = true } = {}) {
         el,
         head,
         h('p', { class: 'note' }, askedFor(run)),
+        run.note && h('p', { class: 'note wait-note' }, run.note),
         approvalFacts(run),
         takenBy(run),
         h(

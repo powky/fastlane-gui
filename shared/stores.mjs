@@ -518,6 +518,15 @@ export function whatGoes(stores, recipe, values = {}, now = Date.now()) {
   return chosenIn(said, recipe, values, now);
 }
 
+/**
+ * Whether a step takes now another version than `goes`, the one that somebody said yes to: { version, build }. When nobody
+ * knows which one it takes, it isn't said that it is another. In Google Play the number is enough: a release can have any name.
+ */
+export function takesAnother(stores, recipe, values, goes, now) {
+  const { one = null } = whatGoes(stores, recipe, values, now) ?? {};
+  return one !== null && (storeOf(recipe) === 'android' ? compareAndroid : compareIos)(one, goes) !== 0;
+}
+
 /** The version that a step takes, with its name: «2.3.0 (57)», or '' when nobody knows. A yes goes with the one that was in front. */
 export function versionThatGoes(stores, recipe, values, now) {
   const { one = null } = whatGoes(stores, recipe, values, now) ?? {};

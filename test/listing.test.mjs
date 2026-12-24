@@ -3,19 +3,20 @@
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { Agent } from '../agent/main.mjs';
 import { Listings, readAppStore, readGooglePlay, staying } from '../agent/listing.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { withoutAlpha } from '../server/picture.mjs';
 import { sha256 } from '../server/store.mjs';
-import { sentenceOf } from '../shared/going.mjs';
+import { approvalOf, sentenceOf } from '../shared/going.mjs';
 import { written } from '../shared/i18n.mjs';
 import { changesOf, kindFor, languagesOf, languagesSaid, linesOf, LISTING, openOf, pictureIn, pictureProblems, picturesSaid, problemsIn, textProblems, tidy, troubleWith } from '../shared/listing.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
@@ -122,6 +123,8 @@ function fill() {
 // ── the panel and the Mac ────────────────────────────────────────────────────────────────────────────────────────────
 
 let panel, server, socket, port, agent, web, folder;
+/** What the command asks for and doesn't get. */
+let cut = null;
 async function call(method, route, { token = web, json, body } = {}) {
   const answer = await real(`http://127.0.0.1:${port}${route}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : body, duplex: 'half' });
   const type = answer.headers.get('content-type') ?? '';
@@ -177,7 +180,7 @@ if (fs.existsSync(${JSON.stringify(path.join(box, 'fails'))})) { console.error('
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   ({ port } = server.address());
   // The command goes through a file, as in a real installation.
-  socket = http.createServer(panel.handle).on('connection', (connection) => (connection.fromSocket = true));
+  socket = http.createServer((req, res) => (cut?.test(req.url) ? res.writeHead(500, { 'Content-Type': 'application/json' }).end('{"error":"Something failed in the panel"}') : panel.handle(req, res))).on('connection', (connection) => (connection.fromSocket = true));
   await new Promise((resolve) => socket.listen(path.join(base, 'panel.sock'), resolve));
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, log: () => {} });
   await agent.start();
@@ -248,6 +251,14 @@ test('what the App Store turns down in any text is said before anything goes out
   assert.deepEqual(textProblems('android', 'full_description', 'Walk far 🥾 → home'), [], 'Google takes them');
   // The same with an accent that came apart from its letter: https://github.com/fastlane/fastlane/pull/30904
   assert.equal(tidy(LISTING.ios.texts.description, 'Cami\u0301na'), 'Cam\u00edna');
+});
+
+test('a text that is too long is only too long, and nobody waits for it', () => {
+  // Apart: if it didn't end, nothing else here could.
+  const look = `import { textProblems } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'shared/listing.mjs')).href)}; console.log(textProblems('android', 'title', process.argv[1]).map((one) => one.text).join());`;
+  const { stdout, signal } = spawnSync(process.execPath, ['--input-type=module', '-e', look, `${'A'.repeat(7999)}a`], { encoding: 'utf8', timeout: 10_000 });
+  assert.deepEqual([signal, /^Google Play takes up to 30 characters/.test(stdout)], [null, true], stdout);
+  assert.match(says(textProblems('android', 'title', 'TRAIL MAPS')), /in capitals/);
 });
 
 test('a picture is known by what it has inside, and goes to the device of its size', () => {
@@ -446,6 +457,24 @@ test('a picture is taken for what it has inside, with a name that the panel give
   assert.match((await put('android', { language: 'en-US', field: 'icon', value: [all[0]] })).body.error, /512×512/, 'it has to be of its kind also when it is already here');
 });
 
+test('pictures that weigh little closed do not take all the memory of the panel when they are opened', async () => {
+  // Of one color, so they weigh nothing until then. The service and the container of the panel have 500MB.
+  const atOnce = async (many, size) => {
+    const picture = png(...size, { background: '#000000', alpha: true });
+    assert.ok(picture.length < 400_000, String(picture.length));
+    let most = 0;
+    const { arrayBuffers: before } = process.memoryUsage();
+    const watch = setInterval(() => (most = Math.max(most, process.memoryUsage().arrayBuffers - before)), 2);
+    const answers = await Promise.all(Array.from({ length: many }, () => bring('android', picture, 'tenInchScreenshots')));
+    clearInterval(watch);
+    assert.ok(answers.every(({ status }) => status === 200), answers.map(({ body }) => body.error).join());
+    return Math.round(most / 1e6);
+  };
+  // One that is huge isn't opened, and the ones that any iPad makes are opened one at a time: 23MB each.
+  const most = [await atOnce(3, [7680, 5461]), await atOnce(16, [2064, 2752])];
+  assert.ok(Math.max(...most) < 120, `${most.join('MB and ')}MB`);
+});
+
 test('the pictures of a store come through the Mac, and nobody else decides from where', async () => {
   const there = await read('android');
   const [{ key }] = there.store.languages['en-US'].pictures.phoneScreenshots;
@@ -490,7 +519,7 @@ test('a job publishes what there was when it was asked, and then it is no longer
 
   // Somebody goes on writing, and even takes that picture out, before the yes.
   good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: more maps' }, { language: 'en-US', field: 'phoneScreenshots', value: null }));
-  assert.equal((await ask('google-play-listing', { seen: mark })).status, 409);
+  assert.equal((await ask('google-play-listing', { seen: { listing: mark } })).status, 409);
   // What the store will have when it ends.
   Object.assign(google.languages['en-US'], { title: 'Trail: maps', pictures: { ...google.languages['en-US'].pictures, phoneScreenshots: [before[1], keep(shot(8, [1080, 1920]), 'sha256'), before[0]] } });
   good(await call('POST', `/api/runs/${run.id}/approve`));
@@ -519,9 +548,9 @@ test('a job publishes what there was when it was asked, and then it is no longer
 test('an ok to a list is only for that list, and a change that is published goes away', async () => {
   await read('ios');
   const { mark } = good(await put('ios', { language: 'es-MX', field: 'subtitle', value: 'Mapas' }));
-  assert.deepEqual([(await ask('app-store-listing', { seen: 'another one' })).body.changed], [true]);
+  assert.deepEqual([(await ask('app-store-listing', { seen: { listing: 'another one' } })).body.changed], [true]);
   apple.infos[1].names[1].subtitle = 'Mapas';
-  const { run } = good(await ask('app-store-listing', { seen: mark }));
+  const { run } = good(await ask('app-store-listing', { seen: { listing: mark } }));
   assert.equal((await ended(run.id)).status, 'ok');
   assert.equal(fs.readFileSync(taken('metadata/es-MX/subtitle.txt'), 'utf8'), 'Mapas');
   assert.deepEqual(JSON.parse(fs.readFileSync(taken('changes.json'), 'utf8')).version, { name: '2.4.0', open: 'all', named: true });
@@ -538,6 +567,25 @@ test('while another system of the app is in review, only its name has to wait', 
   good(await put('ios', { language: 'en-US', field: 'description', value: 'Run.' }, ...Object.entries({ name: 'Sentier', description: 'Courir.', keywords: 'carte', support_url: 'https://example.com/fr' }).map(([field, value]) => ({ language: 'fr-FR', field, value }))));
   const { run } = good(await ask('app-store-listing', {}, TOKEN));
   assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).changes.map(({ language, field }) => [language, field]), [['en-US', 'description']], 'nor does a language that it would have to be in');
+  await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('ios');
+  fill();
+  await read('ios');
+});
+
+test('what is said of a job is of the version that it changes, whatever came to the store after it', async () => {
+  const [live, next] = apple.versions;
+  apple.versions = [live];
+  await read('ios');
+  good(await put('ios', { language: 'en-US', field: 'promotional_text', value: 'Half price today' }));
+  const { run } = good(await ask('app-store-listing', {}, TOKEN));
+  const says = async () => written(approvalOf(run, (await call('GET', '/api/state')).body.apps.find((one) => one.id === 'trail')).facts[0].lines[0]);
+  assert.match(await says(), /^The new promotional text goes out on the App Store for everyone/);
+  // Somebody begins the next version, and the panel reads the store again.
+  apple.versions = [live, next];
+  await read('ios');
+  assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).version, { name: '2.3.0', open: 'always', named: true });
+  assert.match(await says(), /^The new promotional text goes out on the App Store for everyone/);
   await call('POST', `/api/runs/${run.id}/cancel`);
   await discard('ios');
   fill();
@@ -615,6 +663,20 @@ const cli = (args, text = '') =>
     child.stdin.end(text);
   });
 
+const HAS_TERMINAL = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0;
+/** The same with a person at the keyboard, who says yes to what it asks. */
+const atTerminal = (...args) => new Promise((resolve) => {
+  const child = spawn('script', ['-qec', [process.execPath, path.join(ROOT, 'bin/fastlane-gui'), ...args].map((part) => `'${part}'`).join(' '), '/dev/null'], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1', TERM: 'dumb' } });
+  let [out, said] = ['', false];
+  child.stdout.on('data', (data) => {
+    out += data;
+    if (said || !out.includes('[y/N]')) return;
+    said = true;
+    child.stdin.write('y\n');
+  });
+  child.on('close', (code) => resolve({ code, out }));
+});
+
 test('the command says what each store has, and changes it one field at a time', async () => {
   await read('android');
   await read('ios');
@@ -673,6 +735,40 @@ test('a listing goes to the folders of fastlane and comes back, and only what ch
   assert.deepEqual(Object.keys((await call('GET', LISTINGS)).body.stores.android.draft), ['en-US']);
 });
 
+test('a listing is read and left only inside of its folder, wherever that folder comes from', async () => {
+  await discard('android');
+  // git keeps links as they are, so they come with a clone.
+  const given = path.join(box, 'given');
+  const secret = write(path.join(box, 'secret.txt'), 'something that is not of the listing\n');
+  const link = (to, name) => {
+    fs.mkdirSync(path.dirname(path.join(given, name)), { recursive: true });
+    fs.symlinkSync(to, path.join(given, name));
+  };
+  write(path.join(given, 'fastlane/metadata/android/en-US/title.txt'), 'Trail: maps\n');
+  write(path.join(given, 'texts/short.txt'), 'Maps, saved\n');
+  link('../../../../texts/short.txt', 'fastlane/metadata/android/en-US/short_description.txt');
+  link(secret, 'fastlane/metadata/android/en-US/full_description.txt');
+  write(path.join(given, 'fastlane/metadata/android/en-US/images/phoneScreenshots/1.png'), shot(6, [1080, 1920]));
+  link(write(path.join(box, 'private.png'), shot(7, [1080, 1920])), 'fastlane/metadata/android/en-US/images/phoneScreenshots/2.png');
+  const { out } = await cli(['listing', 'trail', '--platform', 'android', '--import', given]);
+  const { draft } = (await call('GET', LISTINGS)).body.stores.android;
+  assert.deepEqual(Object.entries(draft['en-US']).map(([field, { value }]) => [field, value]).sort(), [['short_description', 'Maps, saved'], ['title', 'Trail: maps']], 'one that stays in the project is of the project');
+  assert.match(out, /These are links to out of that folder, so nobody read them: .*full_description\.txt, .*phoneScreenshots\/2\.png/);
+  await discard('android');
+
+  const [mine, folder] = [write(path.join(box, 'mine.txt'), 'something of mine\n'), path.join(box, 'leaves')];
+  fs.mkdirSync(folder);
+  fs.symlinkSync(mine, path.join(folder, '.fastlane-gui-listing.json'));
+  assert.equal((await cli(['listing', 'trail', '--platform', 'android', '--export', folder])).code, 0);
+  assert.equal(fs.readFileSync(mine, 'utf8'), 'something of mine\n');
+  // How each language is called comes from the panel, and it is a folder here.
+  const known = panel.store.listing('trail', 'android').data;
+  panel.store.saveListing('trail', 'android', { ...known, languages: { ...known.languages, '../../../../out': known.languages['en-US'] } });
+  assert.equal((await cli(['listing', 'trail', '--platform', 'android', '--export', path.join(box, 'a/b')])).code, 0);
+  assert.equal(fs.existsSync(path.join(box, 'out')), false);
+  await read('android');
+});
+
 test('asked from the command, it waits for a person and says what changes', async () => {
   good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: maps' }));
   const { code, out } = await cli(['run', 'trail', 'google-play-listing']);
@@ -683,6 +779,38 @@ test('asked from the command, it waits for a person and says what changes', asyn
   const [run] = (await call('GET', '/api/state')).body.active;
   assert.equal((await cli(['approve', run.id])).code, 3, 'and a program does not give it');
   await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('android');
+});
+
+test('a terminal has nothing to obey in the texts of a store', async () => {
+  // Whoever else has a hand in that listing writes it there.
+  google.languages['en-US'].full = 'Walk.\u001b[2J\u001b]0;owned\u0007';
+  await read('android');
+  const page = await cli(['listing', 'trail', '--platform', 'android', '--language', 'en-US']);
+  good(await put('android', { language: 'en-US', field: 'full_description', value: 'Run.' }));
+  const question = await cli(['run', 'trail', 'google-play-listing']);
+  for (const { out } of [page, question]) {
+    assert.match(out, /Walk\.\[2J\]0;owned/);
+    assert.doesNotMatch(out, /[\u001b\u0007]/);
+  }
+  for (const run of (await call('GET', '/api/state')).body.active) await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('android');
+  fill();
+  await read('android');
+});
+
+test('nobody is asked for a yes to changes that could not be brought', { skip: !HAS_TERMINAL && 'there is no terminal here' }, async () => {
+  good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: maps' }));
+  const { run } = good(await ask('google-play-listing', {}, TOKEN));
+  cut = /\/listing$/;
+  const failed = await atTerminal('approve', run.id);
+  cut = null;
+  assert.match(failed.out, /What it changes couldn't be brought, so nobody can say yes to it yet: Something failed in the panel/);
+  assert.doesNotMatch(failed.out, /Publish it\?/);
+  assert.equal((await call('GET', `/api/runs/${run.id}`)).body.run.status, 'waiting');
+  const { out } = await atTerminal('approve', run.id);
+  assert.match(out, /- Trail\s+\+ Trail: maps[\s\S]*Publish it\?/, 'and with them in front it goes on');
+  await ended(run.id);
   await discard('android');
 });
 

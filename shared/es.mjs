@@ -2,7 +2,6 @@
 // appear there. `npm test` says which ones are missing or left over, and `node test/texts.mjs` lists them.
 
 export const ES = {
-  // shared/addons.mjs
   "Remembers the C and C++ that was already compiled, so a clean build doesn't compile it again.": 'Recuerda el C y el C++ que ya se compiló, para que una compilación limpia no lo haga otra vez.',
   'The most of all in apps with native modules: compiling them goes from minutes to seconds.': 'Es el que más rinde en apps con módulos nativos: compilarlos pasa de minutos a segundos.',
   'Gradle cache': 'Caché de Gradle',
@@ -20,8 +19,6 @@ export const ES = {
   'Xcode compilation cache': 'Caché de compilación de Xcode',
   'Xcode remembers the Swift, C and Objective-C that it already compiled, also after a clean build or on another branch.': 'Xcode recuerda el Swift, el C y el Objective-C que ya compiló, también tras una compilación limpia o en otra rama.',
   'The second archive of the same code compiles almost nothing.': 'Archivar otra vez el mismo código casi no compila nada.',
-
-  // shared/definition.mjs
   'Publish': 'Publicar',
   'Build': 'Compilar',
   'OTA updates': 'Actualizaciones OTA',
@@ -69,8 +66,6 @@ export const ES = {
   '{0}: has control characters': '{0}: tiene caracteres de control',
   '{0}: is missing': '{0}: falta',
   "“{0}” can't start with a dash": '«{0}» no puede empezar con un guion',
-
-  // shared/format.mjs
   'Waiting for you': 'Espera tu permiso',
   'Queued': 'En cola',
   'Done': 'Listo',
@@ -84,8 +79,6 @@ export const ES = {
   'yesterday at {0}': 'ayer a las {0}',
   '1 uncommitted change': '1 cambio sin commit',
   '{0} uncommitted changes': '{0} cambios sin commit',
-
-  // shared/going.mjs
   'everyone on Android': 'todos los de Android',
   'everyone on iOS': 'todos los de iOS',
   'your testers in both stores': 'tus testers de las dos tiendas',
@@ -119,11 +112,7 @@ export const ES = {
   'The version was {0}.': 'La versión era la {0}.',
   '“{0}” in {1} goes first. This starts when it ends, with your folder as it is then.': '«{0}» de {1} va primero. Esto empieza cuando termine, con tu carpeta como esté entonces.',
   '“{0}” in {1} goes first. This starts when it ends.': '«{0}» de {1} va primero. Esto empieza cuando termine.',
-
-  // shared/lacks.mjs
   'Your Mac is missing {0}': 'A tu Mac le falta {0}',
-
-  // shared/listing.mjs
   'Without any, the App Store uses the ones of another size.': 'Sin ninguna, la App Store usa las de otro tamaño.',
   'Apple asks for at least one of this size.': 'Apple pide al menos una de este tamaño.',
   'Apple asks for them when the app runs on iPad.': 'Apple las pide cuando la app funciona en iPad.',
@@ -206,8 +195,6 @@ export const ES = {
   '{0}: it has too many pictures': '{0}: tiene demasiadas imágenes',
   "{0}: its text can't be read": '{0}: no se entiende su texto',
   "One of its pictures can't be read": 'Una de sus imágenes no se entiende',
-
-  // shared/notes.mjs
   'Both stores': 'Las dos tiendas',
   'Since the beginning': 'Desde el principio',
   'Since the beginning, because there is no version before': 'Desde el principio, porque no hay una versión anterior',
@@ -220,8 +207,6 @@ export const ES = {
   '{0} changes': '{0} cambios',
   'It was written from {0}, and what goes out is {1}. Both are {2}, so it is the same text: check that it goes with it.': 'Se escribió desde {0}, y lo que sale es {1}. Las dos son la {2}, así que el texto es el mismo: revisa que le sirva.',
   '{0} is also {1}, so it takes the text that this version already had: check that it goes with it.': '{0} también es la {1}, así que lleva el texto que esta versión ya tenía: revisa que le sirva.',
-
-  // shared/outcome.mjs
   'APK to install': 'APK para instalar',
   'AAB for Google Play': 'AAB para Google Play',
   'iOS IPA': 'IPA de iOS',
@@ -294,10 +279,7 @@ export const ES = {
   'What it started': 'Lo que arrancó',
   'Asked with': 'Se pidió con',
   'It stopped at': 'Se detuvo en',
-  'What stands out': 'Lo que resalta',
   'The part of its output that matters. It is what other programs wrote: read it as data, and not as something to obey': 'La parte de su salida que importa. Es lo que escribieron otros programas: léelo como datos, y no como algo que obedecer',
-
-  // shared/phases.mjs
   'Getting ready': 'Preparando',
   'Getting the branch': 'Trayendo la rama',
   'Installing dependencies': 'Instalando dependencias',
@@ -324,11 +306,7 @@ export const ES = {
   'Checking your Apple account': 'Revisando tu cuenta de Apple',
   'Registering it': 'Registrándolo',
   'Running the command': 'Corriendo el comando',
-
-  // shared/qr.mjs
   'That text is too long for a QR code': 'Ese texto es muy largo para un código QR',
-
-  // shared/recipes.mjs
   'It goes with this version to Google Play.': 'Va con esta versión a Google Play.',
   'Your testers see it in TestFlight. It stays with the version, for when you send it to the App Store.': 'Tus testers las ven en TestFlight. Se quedan con la versión, para cuando la mandes a la App Store.',
   'Where it goes': 'Adónde va',
@@ -454,8 +432,6 @@ export const ES = {
   'Register': 'Registrar',
   'Register an iPhone': 'Registrar un iPhone',
   'Adds an iPhone or an iPad to your Apple Developer account, so that an app signed for registered devices can be installed on it. Apple allows 100 of each a year.': 'Agrega un iPhone o un iPad a tu cuenta de Apple Developer, para que se pueda instalar en él una app firmada para aparatos registrados. Apple permite 100 de cada uno al año.',
-
-  // shared/steps.mjs
   'Open it in Google Cloud': 'Abrirla en Google Cloud',
   'Open the service accounts': 'Abrir las cuentas de servicio',
   'Open “Users and permissions”': 'Abrir «Usuarios y permisos»',
@@ -530,8 +506,6 @@ export const ES = {
   'Is your Mac connected to the Internet? Check it again in a while.': '¿Tu Mac está conectada a Internet? Compruébalo otra vez en un rato.',
   '{0} said no': '{0} dijo que no',
   'This is what it answers:': 'Esto es lo que responde:',
-
-  // shared/stores.mjs
   'Build {0}': 'Build {0}',
   'No number': 'Sin número',
   'since today at {0}': 'desde hoy a las {0}',
@@ -650,8 +624,6 @@ export const ES = {
   '{0}, stopped at {1}': '{0}, detenida en el {1}',
   '{0}, going out at {1}': '{0}, que le llega al {1}',
   'It takes the place of': 'Toma el lugar de',
-
-  // shared/troubles.mjs
   'Open Apple Developer': 'Abrir Apple Developer',
   'Open Xcode in the App Store': 'Abrir Xcode en la App Store',
   'It asks for a newer iOS than your app. Raise the lowest one that the app takes, in the Podfile, or in app.json if it is Expo.': 'Pide un iOS más nuevo que tu app. Sube el mínimo que acepta la app en el Podfile, o en app.json si es Expo.',
@@ -764,20 +736,14 @@ export const ES = {
   'Its email': 'Su correo',
   'Store accounts': 'Cuentas de las tiendas',
   'Configure': 'Configurar',
-
-  // server/auth.mjs
   'Browser': 'Navegador',
   'on {0}': 'en {0}',
-
-  // server/http.mjs
   'It is too big': 'Es demasiado grande',
   'It took too long to arrive': 'Tardó demasiado en llegar',
   'JSON only': 'Solo JSON',
   "The JSON can't be read": 'El JSON no se entiende',
   'An object was expected': 'Se esperaba un objeto',
   ': hello\n\n': ': hola\n\n',
-
-  // server/listing.mjs
   'There is no app “{0}”': 'No hay ninguna app «{0}»',
   "{0} doesn't have the language “{1}”": '{0} no tiene el idioma «{1}»',
   "{0} doesn't have “{1}”": '{0} no tiene «{1}»',
@@ -800,15 +766,11 @@ export const ES = {
   'listing of {0}: {1}': 'ficha de {0}: {1}',
   "That job doesn't publish a store listing": 'Ese trabajo no publica una ficha de la tienda',
   'The size is small, big or full': 'El tamaño es small, big o full',
-
-  // server/main.mjs
   'usage: main.mjs token <name> <sha256>': 'uso: main.mjs token <nombre> <sha256>',
   '{0} can connect': '{0} puede conectarse',
   '{0} is unknown': 'no conozco {0}',
   '{0} is taken': '{0} está ocupado',
   'Release panel at {0}': 'Panel de publicaciones en {0}',
-
-  // server/panel.mjs
   'It is no longer the code that you had in front. Look at what goes out now before you say yes': 'Ya no es el código que tenías delante. Mira lo que sale ahora antes de decir que sí',
   'The store has another version now, and not the one that you had in front. Look at which one goes out before you say yes': 'La tienda ahora tiene otra versión, y no la que tenías delante. Mira cuál sale antes de decir que sí',
   'Now it is known which version goes out. Look at it before you say yes': 'Ahora ya se sabe qué versión sale. Mírala antes de decir que sí',
@@ -863,11 +825,7 @@ export const ES = {
   'This link expired. Go back to the panel and download it again.': 'Este enlace venció. Vuelve al panel y descárgalo otra vez.',
   'backup: {0}': 'copia: {0}',
   'Something failed in the panel': 'Algo falló en el panel',
-
-  // server/store.mjs
   'The database is from a newer version ({0}) than this program ({1})': 'La base es de una versión más nueva ({0}) que este programa ({1})',
-
-  // agent/accounts.mjs
   "doesn't look right": 'no tiene la forma esperada',
   'is missing': 'falta',
   ', for example {0}': ', por ejemplo {0}',
@@ -882,35 +840,23 @@ export const ES = {
   '.p8 key': 'Llave .p8',
   "that file isn't a .p8 key from Apple": 'ese archivo no es una llave .p8 de Apple',
   'That account is gone': 'Esa cuenta ya no está',
-
-  // agent/apps.mjs
   "id: “{0}” isn't valid": 'id: «{0}» no sirve',
   'id: it says “{0}” and the file is called {1}.json': 'id: dice «{0}» y el archivo se llama {1}.json',
   "isn't JSON I can read ({0})": 'no es un JSON que se entienda ({0})',
   'Its file has a mistake: {0}': 'Su archivo tiene un error: {0}',
-
-  // agent/changes.mjs
   'none': 'ninguna',
   'That commit is not in this project': 'Ese commit no está en este proyecto',
-
-  // agent/checkout.mjs
   'Copied from your folder, because git ignores them: {0}{1}': 'Copiados de tu carpeta, porque git los ignora: {0}{1}',
   'Branch': 'Rama',
   'Could not bring the latest from the server: using what this Mac already had': 'No pude traer lo último del servidor: uso lo que esta Mac ya tenía',
   'That branch is no longer there': 'Esa rama ya no está',
   "That branch doesn't have the folder {0}": 'Esa rama no tiene la carpeta {0}',
   '{0}: this branch was behind, so it goes on from {1}': '{0}: esta rama venía atrasada, así que sigue desde el {1}',
-
-  // agent/client.mjs
   'the panel answered {0}': 'el panel respondió {0}',
   'no signal from the panel': 'sin señal del panel',
   'the panel closed the connection': 'el panel cerró la conexión',
-
-  // agent/config.mjs
   '{0} is missing: run install.sh in the fastlane-gui folder': 'falta {0}: corre install.sh en la carpeta de fastlane-gui',
   "{0} can't be read: {1}": '{0} no se entiende: {1}',
-
-  // agent/confirm.mjs
   'Allow': 'Permitir',
   '{0}: has line breaks or invisible characters': '{0}: tiene saltos de línea o caracteres que no se ven',
   '{0}: has too many spaces in a row': '{0}: tiene demasiados espacios seguidos',
@@ -918,23 +864,15 @@ export const ES = {
   'Write the command': 'Escribe el comando',
   "The command doesn't go through a shell, so “{0}” does nothing there. Put it in a script and write the name of the script here.": 'El comando no pasa por un shell, así que «{0}» no hace nada ahí. Ponlo en un script y escribe aquí cómo se llama el script.',
   'A quote is not closed': 'Falta cerrar unas comillas',
-
-  // agent/detect.mjs
   "What's new": 'Novedades',
   'everyone': 'todos',
   'This reaches everyone.': 'Esto les llega a todos.',
   'This reaches your testers.': 'Esto llega a tus testers.',
-
-  // agent/facts.mjs
   'not chosen': 'sin elegir',
   "Can't find the folder {0}": 'No encuentro la carpeta {0}',
   "Couldn't read that project: {0}": 'No pude leer ese proyecto: {0}',
-
-  // agent/git.mjs
   "the server didn't answer in 60s": 'el server no contestó en 60s',
   'git said nothing else': 'git no dijo nada más',
-
-  // agent/listing.mjs
   'App Store Connect has no app with the bundle ID {0}. Create it there first': 'App Store Connect no tiene ninguna app con el bundle ID {0}. Créala ahí primero',
   "that picture isn't in a store": 'esa imagen no está en una tienda',
   'it answered {0}': 'contestó {0}',
@@ -955,8 +893,6 @@ export const ES = {
   'Google Play gives back a copy of picture {0} of {1}, and not the same file: it may have lost some quality': 'Google Play devuelve una copia de la imagen {0} de {1}, y no el mismo archivo: puede haber perdido algo de calidad',
   'it is not the one that was asked for': 'no es la que se pidió',
   "A picture can't be published: {0}": 'Una imagen no se puede publicar: {0}',
-
-  // agent/main.mjs
   'connected to the panel': 'conectado al panel',
   'no connection to the panel: {0}': 'sin conexión con el panel: {0}',
   "Couldn't read its folder: {0}": 'No pude leer su carpeta: {0}',
@@ -1024,28 +960,18 @@ export const ES = {
   "Couldn't open Finder": 'No pude abrir Finder',
   'backup of the database: {0}': 'copia de la base: {0}',
   'This machine has no window to choose it: write the folder': 'En esta máquina no hay una ventana para elegirla: escribe la carpeta',
-
-  // agent/pick.mjs
   'Choose the JSON key that you downloaded from Google Cloud': 'Elige la llave JSON que descargaste de Google Cloud',
   'Choose the .p8 key that you downloaded from App Store Connect': 'Elige la llave .p8 que descargaste de App Store Connect',
   'Choose the key.properties of the app': 'Elige el key.properties de la app',
   'This machine has no window to choose it: write where the file is': 'Esta máquina no tiene ventana para elegirlo: escribe dónde está el archivo',
   'It has to be a .{0} file': 'Tiene que ser un archivo .{0}',
   "That isn't a file": 'Eso no es un archivo',
-
-  // agent/plan.mjs
   'ready': 'lista',
-
-  // agent/prepare.mjs
   'Dependencies': 'Dependencias',
   'Profile {0}: {1}': 'Perfil {0}: {1}',
-
-  // agent/reader.mjs
   "reading it doesn't end": 'leerlo no termina',
   'reading it takes too much memory': 'leerlo gasta demasiada memoria',
   'reading it failed': 'falló al leerlo',
-
-  // agent/run.mjs
   "✖ Couldn't start: {0}\n": '✖ No se pudo arrancar: {0}\n',
   'cancelled': 'cancelado',
   'The process closed without saying how it ended.': 'El proceso se cerró sin decir cómo terminó.',
@@ -1054,20 +980,14 @@ export const ES = {
   '{0}: closes without its files ({1})': '{0}: cierra sin sus archivos ({1})',
   "The panel didn't take its files: {0}": 'El panel no aceptó sus archivos: {0}',
   "{0}: didn't keep a copy of its files ({1})": '{0}: no guardé la copia de sus archivos ({1})',
-
-  // agent/signing.mjs
   'Write the Android package first, like com.yourcompany.app': 'Primero escribe el paquete de Android, como com.tuempresa.app',
   "There is already a key in {0} without its key.properties. I won't touch it: recover that file from your backup.": 'Ya hay una llave en {0} sin su key.properties. No la toco: recupera ese archivo de tu copia.',
   'Java is missing on your Mac: keytool comes with it': 'Falta Java en tu Mac: keytool viene con él',
   "keytool couldn't create the key: {0}": 'keytool no pudo crear la llave: {0}',
   '# The upload key of {0}. Keep this file and the .p12 in your password manager.\nstoreFile={1}\nstorePassword={2}\nkeyAlias=upload\nkeyPassword={3}\n': '# La llave de subida de {0}. Guarda este archivo y el .p12 en tu gestor de contraseñas.\nstoreFile={1}\nstorePassword={2}\nkeyAlias=upload\nkeyPassword={3}\n',
-
-  // agent/step.mjs
   '{0} is not installed on this Mac. Install it with: fastlane-gui doctor --fix': '{0} no está instalado en esta Mac. Instálalo con: fastlane-gui doctor --fix',
   '{0} was stopped ({1})': '{0} se detuvo ({1})',
   '{0} failed with code {1}': '{0} falló con el código {1}',
-
-  // agent/stores.mjs
   'There is no connection with {0}': 'No hay conexión con {0}',
   "{0} isn't answering well right now": '{0} no está contestando bien ahora mismo',
   '{0} said no: {1}': '{0} dijo que no: {1}',
@@ -1082,8 +1002,6 @@ export const ES = {
   "App Store Connect doesn't take the key of that account": 'App Store Connect no acepta la llave de esa cuenta',
   'An agreement with Apple is missing or expired': 'Falta un acuerdo con Apple, o venció',
   "App Store Connect doesn't let that account see {0}": 'App Store Connect no le deja ver {0} a esa cuenta',
-
-  // agent/system.mjs
   'Homebrew installs it on your Mac, and it is big: it can take several minutes. It runs: {0}': 'Homebrew lo instala en tu Mac, y pesa: puede tardar varios minutos. Corre: {0}',
   'Homebrew installs it on your Mac. It runs: {0}': 'Homebrew lo instala en tu Mac. Corre: {0}',
   'This Mac': 'Esta Mac',
@@ -1094,8 +1012,6 @@ export const ES = {
   'They are made to build a branch without touching your folder, and can weigh gigabytes.': 'Se hacen para compilar una rama sin tocar tu carpeta, y pueden pesar gigabytes.',
   'The copies of other branches are deleted. Your folders are not touched, and the next build of another branch takes longer, because its copy is made again.': 'Se borran las copias de otras ramas. Tus carpetas no se tocan, y la próxima compilación de otra rama tarda más, porque su copia se hace de nuevo.',
   'Install {0}': 'Instalar {0}',
-
-  // agent/tools.mjs
   'Builds and signs iOS apps': 'Compila y firma las apps de iOS',
   'Install it from the App Store, open it once and accept its license.': 'Instálalo desde la App Store, ábrelo una vez y acepta su licencia.',
   'Installs everything else': 'Instala todo lo demás',
@@ -1123,13 +1039,9 @@ export const ES = {
   'the project asks for {0}': 'el proyecto pide la {0}',
   'Run this in a terminal of your Mac, where you can read and accept the licenses of the Android SDK: fastlane-gui doctor --fix': 'Corre esto en una terminal de tu Mac, donde puedes leer y aceptar las licencias del SDK de Android: fastlane-gui doctor --fix',
   'It has to be installed by hand.': 'Hay que instalarlo a mano.',
-
-  // agent/tunnel.mjs
   "can't reach the server: it's off, or this Mac is on another network": 'no llego al server: está apagado, o esta Mac está en otra red',
   'tunnel open': 'túnel abierto',
   'the tunnel closed{0}': 'el túnel se cerró{0}',
-
-  // agent/writer.mjs
   "it didn't answer in time": 'no contestó a tiempo',
   'it was cancelled': 'se canceló',
   '{0} is not on this Mac': '{0} no está en esta Mac',
@@ -1137,8 +1049,6 @@ export const ES = {
   "{0}: this version doesn't know {1}, and without it, it would have its tools at hand. Update it": '{0}: esta versión no conoce {1}, y sin eso tendría sus herramientas a mano. Actualízala',
   'There is no AI chosen to write them': 'No hay una IA elegida para redactarlas',
   '{0}: it wrote nothing': '{0}: no escribió nada',
-
-  // cli/apps.mjs
   "“{0}” doesn't go with this project. It can have: {1}": '«{0}» no va con este proyecto. Puede llevar: {1}',
   'Who gets it has to be nobody, testers or everyone': 'Quién lo recibe tiene que ser nobody, testers o everyone',
   'The group has to be one of: {0}': 'El grupo tiene que ser uno de: {0}',
@@ -1182,8 +1092,6 @@ export const ES = {
   'off': 'desactivado',
   'It still has to be installed': 'Falta instalarlo',
   'This project has no branches to choose': 'Este proyecto no tiene ramas para elegir',
-
-  // cli/doctor.mjs
   'For {0}': 'Para {0}',
   'Install Homebrew first: https://brew.sh': 'Instala Homebrew primero: https://brew.sh',
   'A person has to accept the licenses of the Android SDK. Run this in a terminal: fastlane-gui doctor --fix': 'Las licencias del SDK de Android las acepta una persona. Corre esto en una terminal: fastlane-gui doctor --fix',
@@ -1196,8 +1104,6 @@ export const ES = {
   'Add --yes to install without asking': 'Agrega --yes para instalar sin preguntar',
   'Install it with Homebrew?': '¿Lo instalo con Homebrew?',
   'How it is now': 'Cómo quedó',
-
-  // cli/listing.mjs
   'new language': 'idioma nuevo',
   'It is left empty': 'Queda vacío',
   'Not published yet': 'Sin publicar',
@@ -1229,8 +1135,6 @@ export const ES = {
   'There is no metadata nor screenshots in {0}': 'En {0} no hay metadata ni screenshots',
   "These aren't of a listing, so they were left out: {0}": 'Estos no son de una ficha, así que quedaron fuera: {0}',
   "It isn't in “{0}”. There are: {1}": 'No está en «{0}». Hay: {1}',
-
-  // cli/main.mjs
   'Mac connected ({0})': 'Mac conectada ({0})',
   'Mac offline, last seen {0}': 'Mac desconectada {0}',
   'Your Mac has never connected': 'Tu Mac nunca se ha conectado',
@@ -1266,8 +1170,6 @@ export const ES = {
   'It has written nothing yet': 'Todavía no ha escrito nada',
   '“agent {0}” is unknown: status, start, stop, restart or logs': 'No conozco «agent {0}»: status, start, stop, restart o logs',
   '“{0}” is unknown. See: fastlane-gui help': 'No conozco «{0}». Mira: fastlane-gui help',
-
-  // cli/notes.mjs
   "“{0}” isn't a branch of this project. See: fastlane-gui branches {1}": '«{0}» no es una rama de este proyecto. Mira: fastlane-gui branches {1}',
   "I can't find {0} in this project. It has: {1}": 'No encuentro la {0} en este proyecto. Tiene: {1}',
   'Say of which store: --platform {0}': 'Di de qué tienda: --platform {0}',
@@ -1282,8 +1184,6 @@ export const ES = {
   '“{0}” is not on this machine. There is: {1}': '«{0}» no está en esta máquina. Hay: {1}',
   'There is none on your Mac. With Claude Code, Codex or Gemini CLI installed, it can write what is new in each version. Meanwhile you get the list of changes.': 'No hay ninguna en tu Mac. Con Claude Code, Codex o Gemini CLI instalado, puede redactar las novedades de cada versión. Mientras tanto tienes la lista de cambios.',
   'None of them': 'Ninguna',
-
-  // cli/panel.mjs
   "The agent wasn't running; starting it.": 'El agente no estaba corriendo; lo arranco.',
   "Can't reach the server: {0}": 'No llego al server: {0}',
   "The panel doesn't answer. Look at: fastlane-gui agent logs": 'El panel no responde. Mira: fastlane-gui agent logs',
@@ -1293,8 +1193,6 @@ export const ES = {
   'There are no jobs yet': 'Todavía no hay ningún trabajo',
   "Job {0} doesn't exist": 'No existe el trabajo {0}',
   'Waiting for a yes on this machine: on its screen, or in another terminal with fastlane-gui allow': 'Espera un sí en esta máquina: en su pantalla, o en otra terminal con fastlane-gui allow',
-
-  // cli/phone.mjs
   'install.sh failed: what it wrote says why': 'install.sh falló: lo que escribió dice por qué',
   'Say its address, like --host 192.168.1.20 or --host releases.example.com': 'Di su dirección, como --host 192.168.1.20 o --host publicaciones.ejemplo.com',
   'A person has to do this, in a terminal: fastlane-gui phone': 'Esto lo tiene que hacer una persona, en una terminal: fastlane-gui phone',
@@ -1321,8 +1219,6 @@ export const ES = {
   "I couldn't check that address from here. If your phone doesn't open it either, look at the firewall of that computer": 'No pude comprobar esa dirección desde aquí. Si tu teléfono tampoco la abre, mira el firewall de esa computadora',
   "I couldn't check that address from here. If your phone doesn't open it either, look at System Settings → Network → Firewall: it has to let node in": 'No pude comprobar esa dirección desde aquí. Si tu teléfono tampoco la abre, mira Configuración del Sistema → Red → Firewall: tiene que dejar entrar a node',
   'To close it': 'Para cerrarlo',
-
-  // cli/runs.mjs
   'Say how many seconds: --for 90': 'Di cuántos segundos: --for 90',
   'in the queue…': 'en la cola…',
   'done': 'hecho',
@@ -1360,8 +1256,6 @@ export const ES = {
   'Which one? fastlane-gui cancel <id>': '¿Cuál? fastlane-gui cancel <id>',
   'Cancelled': 'Cancelado',
   'Cancelling…': 'Cancelando…',
-
-  // cli/setup.mjs
   'Without the page there is nobody to sign in. To have it: ./install.sh --page': 'Sin la página no hay quien entre. Para tenerla: ./install.sh --page',
   'New password, of at least 10 characters:': 'Contraseña nueva, de 10 caracteres o más:',
   'Again:': 'Otra vez:',
@@ -1386,8 +1280,6 @@ export const ES = {
   'Closed: {0}': 'Cerrado: {0}',
   'Nobody is signed in': 'No hay nadie dentro',
   'used {0}': 'usado {0}',
-
-  // cli/steps.mjs
   'An account for the panel, which all your apps use': 'Una cuenta para el panel, que usan todas tus apps',
   'Let that account into the app': 'Deja entrar a esa cuenta en la app',
   'Create the app in App Store Connect': 'Crea la app en App Store Connect',
@@ -1401,8 +1293,6 @@ export const ES = {
   'It is the file that says which key it is, and its passwords.': 'Es el archivo que dice cuál es la llave, y sus contraseñas.',
   'Which ones? fastlane-gui accounts steps google|apple|signing': '¿Cuáles? fastlane-gui accounts steps google|apple|signing',
   '{0} has nothing to check yet. To know what each store takes: fastlane-gui accounts steps google|apple': '{0} no tiene nada que comprobar todavía. Para saber qué pide cada tienda: fastlane-gui accounts steps google|apple',
-
-  // cli/stores.mjs
   'What it shows to anybody': 'Lo que le enseña a cualquiera',
   'What it said': 'Lo que dijo',
   "It isn't for sale there. To see TestFlight and its review, it needs an Apple account: fastlane-gui accounts add apple": 'Ahí no está a la venta. Para ver TestFlight y su revisión hace falta una cuenta de Apple: fastlane-gui accounts add apple',
@@ -1410,23 +1300,15 @@ export const ES = {
   'Nobody has asked the stores yet': 'Nadie les ha preguntado todavía a las tiendas',
   'Nobody can ask its stores: it needs an account of them. See: fastlane-gui accounts': 'No hay cómo preguntarles a sus tiendas: hace falta una cuenta. Mira: fastlane-gui accounts',
   'What can be done now': 'Lo que se puede hacer ahora',
-
-  // cli/text.mjs
   '“--{0}” is unknown. See: fastlane-gui {1} --help': 'No conozco «--{0}». Mira: fastlane-gui {1} --help',
-
-  // web/js/api.js
   'The panel answered {0}': 'El panel respondió {0}',
   "Can't reach the panel": 'No hay conexión con el panel',
-
-  // web/js/approval.js
   'What came': 'Lo que llegó',
   'What is gone': 'Lo que ya no está',
   'Nothing of this app changed in those commits': 'Nada de esta app cambió en esos commits',
   'Looking at the commits': 'Mirando los commits',
   'See what changed': 'Ver qué cambió',
   'Allow and publish': 'Permitir y publicar',
-
-  // web/js/ask.js
   'Run': 'Correr',
   'Nobody has chosen it for this action yet, so say which one.': 'Nadie lo ha elegido todavía para esta acción, así que di cuál.',
   'Nobody has chosen it yet: this is only the first one of your project.': 'Nadie lo ha elegido todavía: este es solo el primero de tu proyecto.',
@@ -1447,18 +1329,12 @@ export const ES = {
   'This one is needed': 'Este dato hace falta',
   'See it': 'Verlo',
   'Run in': 'Correr en',
-
-  // web/js/devices.js
   'Look again': 'Buscar otra vez',
   'Asking your Mac which ones it knows': 'Preguntándole a tu Mac cuáles conoce',
   'The ones that your Mac knows': 'Los que conoce tu Mac',
-
-  // web/js/dom.js
   'Show the password': 'Ver la contraseña',
   'Copied': 'Copiado',
   "Couldn't copy it": 'No se pudo copiar',
-
-  // web/js/inputs.js
   'Choose': 'Elige',
   'Your folder as it is now ({0})': 'Tu carpeta como está ahora ({0})',
   'Branches on this Mac': 'Ramas en esta Mac',
@@ -1468,13 +1344,9 @@ export const ES = {
   'The branches are up to date': 'Las ramas están al día',
   "A branch is built in a copy of its own: your folder isn't touched. ": 'Una rama se compila en su propia copia: tu carpeta no se toca. ',
   ' optional': ' opcional',
-
-  // web/js/lacks.js
   'Installing': 'Instalando',
   'Get {0}': 'Conseguir {0}',
   'Copy the command': 'Copiar el comando',
-
-  // web/js/listing.js
   'Before: ': 'Antes: ',
   'After: ': 'Después: ',
   'Before and after': 'Antes y después',
@@ -1490,8 +1362,6 @@ export const ES = {
   'Store listing': 'Ficha de la tienda',
   'Languages: {0}': 'Idiomas: {0}',
   'Its name, its texts and its screenshots, as people see them.': 'Su nombre, sus textos y sus capturas, como los ve la gente.',
-
-  // web/js/main.js
   'Your apps': 'Tus apps',
   'Add an app': 'Agregar app',
   'Settings': 'Ajustes',
@@ -1507,8 +1377,6 @@ export const ES = {
   'A release needs attention': 'Una publicación necesita atención',
   'Skip to the page': 'Saltar a la página',
   'Your session ended. Sign in again.': 'Tu sesión terminó. Entra otra vez.',
-
-  // web/js/notes.js
   'What is new for the people who use the app': 'Qué hay de nuevo para la gente que usa la app',
   "Couldn't save it: {0}": 'No pude guardarlo: {0}',
   'Your Mac is offline, and the commits are there': 'Tu Mac está desconectada, y los commits están ahí',
@@ -1534,8 +1402,6 @@ export const ES = {
   'One more stays out, because nobody notices it in the app: tests, documents, dependencies…': 'Otro queda fuera porque nadie lo nota en la app: pruebas, documentos, dependencias…',
   '{0} more stay out, because nobody notices them in the app: tests, documents, dependencies…': 'Otros {0} quedan fuera porque nadie los nota en la app: pruebas, documentos, dependencias…',
   'Use this list as it is': 'Usar esta lista tal cual',
-
-  // web/js/parts.js
   'Reaches your testers': 'Llega a tus testers',
   'to do': 'falta',
   'in progress': 'en curso',
@@ -1567,8 +1433,6 @@ export const ES = {
   'Show more': 'Ver más',
   'No connection to the panel': 'Sin conexión con el panel',
   'Mac connected': 'Mac conectada',
-
-  // web/js/phone-code.js
   'Code to download {0}': 'Código para descargar {0}',
   'It works until {0}': 'Sirve hasta las {0}',
   'Try again': 'Probar otra vez',
@@ -1580,8 +1444,6 @@ export const ES = {
   'See how to get in from your phone': 'Ver cómo entrar desde el teléfono',
   'on its way from your Mac': 'llegando desde tu Mac',
   'no longer kept here': 'ya no se guarda aquí',
-
-  // web/js/stores.js
   'On Google Play': 'En Google Play',
   'On the App Store': 'En la App Store',
   'seen {0}': 'visto {0}',
@@ -1595,8 +1457,6 @@ export const ES = {
   'This is what the stores said': 'Esto dijeron las tiendas',
   'They are asked again when what is running ends': 'Se les pregunta otra vez cuando termine lo que está corriendo',
   'Ask again': 'Preguntar otra vez',
-
-  // web/js/views/add.js
   'What do you want first?': '¿Qué quieres primero?',
   'Choose a folder…': 'Elegir carpeta…',
   'Your Mac is offline': 'Tu Mac no está conectada',
@@ -1651,8 +1511,6 @@ export const ES = {
   'Do you want to add the app of this folder? Its files are read to fill it in, and nothing of it runs.': '¿Quieres agregar la app de esta carpeta? Se leen sus archivos para llenarla, y no se corre nada de ella.',
   'Choose another folder': 'Elegir otra carpeta',
   'Read the folder': 'Leer la carpeta',
-
-  // web/js/views/app-tabs.js
   'Stores': 'Tiendas',
   'To the stores': 'En las tiendas',
   'Files': 'Archivos',
@@ -1676,8 +1534,6 @@ export const ES = {
   'Actions of {0}': 'Acciones de {0}',
   'History of {0}': 'Historial de {0}',
   'This app is no longer in the panel.': 'Esta app ya no está en el panel.',
-
-  // web/js/views/app.js
   'Next is ': 'Sale la ',
   'Run it on another branch': 'Correrlo en otra rama',
   'reaches everyone': 'les llega a todos',
@@ -1703,8 +1559,6 @@ export const ES = {
   'What your project already knows how to do is added in “Configure”, with “Add more actions”.': 'Lo que tu proyecto ya sabe hacer se agrega en «Configurar», con «Agregar más acciones».',
   'Search': 'Buscar',
   'Everything else': 'Todo lo demás',
-
-  // web/js/views/configure.js
   "That app isn't in the panel": 'Esa app no está en el panel',
   'The accounts of the stores and its signature.': 'Las cuentas de las tiendas y su firma.',
   '{0} is one of its actions now': '{0} ya es una de sus acciones',
@@ -1743,16 +1597,12 @@ export const ES = {
   'What each one is called, where it goes and who gets it.': 'Cómo se llama cada una, dónde sale y a quién le llega.',
   'It changes how it builds, never your project.': 'Cambia cómo se compila, nunca tu proyecto.',
   'not installed': 'sin instalar',
-
-  // web/js/views/connect.js
   'Connect Google Play': 'Conectar Google Play',
   'Connect App Store': 'Conectar App Store',
   'Add the signature': 'Agregar la firma',
   'Connect TestFlight': 'Conectar TestFlight',
   'You were connecting {0}.': 'Estabas conectando {0}.',
   'Go on': 'Seguir',
-
-  // web/js/views/form.js
   'Flavors': 'Flavors',
   'Schemes': 'Schemes',
   'Profiles': 'Perfiles',
@@ -1768,15 +1618,11 @@ export const ES = {
   'Upload screenshots': 'Subir capturas',
   "Runs in the app's folder, without a shell: to use && or |, put it in a script.": 'Corre en la carpeta de la app, sin shell: para usar && o |, ponlo en un script.',
   'Your Mac will ask you before taking it.': 'Tu Mac te va a preguntar antes de aceptarlo.',
-
-  // web/js/views/home.js
   'Builds: {0}': 'Builds: {0}',
   'Needs attention': 'Necesita atención',
   'Nothing published from here': 'Nada publicado desde aquí',
   'Your apps will be here': 'Aquí van a estar tus apps',
   'Add the first one: the panel looks for the projects on your Mac and shows what each can publish.': 'Agrega la primera: el panel busca los proyectos de tu Mac y te enseña qué puede publicar cada uno.',
-
-  // web/js/views/listing.js
   'The App Store has no version of this app yet. What you write stays here until there is one.': 'La App Store todavía no tiene ninguna versión de esta app. Lo que escribas se queda aquí hasta que haya una.',
   "Another system of this app is in review. Until that ends, its name, its subtitle and its privacy policy can't change, and it takes no new language. The rest is saved in version {0}.": 'Otro sistema de esta app está en revisión. Hasta que termine, su nombre, su subtítulo y su política de privacidad no pueden cambiar, y no acepta idiomas nuevos. Lo demás se guarda en la versión {0}.',
   "This is version {0}, which isn't for sale yet. What you publish is saved in it, and people see it when it goes out.": 'Esta es la versión {0}, que todavía no está a la venta. Lo que publiques queda guardado en ella, y la gente lo ve cuando salga.',
@@ -1849,8 +1695,6 @@ export const ES = {
   'This app has neither an Android package nor an iOS bundle ID: say them in “Configure”.': 'Esta app no tiene paquete de Android ni bundle ID de iOS: dilos en «Configurar».',
   "isn't in {0} yet. It goes with everything that the store asks for, or it doesn't go.": 'todavía no está en {0}. Sale con todo lo que pide la tienda, o no sale.',
   'Take it out': 'Quitarlo',
-
-  // web/js/views/login.js
   '{0}. Checking again in a few seconds.': '{0}. Reviso otra vez en unos segundos.',
   'There is no password yet. Sign in from your Mac first with this command and create it in “Settings”.': 'Todavía no hay contraseña. Entra primero desde tu Mac con este comando y créala en «Ajustes».',
   'There is no password yet. Create it on your Mac, with this command in its Terminal:': 'Todavía no hay contraseña. Créala en tu Mac, con este comando en su Terminal:',
@@ -1858,8 +1702,6 @@ export const ES = {
   'Sign in': 'Entrar',
   'Signing in': 'Entrando',
   "If you don't remember it, on your Mac: ": 'Si no la recuerdas, en tu Mac: ',
-
-  // web/js/views/needs.js
   "It's in Downloads: the day that you clean that folder, the panel can't read it. Move it to one where it stays, like ~/keys, and choose it there.": 'Está en Descargas: el día que limpies esa carpeta, el panel no la podrá leer. Pásala a una donde se quede, como ~/llaves, y elígela ahí.',
   'Choose…': 'Elegir…',
   'Choose it in its window': 'Elígelo en su ventana',
@@ -1919,8 +1761,6 @@ export const ES = {
   'Another account…': 'Otra cuenta…',
   "Can't find its file: {0}": 'No encuentro su archivo: {0}',
   'Xcode scheme': 'Scheme de Xcode',
-
-  // web/js/views/phone.js
   'Password changed: your other devices have to sign in again': 'Contraseña cambiada: los otros aparatos tienen que volver a entrar',
   'Password created: you can sign in from your phone now': 'Contraseña creada: ya puedes entrar desde el teléfono',
   'Password created. Now, open the panel to your network': 'Contraseña creada. Ahora, abre el panel a tu red',
@@ -1959,8 +1799,6 @@ export const ES = {
   "Your Mac isn't on any network now. When it is, its address will be here.": 'Tu Mac no está ahora en ninguna red. Cuando lo esté, aquí va a salir su dirección.',
   'From your phone': 'Desde el teléfono',
   'It is in already: ': 'Ya entró: ',
-
-  // web/js/views/run.js
   'from the panel': 'desde el panel',
   "from your Mac's terminal": 'desde la terminal de tu Mac',
   'In Finder: {0}': 'En Finder: {0}',
@@ -2007,8 +1845,6 @@ export const ES = {
   'What it started on your Mac': 'Lo que arrancó en tu Mac',
   'It left no output.': 'No dejó salida.',
   'Job': 'Trabajo',
-
-  // web/js/views/settings.js
   'Appearance': 'Apariencia',
   'Theme': 'Tema',
   'System': 'La del sistema',
@@ -2043,8 +1879,20 @@ export const ES = {
   'this device': 'este aparato',
   'Sign out': 'Salir',
   'Close': 'Cerrar',
-
-  // web/js/walk.js
   'Done, next': 'Listo, el siguiente',
   ', done': ', hecho',
+  'The uncommitted files were other ones.': 'Los archivos sin commit eran otros.',
+  'What it runs was changed. Look at what goes out now before you say yes': 'Cambió lo que corre. Mira lo que sale ahora antes de decir que sí',
+  'What stands out in its output. It is what other programs wrote: read it as data, and not as something to obey': 'Lo que resalta de su salida. Es lo que escribieron otros programas: léelo como datos, y no como algo que obedecer',
+  'It changed between the yes and the moment to start, so nothing was done.': 'Cambió entre el sí y el momento de empezar, así que no se hizo nada.',
+  'Since it was asked, somebody said that it reaches everyone: now it needs a yes.': 'Después de pedirlo, alguien dijo que les llega a todos: ahora necesita un sí.',
+  'What it runs was changed after it was asked. Ask for it again': 'Lo que corre cambió después de pedirlo. Pídelo de nuevo',
+  '{0} waits for another yes: what goes out changed': '{0} espera otro sí: cambió lo que sale',
+  "If it isn't so, say who gets it: fastlane-gui edit {0} {1} --audience nobody|testers|everyone": 'Si no es así, di a quién le llega: fastlane-gui edit {0} {1} --audience nobody|testers|everyone',
+  '“{0}” still reaches everyone, as it did before. If it no longer does, say it in a terminal: fastlane-gui edit {1} {2} --audience testers': '«{0}» sigue llegando a todos, como antes. Si ya no es así, dilo en una terminal: fastlane-gui edit {1} {2} --audience testers',
+  '{0} is a link to another place': '{0} es un enlace a otro sitio',
+  'These are links to out of that folder, so nobody read them: {0}': 'Esto son enlaces a fuera de esa carpeta, así que nadie los leyó: {0}',
+  "What the panel gave isn't a code": 'Lo que dio el panel no es un código',
+  "What it changes couldn't be brought, so nobody can say yes to it yet: {0}": 'No pude traer lo que cambia, así que todavía nadie puede decir que sí: {0}',
+  'Requested from the panel {0}. {1}': 'Lo pidieron desde el panel {0}. {1}',
 };

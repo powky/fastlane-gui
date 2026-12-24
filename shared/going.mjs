@@ -126,6 +126,7 @@ export function movedOf(asked, now) {
   if (!sameCommit(then.commit, code.commit)) out.push({ text: `The code was ${A}.`, data: [[then.commit?.slice(0, 7), then.subject].filter(Boolean).join(' ')] });
   if (then.changes !== undefined && code.changes !== undefined) {
     if (then.changes !== code.changes) out.push({ text: then.changes ? `It had ${uncommitted(then.changes)}.` : 'Everything was committed.' });
+    else if (then.which && code.which && then.which !== code.which) out.push({ text: 'The uncommitted files were other ones.' });
     else if (then.mark && code.mark && then.mark !== code.mark) out.push({ text: 'What is not committed was touched after that.' });
   }
   const [before, version] = [asked.versions?.version, now.versions?.version];
@@ -134,11 +135,39 @@ export function movedOf(asked, now) {
 }
 
 /**
- * What tells one look at the code from another. A yes goes with the one of the code that was in front of whoever gives it:
- * a page that was asleep can be showing the one of an hour ago. That a file that already went uncommitted was touched again
- * doesn't count here: with one that changes all the time, like a log, nobody could ever say yes.
+ * What tells one look at the code from another: its whole commit, because the first letters of two can be the same, and
+ * which files go without one. That a file that already went uncommitted was touched again doesn't count here: with one that
+ * changes all the time, like a log, nobody could ever say yes.
  */
-export const stampOf = (code) => (code ? [code.branch, code.commit?.slice(0, 7), code.changes ?? '?', ...(code.files ?? [])].join('\n') : '');
+export const stampOf = (code) => (code ? [code.branch, code.commit, code.changes ?? '?', code.which ?? (code.files ?? []).join('\n')].join('\n') : '');
+
+/** Whether the code is still what somebody said yes to. What wasn't known then isn't compared. */
+export const isStill = (then, now) => !then?.commit || stampOf(then) === stampOf(then.changes === undefined && now ? { branch: now.branch, commit: now.commit } : now);
+
+/** What is run when an action is launched, as it is written in a terminal. In the page it already comes like that. */
+export const runsOf = (action) => [action.command].flat().join(' ');
+
+/**
+ * What is in front of whoever says yes, in parts. It goes back with the yes: a page that was asleep can be showing the one
+ * of an hour ago. Each part is compared on its own, so what else a yes has to be tied to goes here as one more, with what
+ * to say when it changed. The `version` is of what takes one further in a store: '' when nobody knows which one it is.
+ */
+export const seenOf = (app, action, inputs, { code = codeOf(app, inputs) } = {}) => ({
+  code: takesCode(app, action) ? stampOf(code) : '', runs: runsOf(action), version: isStep(action) ? versionThatGoes(app.stores, action.recipe, inputs) : '',
+});
+const LOOK_AGAIN = {
+  code: 'It is no longer the code that you had in front. Look at what goes out now before you say yes',
+  runs: 'What it runs was changed. Look at what goes out now before you say yes',
+  version: 'The store has another version now, and not the one that you had in front. Look at which one goes out before you say yes',
+};
+const NOW_KNOWN = 'Now it is known which version goes out. Look at it before you say yes';
+const NOBODY_KNOWS = "The store can't be asked now, so it isn't known which version goes out. Look at that before you say yes";
+/** Why a yes to what was `seen` isn't good for what there is `now`, or null. A part without words of its own stops it too. */
+export function lookAgain(seen, now) {
+  const part = Object.keys(now).find((one) => seen[one] !== now[one]);
+  if (part === 'version' && !(seen.version && now.version)) return now.version ? NOW_KNOWN : NOBODY_KNOWS;
+  return part ? LOOK_AGAIN[part] ?? LOOK_AGAIN.code : null;
+}
 
 /**
  * The job of `active` that goes before another one, or null: one that is running, or that was in the queue before it. The Mac
@@ -171,6 +200,8 @@ export function aheadOf({ id = null, place, stores = [], takes }, active, nameOf
 export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   const action = app?.actions.find((one) => one.id === run.action) ?? null;
   const { asked } = run;
+  // What a listing does depends on how its version was when it was asked: that one is what its job changes.
+  const then = asked?.open ? { ...app, listing: { ...app?.listing, [run.platform]: { open: asked.open } } } : app;
   const ofBranch = Boolean(run.inputs?.branch);
   const takes = takesCode(app, action);
   const code = !takes ? null : (app && codeOf(app, run.inputs)) ?? asked?.git ?? null;
@@ -179,7 +210,7 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   return {
     facts: [
       // What only talks to a store doesn't go by the folder: its sentence says what it does, with its answers.
-      takes ? versionFact(versions, run) : action && fact('what', 'What it does', sentenceOf(app, action, run.inputs)),
+      takes ? versionFact(versions, run) : action && fact('what', 'What it does', sentenceOf(then, action, run.inputs)),
       code && fact('code', 'Code', asIs([code.branch, code.commit?.slice(0, 7)].filter(Boolean).join(' · '), 'mono'), asIs(code.subject, 'sub')),
       code && looseFact(code),
       ...textFacts(action, run.inputs),
@@ -188,7 +219,6 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
     moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : step && asked?.goes && versionThatGoes(app.stores, action.recipe, run.inputs) !== versionName(asked.goes) ? [{ text: `The version was ${A}.`, data: [versionName(asked.goes)] }] : [],
     commit: asked?.git && code && !sameCommit(asked.git.commit, code.commit) ? code.commit : null,
     ahead: aheadOf({ id: run.id, place: run.place, stores: asked?.stores, takes: takes && !ofBranch }, active, nameOf),
-    // Of what takes a version further in a store, what is in front is that version: '' when nobody knows which one it is.
-    seen: takes ? stampOf(app && codeOf(app, run.inputs)) : step ? versionThatGoes(app.stores, action.recipe, run.inputs) : '',
+    seen: action ? seenOf(app, action, run.inputs) : {},
   };
 }
