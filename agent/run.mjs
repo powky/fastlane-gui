@@ -6,11 +6,13 @@
 //                           /code         its exit code, once it ends
 //                           /files/       what it left (AAB, APK, IPA), until the panel has it
 //                           /out/         where a recipe leaves its files
+//                           /result.json  what it wants to say of what it did: its numbers, and a sentence
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { summaryFrom } from '../shared/outcome.mjs';
 import { PhaseTracker, phasesOf, troubleIn } from '../shared/phases.mjs';
 import { expand, writeFile } from './config.mjs';
 import { versionsOf } from './facts.mjs';
@@ -115,7 +117,7 @@ export class Run {
     const out = fs.openSync(this.output, 'a', 0o600);
     try {
       const child = spawn('/bin/bash', ['-c', WRAPPER, 'fastlane-gui', ...argv], {
-        cwd, env: { ...env, FASTLANE_GUI_CODE: this.codeFile, FASTLANE_GUI_RUN: run.id }, detached: true, stdio: ['ignore', out, out],
+        cwd, env: { ...env, FASTLANE_GUI_CODE: this.codeFile, FASTLANE_GUI_RUN: run.id, ...(result ? {} : { FASTLANE_GUI_RESULT: this.said }) }, detached: true, stdio: ['ignore', out, out],
       });
       child.on('error', (error) => {
         fs.appendFileSync(this.output, `✖ Couldn't start: ${error.message}\n`);
@@ -274,14 +276,41 @@ export class Run {
     this.tracker.finish(status);
     const size = this.size();
     const error = status === 'failed' ? troubleIn(this.clean(Math.max(0, size - 200_000), size).toString('utf8')) : status === 'interrupted' ? 'The process closed without saying how it ended.' : null;
-    if (status === 'ok' && this.info.resultFile && fs.existsSync(this.info.resultFile)) this.onResult(this.info.app, JSON.parse(fs.readFileSync(this.info.resultFile, 'utf8')), this.info.folder);
+    const left = status === 'ok' ? this.left() : null;
+    // Only the numbers of our own lanes are worth remembering: the ones of the project say theirs in its files.
+    if (left && this.info.resultFile) this.onResult(this.info.app, left, this.info.folder);
     const after = versionsOf({ versions: this.info.versions }, this.last(this.info.app), this.info.workdir ?? expand(this.info.folder));
     // A number that went out from the copy of a branch counts for your folder too, or the next one would repeat it.
     if (status === 'ok') for (const platform of this.info.bring ?? []) if (Number.isSafeInteger(after[platform])) raiseVersion(expand(this.info.folder), this.info.versions[platform], after[platform]);
-    this.info.result = { status, exitCode: code, endedAt, error, phases: this.tracker.list(), artifacts: status === 'ok' ? await this.keepFiles() : [], after };
+    this.info.result = { status, exitCode: code, endedAt, error, phases: this.tracker.list(), artifacts: status === 'ok' ? await this.keepFiles() : [], after, summary: this.sentence(left?.summary) };
     this.info.stage = 'finishing';
     this.save();
     this.onEnd(this);
+  }
+
+  /** Where a lane or a script of the project can leave a sentence about what it did. */
+  get said() {
+    return path.join(this.dir, 'result.json');
+  }
+
+  /** What it left written of what it did, or null. A lane of the project can write it too, and get it wrong. */
+  left() {
+    const text = readText(this.info.resultFile ?? this.said);
+    if (!text) return null;
+    try {
+      const value = JSON.parse(text);
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) return value;
+    } catch {
+      /* said below */
+    }
+    this.log(`${this.id}: what it left in result.json can't be read`);
+    return null;
+  }
+
+  /** The sentence of its lane, without its secrets either. */
+  sentence(given) {
+    const cover = (text) => (typeof text === 'string' ? mask(Buffer.from(text), this.secrets).toString('utf8') : null);
+    return summaryFrom(given && typeof given === 'object' ? Object.fromEntries(Object.entries(given).map(([id, text]) => [id, cover(text)])) : cover(given));
   }
 
   /** Takes what the run left. Copies on the Mac's disk are instant and take no space until the next build changes them. */

@@ -84,6 +84,11 @@ const MIGRATIONS = [
     PRIMARY KEY (app, version, platform)
   );
   `,
+  // What a job has to say when it ends: the sentence that its lane left, and what an AI thinks of why it failed.
+  `
+  ALTER TABLE runs ADD COLUMN summary TEXT;
+  ALTER TABLE runs ADD COLUMN explanation TEXT;
+  `,
 ];
 
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -95,14 +100,14 @@ const KEEP_NOTES = 100;
 
 const RUN_COLUMNS =
   'id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, approved_at, started_at, ended_at, ' +
-  'exit_code, cancel_requested, command, phases, note, bumps, before, after, git, estimate_ms, error, log_size';
+  'exit_code, cancel_requested, command, phases, note, bumps, before, after, git, estimate_ms, error, log_size, summary, explanation';
 
 /** Fields a run can change, by their name outside the database. */
 const RUN_FIELDS = {
   status: 'status', approvedAt: 'approved_at', startedAt: 'started_at', endedAt: 'ended_at', exitCode: 'exit_code', cancelRequested: 'cancel_requested',
-  command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error',
+  command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error', summary: 'summary', explanation: 'explanation',
 };
-const RUN_JSON = new Set(['phases', 'before', 'after', 'git']);
+const RUN_JSON = new Set(['phases', 'before', 'after', 'git', 'summary', 'explanation']);
 
 export class Store {
   constructor(file, { now = Date.now } = {}) {
@@ -457,5 +462,7 @@ function readRun(row) {
     estimateMs: row.estimate_ms,
     error: row.error,
     logSize: row.log_size,
+    summary: parse(row.summary),
+    explanation: parse(row.explanation),
   };
 }

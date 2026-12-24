@@ -563,6 +563,7 @@ export const ES = {
   "✖ Couldn't start: {0}\n": '✖ No se pudo arrancar: {0}\n',
   'cancelled': 'cancelado',
   'The process closed without saying how it ended.': 'El proceso se cerró sin decir cómo terminó.',
+  "{0}: what it left in result.json can't be read": '{0}: lo que dejó en result.json no se entiende',
   '\n— Cancelled from the panel —\n': '\n— Cancelado desde el panel —\n',
   '{0}: closes without its files ({1})': '{0}: cierra sin sus archivos ({1})',
   "The panel didn't take its files: {0}": 'El panel no aceptó sus archivos: {0}',

@@ -261,7 +261,8 @@ export class Agent {
       queue: this.config.queue,
       grace: this.config.grace,
       last: (app) => this.last(app),
-      onResult: (app, values, folder) => this.remember(app, values, folder),
+      // Its numbers and nothing else: what is allowed on this Mac is only said by a person.
+      onResult: (app, { android, ios }, folder) => this.remember(app, { android, ios }, folder),
       onEnd: () => {
         this.log(`${id} ended: ${run.info.result.status}`);
         this.putBack(run);
