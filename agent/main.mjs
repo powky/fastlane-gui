@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
-import { setLanguage, setMachine, t } from '../shared/i18n.mjs';
+import { LANGUAGES, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
@@ -22,8 +22,9 @@ import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.
 import { sha256File } from './files.mjs';
 import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
 import { planRun, shell } from './plan.mjs';
-import { requestFor } from './prompt.mjs';
+import { requestFor, requestToExplain } from './prompt.mjs';
 import { Reader } from './reader.mjs';
+import { mask, secretsOf } from './redact.mjs';
 import { putBack } from './rescue.mjs';
 import { Run } from './run.mjs';
 import { createSigning } from './signing.mjs';
@@ -45,6 +46,8 @@ const HARMLESS = /\.(aab|apk|ipa|zip)$/;
 /** How long a question of the panel can take, with somebody answering on this Mac. The panel waits a bit longer. */
 const PATIENCE = 110_000;
 const MAX_COMMANDS = 5;
+/** An explanation is read on a phone, by somebody in the middle of something. */
+const MOST_EXPLANATION = 1200;
 /** After a «No», how long the panel has to wait to ask again: insisting is how somebody gets a tired yes. */
 const AFTER_A_NO = 30_000;
 
@@ -354,7 +357,7 @@ export class Agent {
 
   // ── what the panel asks ───────────────────────────────────────────────────
 
-  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer }) {
+  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer, failed }) {
     const ends = Date.now() + PATIENCE;
     let body;
     try {
@@ -373,6 +376,7 @@ export class Agent {
         branch: () => this.branch(app, branch),
         changes: () => this.inTurn(() => this.changes(app, { platform, branch, since, runs })).then(brief),
         write: () => this.write(app, { platform, branch, since, runs, how, language }),
+        explain: () => this.explain(app, { failed, language }),
         ai: () => this.chooseAi(writer),
         look: () => this.look().then(() => ({ ok: true })),
         sync: () => this.sync().then(() => ({ ok: true })),
@@ -528,6 +532,29 @@ export class Agent {
       });
       const text = await writeNotes(chosen === 'own' ? this.config.aiCommand : chosen, request, { env: this.env, max, signal: this.writing.signal, folder: path.join(this.base, 'tmp') });
       return { ...brief(found), text, writer: label };
+    } catch (error) {
+      throw Object.assign(new DefinitionError(error.message), error.signIn ? { signIn: error.signIn } : {});
+    } finally {
+      this.writing = null;
+    }
+  }
+
+  /**
+   * What the AI of this Mac thinks of a failure: { text, writer }. It runs nothing, here or in the panel. The output comes
+   * already without secrets, and what this Mac knows of now is covered again.
+   */
+  async explain(id, { failed, language = null }) {
+    const { chosen, label } = this.ai();
+    if (!label) throw new DefinitionError('There is no AI on this Mac to ask');
+    if (this.writing) throw new DefinitionError('Another text is being written: wait for it to end');
+    this.writing = new AbortController();
+    try {
+      const app = this.apps.get(id);
+      const secrets = app ? secretsOf(expand(app.folder), app.setup?.signing ? [expand(app.setup.signing)] : []) : [];
+      const said = Object.fromEntries(['name', 'kind', 'label', 'command', 'step', 'error', 'output'].map((name) => [name, typeof failed?.[name] === 'string' ? mask(Buffer.from(failed[name].slice(0, 100_000)), secrets).toString('utf8') : null]));
+      if (!said.error && !said.output) throw new Error('It left nothing to read');
+      const request = requestToExplain({ ...said, language: Object.hasOwn(LANGUAGES, language ?? '') ? language : this.config.language, max: MOST_EXPLANATION });
+      return { text: await writeNotes(chosen === 'own' ? this.config.aiCommand : chosen, request, { env: this.env, max: MOST_EXPLANATION, signal: this.writing.signal, folder: path.join(this.base, 'tmp') }), writer: label };
     } catch (error) {
       throw Object.assign(new DefinitionError(error.message), error.signIn ? { signIn: error.signIn } : {});
     } finally {
