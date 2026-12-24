@@ -201,8 +201,10 @@ test('why a lane stopped goes in its own words, unless it is something that is k
   assert.equal(stopped('A. B', 'Uno solo.').what, 'Uno solo');
   assert.equal(stopped('A', 'La 2.3.0 (58) no sirve. Haz otra.').what, 'La 2.3.0 (58) no sirve');
   setLanguage('en');
-  // The known ones have a button, and what passed by in the output is not the reason when there is one.
-  assert.equal(stopped("Google Play doesn't know com.example.trail yet. The first version is uploaded by hand.", 'x').id, 'google-first');
+  // With a button, when it is something that is known, and whatever else passed by in the output is not the reason.
+  const first = stopped("Google Play doesn't know com.example.trail yet. The first version is uploaded by hand.", 'x');
+  assert.deepEqual([first.id, first.own, first.what], ['google-first', true, "Google Play doesn't know com.example.trail yet"]);
+  assert.ok(waysOf(first, { app }).some((way) => way.url === 'https://play.google.com/console'));
   assert.equal(stopped('It has no icon', 'x', { error: 'npm error network read ECONNRESET\n[!] It has no icon' }).what, 'It has no icon');
 });
 

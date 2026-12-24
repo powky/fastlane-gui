@@ -74,7 +74,7 @@ const PODS = [
   [/required a higher minimum deployment target/, { todo: 'It asks for a newer iOS than your app. Raise the lowest one that the app takes, in the Podfile, or in app.json if it is Expo.' }],
   [/None of your spec sources contain a spec|Unable to find a specification/, { todo: 'The list of libraries of your Mac may be an old one. This brings the latest:', ways: [{ command: 'pod repo update' }] }],
   [/^In snapshot \(Podfile\.lock\)/, { todo: 'Podfile.lock keeps an older one. In the folder of the Podfile, run “pod update” with the name of that library.' }],
-  [/(?:)/, { todo: 'Two libraries ask for different versions of it. Look for the ones that go together, and update both.' }],
+  [/(?:)/, { todo: 'Its output says who asks for which version. Look for ones that go together, and update them.' }],
 ];
 
 /**
@@ -85,7 +85,8 @@ const PODS = [
  */
 export const TROUBLES = [
   {
-    id: 'disk', when: /No space left on device|\bENOSPC\b/, what: 'Your Mac ran out of space',
+    // Linux says ENOSPC too when it can't watch any more files, and then there is room to spare.
+    id: 'disk', when: /No space left on device|\bENOSPC\b(?!: System limit)/, what: 'Your Mac ran out of space',
     todo: 'A build takes several gigabytes. The copies of other branches can go: the panel makes them again when it needs them.', ways: [{ mac: 'free-space', command: 'fastlane-gui clean' }],
   },
   // Without it Apple refuses everything, and then Xcode also says that it finds no profiles and no certificates.
@@ -165,7 +166,7 @@ export const TROUBLES = [
     todo: 'Write it in the .env that the project reads, on your Mac and never in a chat. If it comes from your terminal, run this after writing it there:', ways: [{ command: 'fastlane-gui agent restart' }],
   },
 
-  { id: 'xcode-account', when: /\bNo Accounts?(?:: Add a new account| for Team\b| with App Store Connect Access|$)/, what: 'Xcode has no Apple account open, and that is the one that signs', todo: 'On your Mac, open Xcode → Settings → Accounts and sign in with the account of your team. Then run this again.' },
+  { id: 'xcode-account', when: /\bNo Accounts?(?:: Add a new account| for Team\b| with App Store Connect Access|$)/, what: 'The Apple account that signs is not open in Xcode', todo: 'On your Mac, open Xcode → Settings → Accounts and sign in with the account of your team. Then run this again.' },
   {
     id: 'apple-devices', when: /has no devices from which to generate a provisioning profile/, what: 'Your Apple team has no registered devices, and Apple asks for one to sign like this',
     todo: 'Connect an iPhone to your Mac with Xcode open, or write its identifier in Apple Developer.', ways: [{ label: DEVELOPER, url: 'https://developer.apple.com/account/resources/devices/list' }],
@@ -200,8 +201,8 @@ export const TROUBLES = [
     todo: 'Turn it on there, wait a few minutes and run this again.', ways: [{ label: 'Open Google Cloud', url: 'https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com' }],
   },
   {
-    id: 'google-access', when: /Google Play (?:doesn't let that account into|no deja entrar a) |Google Api Error: .*(?:does not have permission|insufficient permissions)/, what: "Google Play doesn't let that account into this app",
-    todo: 'Invite its email in Play Console → Users and permissions, to this app and with “Release apps to testing tracks”. Then check it from here.', ways: [{ email: 'google' }, { label: 'Open Play Console', url: 'https://play.google.com/console/users-and-permissions' }, { recipe: 'google-play-status', label: 'Check it' }],
+    id: 'google-access', when: /Google Play (?:doesn't let that account into|no deja entrar a) |Google Api Error: .*(?:does not have permission|insufficient permissions)/, what: "Google Play doesn't give that account permission for this",
+    todo: 'In Play Console → Users and permissions, invite its email to this app with “Release apps to testing tracks”, or with the permission of production if it goes there. Then check it from here.', ways: [{ email: 'google' }, { label: 'Open Play Console', url: 'https://play.google.com/console/users-and-permissions' }, { recipe: 'google-play-status', label: 'Check it' }],
   },
   { id: 'old-xcode', when: /SDK version issue\. This app was built with the /i, what: 'Apple no longer takes apps built with this version of Xcode', todo: 'Update it, open it once and run this again.', ways: [XCODE] },
   {
@@ -210,8 +211,13 @@ export const TROUBLES = [
   },
 
   {
-    id: 'gradle-memory', passes: true, when: /Gradle build daemon (?:disappeared unexpectedly|has been stopped)|JVM garbage collector is thrashing|\bjava\.lang\.OutOfMemoryError\b|GC overhead limit exceeded|JVM heap space is exhausted/, what: 'Gradle ran out of memory',
+    id: 'gradle-memory', passes: true, when: /JVM garbage collector is thrashing|\bjava\.lang\.OutOfMemoryError\b|GC overhead limit exceeded|JVM heap space is exhausted/, what: 'Gradle ran out of memory',
     todo: 'The next time it starts from zero, and it usually goes well. If this comes back, give it more.', ways: [{ addon: 'gradle-memory' }],
+  },
+  // It doesn't say why. Being short of memory is the usual reason, and not the only one.
+  {
+    id: 'gradle-gone', passes: true, when: /Gradle build daemon disappeared unexpectedly/, what: 'Gradle closed in the middle of the job',
+    todo: 'It is usually because there was little memory left. The next time it starts from zero, and it usually goes well. If this comes back, give it more.', ways: [{ addon: 'gradle-memory' }],
   },
   { id: 'gradle-busy', passes: true, when: /Timeout waiting to lock .+ It is currently in use by another/, what: 'Another Gradle was using the same files', todo: 'Let the other one end, or close Android Studio, and run this again.' },
   { id: 'store-down', passes: true, except: 'tests', when: /\bServer error got 5\d\d\b|Google Api Error: .*(?:Internal error encountered|service is currently unavailable)/, what: 'Something failed in the store, and not here', todo: 'Give it a few minutes and run this again.' },
@@ -261,6 +267,8 @@ export function troubleOf(text, { folder = null, group = null } = {}) {
   return { id, what, todo, ways, passes, inProject, detail: null, ...say?.(found, short, folder) };
 }
 
+const NOTHING = { id: null, todo: null, ways: [], passes: false, inProject: false, detail: null };
+
 /**
  * What to say of a job that failed: the same as `troubleOf`, and `known`. When it isn't known, that is what it says, and
  * where it stopped. When `own`, they are the words of its lane, already in the language of whoever looks. `recent` are the
@@ -270,22 +278,22 @@ export function failureOf(run, app = null, recent = []) {
   // When its lane says why it stopped, that is the reason, whatever else passed by in the output.
   const reason = run.summary && `[!] ${run.summary.en ?? inWords(run.summary)}`;
   const known = troubleOf(reason ?? run.error, { folder: app?.folder, group: run.group });
+  if (reason) {
+    const words = inWords(run.summary);
+    const [, first = words.replace(/\.$/, ''), rest = null] = /^(.+?)\.\s+(?=[\p{Lu}“«'])(.+)$/u.exec(words) ?? [];
+    // They say more than what is known here in general, which has the buttons. Ours name the page of the app where some of
+    // them are solved.
+    return { ...NOTHING, id: known?.id ?? null, passes: known?.passes ?? false, inProject: known?.inProject ?? false, known: true, own: true, what: first, todo: rest, ways: known?.ways ?? (/in 'Edit'/.test(reason) ? [{ page: 'configure' }] : []) };
+  }
   const [missing] = known?.ways.flatMap(({ install }) => install ?? []) ?? [];
   if (missing && recent.some((one) => [`install-${missing}`, 'install-missing'].includes(one.action) && one.status === 'ok' && one.endedAt > run.endedAt)) {
     return { ...known, known: true, what: 'What it was missing is on your Mac now', todo: 'Run this again.', ways: [], passes: true, detail: null };
   }
   if (known) return { ...known, known: true };
-  const nothing = { id: null, todo: null, ways: [], passes: false, inProject: false, detail: null };
-  if (reason) {
-    const words = inWords(run.summary);
-    const [, first = words.replace(/\.$/, ''), rest = null] = /^(.+?)\.\s+(?=[\p{Lu}“«'])(.+)$/u.exec(words) ?? [];
-    // Ours name the page of the app where it is solved.
-    return { ...nothing, known: true, own: true, what: first, todo: rest, ways: /in 'Edit'/.test(reason) ? [{ page: 'configure' }] : [] };
-  }
   // Something that never got to start says why in our own words.
-  if (!run.logSize) return { ...nothing, known: true, what: run.error ?? "It didn't start, and it left nothing written" };
+  if (!run.logSize) return { ...NOTHING, known: true, what: run.error ?? "It didn't start, and it left nothing written" };
   const step = run.phases.find((phase) => phase.state === 'failed')?.label;
-  return { ...nothing, known: false, what: step ? `It stopped at “${step}”, and I don't know why` : "It failed, and I don't know why" };
+  return { ...NOTHING, known: false, what: step ? `It stopped at “${step}”, and I don't know why` : "It failed, and I don't know why" };
 }
 
 /** Which of those lines tell what happened, so that whoever shortens an output doesn't leave them out. */

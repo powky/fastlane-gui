@@ -27,7 +27,7 @@ const CASES = {
       ['npm error code ENOSPC\nnpm error syscall write\nnpm error errno ENOSPC\nnpm error nospc Invalid response body while trying to fetch https://registry.npmjs.org/typescript-eslint: ENOSPC: no space left on device, write\nnpm error nospc There appears to be insufficient space on your system to finish.', /ran out of space/],
       ["❌  error: unable to open output file '/Users/you/Library/Developer/Xcode/DerivedData/Trail/App.pcm': 'No space left on device'", /ran out of space/],
     ],
-    not: 'warning: only 12.1GB left on the device\n[!] The app takes more space than the last one',
+    not: ['warning: only 12.1GB left on the device\n[!] The app takes more space than the last one', "Error: ENOSPC: System limit for number of file watchers reached, watch '/home/you/dev/trail/src'"],
   },
   'apple-agreement': {
     is: [
@@ -59,6 +59,7 @@ const CASES = {
       [wrong('Gradle requires JVM 17 or later to run. Your build is currently configured to use JVM 8.'), /needs Java 17 or newer/],
       [wrong("Execution failed for task ':app:compileReleaseJavaWithJavac'.", '> error: invalid source release: 21'), /needs Java 21 or newer/],
       [wrong("Execution failed for task ':gradle-plugin:compileKotlin'.", '> Cannot find a Java installation on your machine (Mac OS X 26.1 aarch64) matching: {languageVersion=17, vendor=any vendor, implementation=vendor-specific, nativeImageCapable=false}. Toolchain download repositories have not been configured.'), /asks for Java 17/],
+      [wrong("Could not determine the dependencies of task ':app:compileReleaseKotlin'.", '> No matching toolchains found for requested specification: {languageVersion=17, vendor=any, implementation=vendor-specific} for MAC_OS on aarch64.'), /asks for Java 17/, 'brew install openjdk@17'],
       ["ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.\n\nPlease set the JAVA_HOME variable in your environment to match the\nlocation of your Java installation.", /Java is missing/],
     ],
     not: 'warning: [options] source value 8 is obsolete and will be removed in a future release\nerror: warnings found and -Werror specified',
@@ -105,7 +106,8 @@ const CASES = {
       ['[!] CocoaPods could not find compatible versions for pod "JitsiWebRTC":\n  In Podfile:\n    react-native-webrtc (from `../node_modules/react-native-webrtc`) was resolved to 1.106.1, which depends on\n      JitsiWebRTC (~> 106.0.0)\n\nSpecs satisfying the `JitsiWebRTC (~> 106.0.0)` dependency were found, but they required a higher minimum deployment target.', /“JitsiWebRTC”/, null, /newer iOS/],
       ['[!] CocoaPods could not find compatible versions for pod "GTMSessionFetcher/Core":\n  In snapshot (Podfile.lock):\n    GTMSessionFetcher/Core (< 3.0, = 2.3.0, >= 1.1, >= 1.5)\n\n  In Podfile:\n    GTMSessionFetcher/Core (>= 3.1)', /“GTMSessionFetcher\/Core”/, null, /pod update/],
       ['[!] CocoaPods could not find compatible versions for pod "ExampleKit":\n  In Podfile:\n    ExampleKit (= 6.7.1)\n\nNone of your spec sources contain a spec satisfying the dependency: `ExampleKit (= 6.7.1)`.\n\nYou have either:\n * out-of-date source repos which you can update with `pod repo update` or with `pod install --repo-update`.', /“ExampleKit”/, 'pod repo update'],
-      ['[!] CocoaPods could not find compatible versions for pod "KakaoSDKCommon":\n  In Podfile:\n    kakao-login (from `../node_modules/kakao-login`) was resolved to 5.4.2, which depends on\n      KakaoSDKCommon (= 2.22.0)\n\n    kakao-share (from `../node_modules/kakao-share`) was resolved to 1.0.12, which depends on\n      KakaoSDKCommon (= 2.11.1)', /“KakaoSDKCommon”/, null, /Two libraries/],
+      ['[!] CocoaPods could not find compatible versions for pod "KakaoSDKCommon":\n  In Podfile:\n    kakao-login (from `../node_modules/kakao-login`) was resolved to 5.4.2, which depends on\n      KakaoSDKCommon (= 2.22.0)\n\n    kakao-share (from `../node_modules/kakao-share`) was resolved to 1.0.12, which depends on\n      KakaoSDKCommon (= 2.11.1)', /“KakaoSDKCommon”/, null, /who asks for which version/],
+      ['[!] CocoaPods could not find compatible versions for pod "ExampleKit":\n  In Podfile:\n    ExampleKit (~> 7.0)\n\nThere are only pre-release versions available satisfying the following requirements:\n\n\t\'ExampleKit\', \'~> 7.0\'', /“ExampleKit”/, null, /who asks for which version/],
     ],
     not: '[!] Invalid `Podfile` file: undefined method `foo\' for Pod.\n #  from /Users/you/dev/trail/ios/Podfile:12',
   },
@@ -158,8 +160,9 @@ const CASES = {
   },
   'xcode-account': {
     is: [
-      [`error: No Accounts: Add a new account in Accounts settings. (in target 'Trail' from project 'Trail')\nerror: No profiles for 'com.example.trail' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'com.example.trail'. (in target 'Trail' from project 'Trail')\n** ARCHIVE FAILED **`, /no Apple account open/],
-      ['error: exportArchive: No Accounts\n\nerror: exportArchive: No profiles for \'com.example.trail\' were found\n\n** EXPORT FAILED **', /no Apple account open/],
+      [`error: No Accounts: Add a new account in Accounts settings. (in target 'Trail' from project 'Trail')\nerror: No profiles for 'com.example.trail' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'com.example.trail'. (in target 'Trail' from project 'Trail')\n** ARCHIVE FAILED **`, /account that signs is not open/],
+      ['error: exportArchive: No Accounts\n\nerror: exportArchive: No profiles for \'com.example.trail\' were found\n\n** EXPORT FAILED **', /account that signs is not open/],
+      ['error: No Account for Team "AB12CD34EF". Add a new account in Accounts settings or verify that your accounts have valid credentials.', /account that signs is not open/],
     ],
     not: 'error: No Accounts were imported from the file of tests',
   },
@@ -183,6 +186,7 @@ const CASES = {
     is: [
       ['error: exportArchive No signing certificate "iOS Distribution" found\n  No "iOS Distribution" signing certificate matching team ID "AB12CD34EF" with a private key was found.\n** EXPORT FAILED **', /no certificate or no profile/],
       ['Error (Xcode): Provisioning profile "Trail App Store" doesn\'t include the aps-environment entitlement. Profile qualification is using entitlement definitions that may be out of date.', /no certificate or no profile/],
+      ['error: "Trail" requires a provisioning profile with the Push Notifications feature. Select a provisioning profile in the Signing & Capabilities editor.', /no certificate or no profile/],
     ],
     not: 'error: No profile picture was found for the user of the tests',
   },
@@ -224,7 +228,7 @@ const CASES = {
     is: [['[!] Google Api Error: accessNotConfigured: Google Play Android Developer API has not been used in project 232570559421 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/androidpublisher.googleapis.com/overview?project=232570559421 then retry.', /API of Google Play is off/]],
     not: '[!] Google Sheets API has not been used in project 1 before or it is disabled.',
   },
-  'google-access': { is: [['[!] Google Api Error: Invalid request - The caller does not have permission', /doesn't let that account/]], not: 'Error: The caller does not have permission' },
+  'google-access': { is: [['[!] Google Api Error: Invalid request - The caller does not have permission', /doesn't give that account permission/]], not: 'Error: The caller does not have permission' },
   'old-xcode': {
     is: [['[!] Error uploading ipa file: \n [Application Loader Error Output]: Validation failed (409) SDK version issue. This app was built with the iOS 18.2 SDK. All iOS and iPadOS apps must be built with the iOS 26 SDK or later, included in Xcode 26 or later, in order to be uploaded to App Store Connect or submitted for distribution.', /no longer takes apps built with this version of Xcode/]],
     not: '[!] Error uploading ipa file: Validation failed (409) The app references non-public selectors in Payload/Trail.app/Trail: _isKeyDown',
@@ -235,12 +239,12 @@ const CASES = {
   },
   'gradle-memory': {
     is: [
-      [wrong('Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)'), /ran out of memory/],
       [wrong('Gradle build daemon has been stopped: since the JVM garbage collector is thrashing'), /ran out of memory/],
       [wrong("Execution failed for task ':app:mergeExtDexRelease'.", '> A failure occurred while executing com.android.build.gradle.internal.tasks.DexMergingTaskDelegate').replace('FAILURE', 'ERROR: D8: java.lang.OutOfMemoryError: Java heap space\n\nFAILURE'), /ran out of memory/],
     ],
-    not: 'warning: the memory of the device is low\nerror: another thing',
+    not: ['warning: the memory of the device is low\nerror: another thing', wrong('Gradle build daemon has been stopped: stop command received')],
   },
+  'gradle-gone': { is: [[wrong('Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)'), /closed in the middle/]], not: wrong('Gradle build daemon has been stopped: stop command received') },
   'gradle-busy': {
     is: [[wrong('Could not create service of type TaskHistoryRepository using TaskExecutionServices.createTaskHistoryRepository().', '> Timeout waiting to lock journal cache (/Users/you/.gradle/caches/journal-1). It is currently in use by another Gradle instance.', '  Owner PID: 10437', '  Our PID: 28659'), /Another Gradle/]],
     not: 'error: the database is locked by another process',
