@@ -592,6 +592,9 @@ export const ES = {
   'Install what is missing': 'Instalar lo que falta',
   'Every program that your apps need and is not on this Mac.': 'Todos los programas que tus apps necesitan y no están en esta Mac.',
   'Homebrew installs them on your Mac, one after another. Several can take many minutes.': 'Homebrew los instala en tu Mac, uno tras otro. Varios pueden tardar muchos minutos.',
+  'Delete the copies of other branches': 'Borrar las copias de otras ramas',
+  'They are made to build a branch without touching your folder, and can weigh gigabytes.': 'Se hacen para compilar una rama sin tocar tu carpeta, y pueden pesar gigabytes.',
+  'Your folders are not touched. The next build of another branch takes longer, because its copy is made again.': 'Tus carpetas no se tocan. La próxima compilación de otra rama tarda más, porque su copia se hace de nuevo.',
   'Install {0}': 'Instalar {0}',
 
   // agent/tools.mjs
@@ -716,6 +719,8 @@ export const ES = {
   '“{0}” is unknown: {1}': 'No conozco «{0}»: {1}',
   "I don't know where the fastlane-gui folder is. Run its install.sh once": 'No sé dónde está la carpeta de fastlane-gui. Corre su install.sh una vez',
   '{0} failed: what it wrote says why': '{0} falló: lo que escribió dice por qué',
+  '{0} free again: the copies of {1} are gone': '{0} libres otra vez: ya no están las copias de {1}',
+  'There were no copies of other branches to delete': 'No había copias de otras ramas que borrar',
   'Something is being built in the one of {0}: it stays': 'Se está compilando algo en la de {0}: se queda',
   'Deleted: {0}, {1}': 'Borré: {0}, {1}',
   'There are no copies of other branches': 'No hay copias de otras ramas',
@@ -831,6 +836,7 @@ export const ES = {
   "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.": 'Tu Mac no está conectada: esto queda en la cola y empieza cuando vuelva, si es en menos de 12h.',
   'Cancel': 'Cancelar',
   'Publish to everyone': 'Publicar para todos',
+  'Delete them': 'Borrarlas',
   'Install': 'Instalar',
 
   // web/js/dom.js

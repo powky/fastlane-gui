@@ -153,7 +153,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
         h('div', { class: 'ask-side' }, asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
         texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text))),
       h('p', { class: 'problem', role: 'alert' }),
-      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : app.system ? 'Install' : verb)),
+      h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone ? 'Publish to everyone' : !app.system ? verb : action.id === 'free-space' ? 'Delete them' : 'Install')),
     ),
     () => notes.forEach((box) => box.save()),
   );
