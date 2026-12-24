@@ -143,7 +143,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   if (lastSeen) Object.assign(agent, JSON.parse(lastSeen));
   setLanguage(store.setting('language'));
   agent.platform = store.setting('platform') ?? 'darwin';
-  const answers = new StoreAnswers({ store, agent, accounts: () => accounts(), announce: (id) => announceApp(id), now, moment });
+  const storeAnswers = new StoreAnswers({ store, agent, accounts: () => accounts(), announce: (id) => announceApp(id), now, moment });
 
   // ── what the web sees ─────────────────────────────────────────────────────
 
@@ -169,7 +169,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       addons: facts.addons ?? [],
       notes: store.notes(app.id, facts.versions?.version),
       olderNotes: store.olderNotes(app.id, facts.versions?.version),
-      stores: answers.view(app),
+      stores: storeAnswers.view(app),
       keys: d.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, need: k.need, ok: status.get(k.id)?.ok ?? false, missing: status.get(k.id)?.missing ?? [] })),
       actions: d.actions.map((a) => ({
         id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsFor(d, a, facts.options ?? {}), audience: a.audience,
@@ -516,7 +516,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     store.updateRun(run.id, { endedAt: now(), note: null, ...changes, phases });
     store.packLog(run.id);
     const ended = announceRun(store.run(run.id));
-    answers.ended(ended);
+    storeAnswers.ended(ended);
     return ended;
   }
 
@@ -686,8 +686,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const body = await readJson(req);
       return changesFor(id, { ...body, how: body.how === 'list' ? 'list' : 'ai' });
     }],
-    ['GET', `/api/apps/${APP}/stores`, 'user', ({ params: [id] }) => answers.look(appIn(id))],
-    ['POST', `/api/apps/${APP}/stores`, 'user', ({ params: [id] }) => answers.ask(appIn(id))],
+    ['GET', `/api/apps/${APP}/stores`, 'user', ({ params: [id] }) => storeAnswers.look(appIn(id))],
+    ['POST', `/api/apps/${APP}/stores`, 'user', ({ params: [id] }) => storeAnswers.ask(appIn(id))],
     ['POST', '/api/ai', 'user', async ({ req }) => agent.ask('ai', { writer: String((await readJson(req)).id ?? '').slice(0, 40) })],
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
     ['GET', '/api/devices', 'user', () => agent.ask('devices')],
@@ -896,7 +896,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     },
     close() {
       clearInterval(minute);
-      answers.close();
+      storeAnswers.close();
       browsers.close();
       macs.close();
       store.close();
