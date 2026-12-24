@@ -18,9 +18,25 @@ export function listen(work) {
   listeners.add(work);
   return () => listeners.delete(work);
 }
-const tell = (change) => {
+const deliver = (change) => {
   for (const work of [...listeners]) work(change);
 };
+
+// A button that is drawn again under a finger loses its press: what comes in the middle of one waits for it. A long one is
+// somebody who selects a text or drags something, and nothing waits for them.
+let press = null;
+const late = [];
+const tell = (change) => (press ? late.push(change) : deliver(change));
+function hold(time) {
+  clearTimeout(press);
+  press = setTimeout(() => {
+    press = null;
+    late.splice(0).forEach(deliver);
+  }, time);
+}
+addEventListener('pointerdown', ({ button }) => button === 0 && hold(1000), true);
+// The click comes right after it, and on a phone not in the same moment.
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => press && hold(120), true);
 
 export const appOf = (id) => S.apps.find((app) => app.id === id) ?? (S.mac?.id === id ? S.mac : null);
 /** What the panel answers and what it tells everybody travel apart: this waits, a little, until the page knows it too. */
