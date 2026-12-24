@@ -46,8 +46,8 @@ rescue StandardError => e
   case [e.message, (e.body if e.respond_to?(:body))].compact.join(" ")
   when /package not found/i
     stop!(
-      "Google Play doesn't know #{app} yet. The first version is uploaded by hand in Play Console; from then on, its page can be changed from here.",
-      "Google Play todavía no conoce #{app}. La primera versión se sube a mano en Play Console; desde entonces su página se puede cambiar desde aquí."
+      "Google Play doesn't know #{app} yet. The first version is uploaded by hand in Play Console; from then on, its listing can be changed from here.",
+      "Google Play todavía no conoce #{app}. La primera versión se sube a mano en Play Console; desde entonces su ficha se puede cambiar desde aquí."
     )
   when /changes_already_in_review|already have changes in review/i
     stop!(
@@ -56,8 +56,8 @@ rescue StandardError => e
     )
   when /permission|forbidden|unauthorized/i
     stop!(
-      "Google Play doesn't let that account change the page of #{app}. In Play Console → Users and permissions, give its email 'Manage store presence' for this app.",
-      "Google Play no deja que esa cuenta cambie la página de #{app}. En Play Console → Usuarios y permisos, dale a su correo «Gestionar la presencia en Play Store» en esta app."
+      "Google Play doesn't let that account change the listing of #{app}. In Play Console → Users and permissions, give its email 'Manage store presence' for this app.",
+      "Google Play no deja que esa cuenta cambie la ficha de #{app}. En Play Console → Usuarios y permisos, dale a su correo «Gestionar la presencia en Play Store» en esta app."
     )
   else
     raise
@@ -241,9 +241,7 @@ platform :ios do
   desc "What changed in the page of the app in the App Store: its texts and its screenshots"
   lane :app_store_listing do |options|
     settings(options)
-    apple = settings["apple"] || stop!("The Apple account is missing: choose it in 'Edit'", "Falta la cuenta de Apple: elígela en «Editar»")
-    stop!("Can't find the App Store Connect key in #{apple['key']}", "No encuentro la llave de App Store Connect en #{apple['key']}") unless File.file?(apple["key"].to_s)
-    app_store_connect_api_key(key_id: apple["keyId"], issuer_id: apple["issuerId"], key_filepath: apple["key"])
+    apple_key
     heading("Looking at the App Store", "Mirando la App Store")
     bundle = listing_changes["app"]
     app = Spaceship::ConnectAPI::App.find(bundle) || stop!("App Store Connect has no app with the bundle ID #{bundle}. Create it there first.", "App Store Connect no tiene ninguna app con el bundle ID #{bundle}. Créala ahí primero.")
@@ -302,8 +300,8 @@ platform :ios do
     # fastlane tells some of these with an error of its own, that has the one of Apple inside.
     raise unless e.message.match?(/forbidden for security reasons|does not allow this request/i)
     stop!(
-      "That App Store Connect key can't change the page of an app. Make another one with the role 'App Manager', in App Store Connect → Users and Access → Integrations.",
-      "Esa llave de App Store Connect no puede cambiar la página de una app. Haz otra con el rol «App Manager», en App Store Connect → Usuarios y acceso → Integraciones."
+      "That App Store Connect key can't change the listing of an app. Make another one with the role 'App Manager', in App Store Connect → Users and Access → Integrations.",
+      "Esa llave de App Store Connect no puede cambiar la ficha de una app. Haz otra con el rol «App Manager», en App Store Connect → Usuarios y acceso → Integraciones."
     )
   end
 end
