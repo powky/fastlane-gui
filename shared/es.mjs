@@ -1190,6 +1190,7 @@ export const ES = {
   '{0} has neither an Android package nor an iOS bundle ID: fastlane-gui edit {1} --android <package>': '{0} no tiene paquete de Android ni bundle ID de iOS: fastlane-gui edit {1} --android <paquete>',
   "{0} doesn't go there. It goes to: {1}": '{0} no va ahí. Va a: {1}',
   'Only one store at a time: {0}': 'Una sola tienda a la vez: {0}',
+  '“{0}” is of {1}': '«{0}» es de {1}',
   'This app has no account of {0} connected. To connect it: fastlane-gui edit {1} --{2} <account>': 'Esta app no tiene conectada una cuenta de {0}. Para conectarla: fastlane-gui edit {1} --{2} <cuenta>',
   'Reading {0}. With many languages it takes a while.': 'Leyendo {0}. Con muchos idiomas tarda un rato.',
   "Couldn't read {0}, so this is what it had {1}: {2}": 'No pude leer {0}, así que esto es lo que tenía {1}: {2}',

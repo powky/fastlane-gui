@@ -90,7 +90,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   // ── what it says ───────────────────────────────────────────────────────────
 
   const lead = h('p', { class: 'lead', id: 'question-lead', 'aria-live': 'polite' });
-  const refused = h('div', { class: 'refused' });
+  const refused = h('div', { class: 'refused', role: 'status' });
   const facts = h('div', { class: 'told' });
   const none = h('span', { class: 'none wait' }, NO_NOTES);
   const summary = h('span', { class: 'main' });
@@ -128,9 +128,13 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     none.hidden = !box || box.writing || notes.required || Boolean(box.text.trim());
   }
 
+  let warned = null;
   /** What a store said that would stop it. It doesn't stop anybody here: since then it can have changed. */
   function drawRefusals() {
     const all = refusalsOf(now.stores, action);
+    const told = JSON.stringify(all.map(({ platform, title, at }) => [platform, title, at]));
+    if (told === warned) return;
+    warned = told;
     refused.hidden = !all.length;
     swap(refused, all.map((one) => refusalNote(now, action, one)));
   }
@@ -144,8 +148,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const line = (input) => {
       const isCode = input.type === 'branch';
       const option = input.options.find((one) => one.value === values[input.id]);
-      const folder = isCode && !option && (now.git?.branch ? raw(now.git.branch) : t('Your folder as it is now'));
-      const said = folder || (option && (isCode || option.label === option.value ? raw(option.label) : t(option.label)));
+      const folder = isCode && !option && (now.git?.branch ? raw(now.git.branch) : 'Your folder as it is now');
+      const said = folder || (option && (isCode || option.label === option.value ? raw(option.label) : option.label));
       // On its own, the name of a branch could be of anything.
       const plain = own.has(input.id) || (isCode && (behind.length > 1 || !now.git));
       return said && h('span', {}, !plain && `${t(input.label)}: `, h('b', {}, said));

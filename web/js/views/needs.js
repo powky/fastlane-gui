@@ -4,6 +4,7 @@
 import { t } from '../../shared/i18n.mjs';
 import { NEEDS, RECIPES } from '../../shared/recipes.mjs';
 import { ACCOUNT_STEPS, explain, FIRST_STEPS, OLD_KEYS, signingWay, TESTFLIGHT_TESTERS } from '../../shared/steps.mjs';
+import { refusalOf } from '../../shared/stores.mjs';
 import { api } from '../api.js';
 import { askToRun } from '../ask.js';
 import { button, copyButton, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
@@ -414,8 +415,11 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
       chosen?.ok && !offered && id && gate({ type: need, id: chosen.id, app: id }, {
         email: chosen.email, now: fresh === need,
         steps: need === 'google' && (() => button('See the steps', { small: true, onclick: () => goByHand().querySelector('summary').focus() })),
-        // What Google already knows doesn't need its first version by hand any more.
         onAnswer: ({ ok }) => {
+          // It is newer than what the store said of this app the last time, which is what its page goes by.
+          const platform = need === 'google' ? 'android' : 'ios';
+          if (app.id && Boolean(refusalOf(appOf(app.id)?.stores, platform)) === Boolean(ok)) api.post(`/api/apps/${app.id}/stores`).catch(() => {});
+          // What Google already knows doesn't need its first version by hand any more.
           if (need !== 'google' || !ok || isUp()) return;
           remember(`up:${mine}`, 'yes');
           draw();

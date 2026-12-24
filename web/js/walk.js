@@ -16,7 +16,8 @@ export const forget = (name) => remember(`walk:${name}`, null);
 
 /**
  * `steps` are { title, text, note, link }. `inside(step)` is what the panel puts in one of them, and `press(step)` the
- * button of something that is done right here. `end` goes in the last one instead of its «Done»: a form that ends it all.
+ * button of something that is done right here, which is a quiet one (`ghost`) once it is done. `end` goes in the last one
+ * instead of its «Done»: a form that ends it all.
  * `onMove` hears about each step that is taken.
  */
 export function walk(name, steps, { inside = () => null, press = () => null, end = null, onMove = () => {} } = {}) {
@@ -36,13 +37,15 @@ export function walk(name, steps, { inside = () => null, press = () => null, end
     el.replaceChildren(...steps.map((step, i) => {
       const last = i === steps.length - 1;
       const state = i < at ? 'done' : i === at ? 'now' : 'next';
+      const pressed = press(step);
+      // What is to be done now is the main thing here. When that is already done, going on is.
+      const waits = Boolean(step.link || (pressed && !pressed.classList.contains('ghost')));
       const body = last && end ? end : [
         h('div', { class: 'buttons' },
-          press(step),
-          // What is to be done now is the main thing here: the rest waits for it.
+          pressed,
           step.link && linkTo(step.link, state === 'now' ? 'primary' : 'quiet'),
           step.more && linkTo(step.more, 'ghost'),
-          state !== 'done' && button(last ? 'Done' : 'Done, next', { icon: 'check', kind: 'ghost', small: true, onclick: () => go(i + 1), data: { key: `walk-${name}-${i}` } })),
+          state !== 'done' && button(last ? 'Done' : 'Done, next', { icon: 'check', kind: state === 'now' && !waits ? 'primary' : 'ghost', small: true, onclick: () => go(i + 1), data: { key: `walk-${name}-${i}` } })),
       ];
       return h('li', { class: state, 'aria-current': state === 'now' ? 'step' : null },
         h('details', { open: state === 'now' },

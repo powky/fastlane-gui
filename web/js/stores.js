@@ -36,7 +36,7 @@ const accountOf = (app, platform) => accountFor(S.accounts, app.setup, platform)
 const isOld = (app) => Date.now() + (S.skew ?? 0) - (app?.stores?.askedAt ?? 0) > (app?.stores?.lasts ?? FRESH);
 
 /** The panel asks by itself what is old. It only has to know that somebody is looking at that app. */
-const lookAt = (id) => api.get(`/api/apps/${id}/stores`).catch(() => {});
+export const lookAt = (id) => api.get(`/api/apps/${id}/stores`).catch(() => {});
 
 /** What matters most right now of an app in its stores, when there is something like that: «2.4.0 · In review». */
 export function storeNews(app) {
@@ -170,7 +170,7 @@ function explained(app, platform, tone, title, { text, steps, note, link, more, 
 
 /** The «no» of a store before something goes there: what it said, since when it is known, and where it is solved. */
 export function refusalNote(app, action, { title, at, platform, does, ofAccount }) {
-  return h('div', { class: 'heed', role: 'status' }, icon('hand'),
+  return h('div', { class: 'heed' }, icon('hand'),
     h('div', { class: 'main' },
       h('p', { class: 'strong' }, title),
       at && h('p', {}, 'It said so', ' ', h('span', { class: 'ago', data: { ts: at } }, when(at))),

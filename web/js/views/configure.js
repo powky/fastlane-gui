@@ -9,6 +9,7 @@ import { button, h, icon, raw, swap, toast, write } from '../dom.js';
 import { appIcon, groupLine, LONG, platformTag, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { appOf, arrives, S } from '../state.js';
+import { lookAt } from '../stores.js';
 import { appTop, inTabs } from './app-tabs.js';
 import { halfWay, platformsOf, setHalfWay, storesLeft, TO_TESTERS } from './connect.js';
 import { busy, commandList, field, foundCard, input, KINDS, recipePicker, taskPicker } from './form.js';
@@ -310,6 +311,8 @@ export function configureView([id, place]) {
   const need = wanted ? { 'google-play': 'google', testflight: 'apple' }[place] : place;
   const line = !store && ['google', 'apple', 'signing', 'first'].includes(need) ? needs.show(need) : place && needsSection;
   if (line && !needsSection.hidden) requestAnimationFrame(() => line.scrollIntoView({ block: 'nearest' }));
+  // When the file of its first version is built, its page has to know that the store doesn't have the app yet.
+  if (need === 'first') lookAt(id);
 
   return {
     el, title: `Configure ${app.name}`, app: id,
