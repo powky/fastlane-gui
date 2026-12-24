@@ -9,7 +9,7 @@ import { duration, PLATFORM, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { KINDS, NEEDS, RECIPES, recipesFor } from '../shared/recipes.mjs';
-import { choiceOf, REACH, suggested } from '../shared/tasks.mjs';
+import { choiceOf, reachOf, suggested } from '../shared/tasks.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { apps, change, client, config, link, loadState, PATIENT, saveConfig, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, isPerson, json, listOf, MARK, only, parse, say, yellow } from './text.mjs';
@@ -56,7 +56,7 @@ function commandsFrom(options) {
   }
   if (typeof options.command !== 'string' || typeof options.label !== 'string') fail('A command of your own needs --command "…" and --label "…"', 2);
   const group = options.group === undefined ? 'other' : groupIn(options.group);
-  return [{ label: options.label, command: options.command, group, audience: options.audience === undefined ? REACH[group] ?? null : audienceOf(options.audience) }];
+  return [{ label: options.label, command: options.command, group, audience: options.audience === undefined ? reachOf(group, `${options.label} ${options.command}`) : audienceOf(options.audience) }];
 }
 
 /** Where the accounts and the key come from: what was said, and if not, the only account there is. */
@@ -81,6 +81,15 @@ function pending(app) {
   const tools = app.tools.filter((tool) => tool.missing).map((tool) => tool.label);
   if (tools.length) say(`${yellow('!')} ${t(`Missing: ${tools.join(', ')}`)}. fastlane-gui doctor --fix`);
   say(dim(`${t('What it can do')}: fastlane-gui actions ${app.id}`));
+}
+
+const REACHES = { testers: 'reaches testers', everyone: "reaches everyone: it waits for a person's yes" };
+
+/** Who gets what the lanes and commands that were just added publish. It can be a guess by their name, and only the person knows. */
+function sayReach(app, added) {
+  const own = added.filter((action) => !action.recipe && action.audience);
+  for (const action of own) say(`  ${bold(action.id)}  ${t(REACHES[action.audience])}`);
+  if (own.length) say(dim(t(`If it isn't so, say who gets it: fastlane-gui edit ${app.id} ${own[0].id} --audience nobody|testers|everyone`)));
 }
 
 /** The folders where projects are looked for. */
@@ -141,6 +150,7 @@ export const APPS = {
     const app = apps.get(id);
     if (json) return answer(app);
     say(`${MARK.ok} ${t(`${app.name} is in the panel now`)}: ${link(`/#/app/${id}`) ?? id}`);
+    sayReach(app, app.actions);
     pending(app);
   },
 
@@ -192,6 +202,7 @@ export const APPS = {
     const now = apps.get(app.id);
     if (json) return answer(now);
     say(`${MARK.ok} ${t('Saved')}`);
+    sayReach(now, now.actions.filter(({ id }) => !app.actions.some((one) => one.id === id)));
     pending(now);
   },
 
@@ -212,7 +223,7 @@ export const APPS = {
       if (action.hidden) continue;
       const { keys, tools, maybe } = lacksOf(app, action);
       const tags = [
-        action.platform && t(PLATFORM[action.platform]), action.audience && t({ testers: 'reaches testers', everyone: "reaches everyone: it waits for a person's yes" }[action.audience]), action.estimateMs && `~${duration(action.estimateMs)}`,
+        action.platform && t(PLATFORM[action.platform]), action.audience && t(REACHES[action.audience]), action.estimateMs && `~${duration(action.estimateMs)}`,
         keys.length && t(`Missing ${missingKeys(app, keys).join(', ')}`),
       ].filter(Boolean);
       say(`${bold(action.id)}  ${t(action.label)}${tags.length ? dim(`  (${tags.join('; ')})`) : ''}`);

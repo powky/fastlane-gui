@@ -17,7 +17,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fg-command-')));
 const base = path.join(box, 'mac');
-const shop = path.join(box, 'dev/shop');
+const [shop, kite] = ['shop', 'kite'].map((name) => path.join(box, 'dev', name));
 const asked = [];
 let allow = false;
 let panel, server, socket, port, agent;
@@ -241,6 +241,17 @@ test('what reaches everyone waits for a person, who can say yes at the terminal'
   const direct = await atTerminal(['run', 'shop', 'to-everyone'], ['n']);
   assert.match(direct.out, /It wasn't published/);
   assert.equal(panel.store.active().length, 0, 'a no there leaves nothing waiting');
+});
+
+test('whoever adds a lane sees who it reaches, and the one that may reach everyone waits', async () => {
+  // The ones that `fastlane init` writes, without what they do.
+  write(path.join(kite, 'package.json'), { name: 'kite' });
+  write(path.join(kite, 'fastlane/Fastfile'), 'platform :android do\n  desc "Submit a new beta build"\n  lane :beta do\n  end\n\n  desc "Deploy a new version to Google Play"\n  lane :deploy do\n  end\nend\n');
+  const { out } = await cli('add', kite);
+  assert.match(out, /android-beta {2}reaches testers\n {2}android-deploy {2}reaches everyone: it waits for a person's yes\nIf it isn't so, say who gets it: fastlane-gui edit kite android-beta --audience/);
+  const run = await cli('run', 'kite', 'android-deploy', '--json');
+  assert.deepEqual([run.code, run.answer.status], [3, 'waiting']);
+  await cli('cancel', run.answer.id);
 });
 
 test('who gets into the page is seen and closed from here, and the password is for people', async () => {

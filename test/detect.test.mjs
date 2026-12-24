@@ -10,7 +10,7 @@ import path from 'node:path';
 import { actionFor, easProfiles, lanesOf, projectIn, scan } from '../agent/detect.mjs';
 import { buildCommand, checkDefinition } from '../shared/definition.mjs';
 import { PRESETS } from '../shared/phases.mjs';
-import { suggested } from '../shared/tasks.mjs';
+import { choiceOf, suggested } from '../shared/tasks.mjs';
 import { branchesFromFiles, branchesOf, fetchBranches, fileAt, hasServer, headFromFiles, headOf, repositoryOf } from '../agent/git.mjs';
 import { raiseVersion, readVersion } from '../agent/versions.mjs';
 
@@ -175,6 +175,16 @@ test('an app starts with what works: its own lanes if it publishes with them, or
   const lanes = [{ id: 'lane:android:beta', kind: 'lane', name: 'beta', platform: 'android' }, { id: 'lane::lint', kind: 'lane', name: 'lint', platform: null }, { id: 'script:release', kind: 'script', name: 'release', platform: null }];
   const own = suggested({ ...bare, tasks: lanes }, new Set(['google', 'signing']));
   assert.deepEqual([own.recipes, own.tasks.map((task) => [task.task, task.audience])], [[], [['lane:android:beta', 'testers']]]);
+});
+
+test('who a lane reaches is guessed from its name, and only the one that says so is for testers', () => {
+  const said = (name) => {
+    const { group, audience } = choiceOf({ id: `lane::${name}`, name, platform: null });
+    return audience ? `${group} for ${audience}` : group;
+  };
+  for (const name of ['beta', 'deployBeta', 'internal', 'release_testers', 'testflight', 'alpha_store']) assert.equal(said(name), 'release for testers', name);
+  for (const name of ['deploy', 'release', 'production', 'promote', 'promote_beta', 'beta_to_production', 'deploy_latest']) assert.equal(said(name), 'release for everyone', name);
+  assert.deepEqual(['ota', 'build_production', 'test:production', 'lint'].map(said), ['ota for everyone', 'build', 'tests', 'checks']);
 });
 
 test('the branch and the commit of a folder are known without starting git, in a worktree too', () => {
