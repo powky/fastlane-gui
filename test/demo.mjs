@@ -6,6 +6,7 @@
 //   PAUSE=2            seconds between lines, to see a run go by
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
+//   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,7 +24,7 @@ const { Agent } = await import('../agent/main.mjs');
 const { hashPassword } = await import('../server/auth.mjs');
 const { createPanel } = await import('../server/panel.mjs');
 const { sha256 } = await import('../server/store.mjs');
-const { phasesOf, PRESETS } = await import('../shared/phases.mjs');
+const { phasesOf, PhaseTracker, PRESETS, troubleIn } = await import('../shared/phases.mjs');
 const { checkDefinition } = await import('../shared/definition.mjs');
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -143,7 +144,7 @@ const definitions = [
       ...['google-play', 'testflight', 'android-build', 'ios-build', 'ios-simulator', 'google-play-status'].map((id) => ({ id, recipe: id })),
       { id: 'ota', group: 'ota', label: say('OTA update to production', 'OTA a producción'), description: say('Everyone gets it the next time they open the app.', 'Les llega a todos la próxima vez que abran la app.'), platform: 'both', audience: 'everyone', where: 'auto', command: ['true'] },
       { id: 'lint', group: 'checks', label: 'Lint', where: 'auto', command: ['true'] },
-      { id: 'typecheck', group: 'checks', label: say('Types', 'Tipos'), where: 'auto', command: ['true'] },
+      { id: 'typecheck', group: 'checks', label: say('Types', 'Tipos'), where: 'auto', command: ['tsc', '--noEmit'] },
     ],
   },
   {
@@ -165,9 +166,9 @@ if (BIG) {
     links: [{ label: 'Play Console', url: 'https://play.google.com/console' }, { label: 'App Store Connect', url: 'https://appstoreconnect.apple.com' }, { label: say('OTA panel', 'Panel de OTA'), url: 'https://example.com/ota' }],
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: last, ios: last },
     actions: [
-      action('release-android', 'release', 'Android → Play', say('Builds the AAB on this Mac and uploads it to the internal track of Google Play.', 'Compila el AAB en esta Mac y lo sube a la pista interna de Google Play.'), { ...release, platform: 'android', bumps: ['android'] }),
+      action('release-android', 'release', 'Android → Play', say('Builds the AAB on this Mac and uploads it to the internal track of Google Play.', 'Compila el AAB en esta Mac y lo sube a la pista interna de Google Play.'), { ...release, platform: 'android', bumps: ['android'], phases: 'android-release' }),
       action('release-ios', 'release', 'iOS → TestFlight', say('Raises the build number, regenerates ios/, archives it and uploads it to TestFlight.', 'Sube el número de build, regenera ios/, archiva y sube a TestFlight.'), { ...release, platform: 'ios', bumps: ['ios'] }),
-      action('release-both', 'release', say('Both stores', 'Las dos tiendas'), say('Android first, which takes minutes, and then iOS.', 'Android primero, que tarda minutos, y después iOS.'), { ...release, platform: 'both', bumps: ['android', 'ios'] }),
+      action('release-both', 'release', say('Both stores', 'Las dos tiendas'), say('Android first, which takes minutes, and then iOS.', 'Android primero, que tarda minutos, y después iOS.'), { ...release, platform: 'both', bumps: ['android', 'ios'], phases: 'android-release' }),
       action('build-android', 'build', say('AAB for the store', 'AAB de tienda'), say('Builds and signs harbor.aab without uploading it anywhere.', 'Compila y firma harbor.aab sin subirlo a ningún lado.'), { platform: 'android' }),
       action('prebuild-android', 'build', say('Regenerate android/', 'Regenerar android/'), say('Generates android/ again without losing what was compiled.', 'Vuelve a generar android/ sin perder lo ya compilado.'), { platform: 'android' }),
       action('prebuild-ios', 'build', say('Regenerate ios/', 'Regenerar ios/'), say('Generates ios/ again with its pods. It goes before archiving in Xcode.', 'Vuelve a generar ios/ con sus pods. Va antes de archivar en Xcode.'), { platform: 'ios' }),
@@ -215,17 +216,24 @@ const s = JSON.parse(fs.readFileSync(settings.slice(9), 'utf8'));
   const kinds = lane === 'google_play_status' ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
   const size = { aab: 38412907, apk: 61240118, ipa: 41250113, zip: 52117420 };
   for (const kind of kinds) fs.writeFileSync(s.output + '/' + [s.app, s.flavor, '2.3.0', code].filter(Boolean).join('-') + '.' + kind, Buffer.alloc(size[kind], 1));
-  if (/play$|testflight/.test(lane)) fs.writeFileSync(s.result, JSON.stringify({ [platform]: code }));
+  const summary = platform === 'ios' ? { en: '2.3.0 (' + code + ') is on its way to TestFlight', es: 'La 2.3.0 (' + code + ') va camino a TestFlight' } : { en: '2.3.0 (' + code + ') is now in internal testing on Google Play', es: 'La 2.3.0 (' + code + ') ya está en la prueba interna de Google Play' };
+  if (/play$|testflight/.test(lane)) fs.writeFileSync(s.result, JSON.stringify({ [platform]: code, summary }));
 })();
 `, 0o755);
+// One check that fails, to see it happen.
+write('tools/tsc', `#!/bin/sh\nsleep ${PAUSE / 1000}\necho "src/trail/elevation.ts(41,18): error TS2551: Property 'metres' does not exist on type 'Point'. Did you mean 'meters'?"\nexit 2\n`, 0o755);
 write('tools/npm', '#!/bin/sh\nmkdir -p node_modules\necho "added 1284 packages in 9s"\n', 0o755);
-// The AI: it doesn't read anything, but takes its time as if it did.
+// The AI: it doesn't read anything, but takes its time as if it did. It has an answer for each thing that it is asked.
 write('tools/claude', `#!/usr/bin/env node
-if (process.argv.includes('--help')) console.log('--tools --strict-mcp-config');
-else setTimeout(() => console.log(${JSON.stringify(say(
+const [notes, why] = ${JSON.stringify([say(
   'Your trails now go with you when there is no signal: save them and open them anywhere.\n\n• Share a trail with a link.\n• See your heart rate from your watch while you walk.\n• The map no longer goes blank with a weak signal, and steep trails show the right elevation.',
   'Ahora tus rutas van contigo aunque no haya señal: guárdalas y ábrelas donde sea.\n\n• Comparte una ruta con un enlace.\n• Mira tu pulso desde el reloj mientras caminas.\n• El mapa ya no se queda en blanco con mala señal, y las rutas empinadas muestran bien la altura.',
-))}), ${PAUSE * 2});
+), say(
+  'The program that uploads the native symbols got the option --skip-on-conflict twice, and it does not take it repeated. The app had compiled well: only that last step failed.\n\n• Look for --skip-on-conflict in android/app/build.gradle and in the settings of the plugin that uploads the symbols, and leave it in only one of them.\n• If you updated that plugin lately, read what changed: it may add the option on its own now.',
+  'El programa que sube los símbolos nativos recibió dos veces la opción --skip-on-conflict, y no la acepta repetida. La app había compilado bien: solo falló ese último paso.\n\n• Busca --skip-on-conflict en android/app/build.gradle y en los ajustes del plugin que sube los símbolos, y déjala en uno solo.\n• Si actualizaste ese plugin hace poco, mira qué cambió: puede que ahora ponga la opción él.',
+)])};
+if (process.argv.includes('--help')) console.log('--tools --strict-mcp-config');
+else setTimeout(() => console.log(/^You explain why/.test(process.argv[process.argv.indexOf('--system-prompt') + 1]) ? why : notes), ${PAUSE * 2});
 `, 0o755);
 // The one that installs programs: it only writes down that they are there.
 write('tools/fastlane-gui', `#!/usr/bin/env node
@@ -234,6 +242,10 @@ ${TALK}
 const at = process.argv.indexOf('--only');
 const wanted = at > 0 ? process.argv[at + 1].split(',') : ['flutter'];
 (async () => {
+  if (process.argv[2] === 'clean') {
+    await talk([${JSON.stringify(say('Deleted: trail, harbor-2, 6.42GB', 'Borré: trail, harbor-2, 6.42GB'))}], ${PAUSE / 2});
+    return fs.writeFileSync(process.env.FASTLANE_GUI_RESULT, JSON.stringify({ summary: { en: '6.42GB free again: the copies of trail, harbor-2 are gone', es: '6.42GB libres otra vez: ya no están las copias de trail, harbor-2' } }));
+  }
   for (const name of wanted) await talk(['$ /opt/homebrew/bin/brew install ' + name, '==> Fetching downloads for: ' + name, '==> Pouring ' + name + '.arm64_tahoe.bottle.tar.gz', '✓ ' + name], ${PAUSE / 2});
   const file = ${JSON.stringify(path.join(base, 'tools.json'))};
   const known = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -263,33 +275,44 @@ class DemoAgent extends Agent {
 
 // ── the panel ────────────────────────────────────────────────────────────────
 
-const panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared') });
+// The address is made up: the code leads nowhere.
+const open = process.env.DEMO_LAN !== '0';
+const panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared'), reach: () => ({ lan: open, addresses: open ? [`http://192.168.1.20:${PORT}`] : [] }) });
 panel.store.setToken('mac', sha256(TOKEN));
 panel.store.setSetting('password', await hashPassword('demo demo demo'));
 
 const HOUR = 3600e3;
-const past = (hours, appId, actionId, status, minutes, { version, android, ios, inputs = {}, branch = null, commit = null, error = null, files = [] }) => {
+const past = (hours, appId, actionId, status, minutes, { version, android, ios, inputs = {}, branch = null, commit = null, output = null, summary = null, files = [] }) => {
   const app = checkDefinition(definitions.find((d) => d.id === appId), Object.keys(PRESETS));
   const action = app.actions.find((a) => a.id === actionId);
   const startedAt = Date.now() - hours * HOUR;
   const id = `${new Date(startedAt).toISOString().slice(0, 19).replace(/[-:T]/g, '')}-${sha256(`${appId}${actionId}${hours}`).slice(0, 4)}`;
-  const phases = phasesOf(app, action, { branch }).map(([label], i, all) => ({ label, state: status === 'ok' ? 'done' : i < all.length - 5 ? 'done' : i === all.length - 5 ? 'failed' : 'pending' }));
+  const text = output ?? [...(LINES[{ 'google-play': 'google_play', testflight: 'testflight_beta', 'android-build': 'android signed_build' }[actionId]] ?? []), say('Done', 'Listo')].join('\n');
+  const steps = new PhaseTracker(phasesOf(app, action, { branch }));
+  steps.feed(`${text}\n`);
+  steps.finish(status);
   panel.store.addRun({ id, app: appId, action: actionId, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: { ...inputs, ...(branch ? { branch: `refs/heads/${branch}` } : {}) }, status: 'running', requestedBy: 'web', requestedAt: startedAt, bumps: action.bumps });
   const numbers = (less) => ({ version, ...(android ? { android: android - less } : {}), ...(ios ? { ios: ios - less } : {}) });
-  panel.store.updateRun(id, { status, startedAt, endedAt: startedAt + minutes * 60e3, exitCode: status === 'ok' ? 0 : 1, command: action.command.join(' '), phases, before: numbers(1), after: numbers(status === 'ok' ? 0 : 1), error, git: { branch: branch ?? 'main', commit: (commit ?? sha256(id)).slice(0, 7), subject: say('feat: what was made this week', 'feat: mejoras de la semana'), committedAt: startedAt, changes: 0 } });
-  panel.store.appendLog(id, 0, Buffer.from(`[10:12:04]: ${error ?? say('Done', 'Listo')}\n`));
+  panel.store.updateRun(id, { status, startedAt, endedAt: startedAt + minutes * 60e3, exitCode: status === 'ok' ? 0 : 1, command: action.command.join(' '), phases: steps.list(), before: numbers(1), after: numbers(status === 'ok' ? 0 : 1), error: status === 'ok' ? null : troubleIn(text), summary, git: { branch: branch ?? 'main', commit: (commit ?? sha256(id)).slice(0, 7), subject: say('feat: what was made this week', 'feat: mejoras de la semana'), committedAt: startedAt, changes: 0 } });
+  panel.store.appendLog(id, 0, Buffer.from(`${text.split('\n').map((line) => (line ? `[10:12:04]: ${line}` : '')).join('\n')}\n`));
   panel.store.packLog(id);
   for (const [name, kind, size] of files) panel.store.addArtifact(id, { name, kind, size, sha256: sha256(name) }, 'pruned');
 };
+/** How Gradle ends when it fails. */
+const gradle = (...lines) => [...ANDROID.slice(0, 4), '', 'FAILURE: Build failed with an exception.', '', '* What went wrong:', ...lines, '', '* Try:', '> Run with --stacktrace option to get the stack trace.', '> Get more help at https://help.gradle.org.', '', 'BUILD FAILED in 3m 24s', '', "\u001b[31m[!] Exit status of command './gradlew :app:bundleRelease' was 1 instead of 0.\u001b[0m"].join('\n');
 past(26 * 24, 'trail', 'google-play', 'ok', 6.9, { version: '2.2.0', android: 55, commit: published, inputs: { track: 'internal' }, files: [['trail-2.2.0-55.aab', 'aab', 38102331]] });
-past(9 * 24 + 1, 'roast', 'google-play', 'failed', 3.4, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, error: "Execution failed for task ':app:mergeReleaseResources'.\n> No space left on device\n[!] Error building the application" });
+past(9 * 24 + 1, 'roast', 'google-play', 'failed', 3.4, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, output: gradle("Execution failed for task ':app:mergeReleaseNativeLibs'.", '> A failure occurred while executing com.android.build.gradle.internal.tasks.MergeNativeLibsTask$MergeNativeLibsTaskWorkAction', '   > No space left on device') });
 past(9 * 24, 'roast', 'google-play', 'ok', 5.2, { version: '1.8.0', android: 40, inputs: { track: 'internal', flavor: 'cafe' }, files: [['roast-cafe-1.8.0-40.aab', 'aab', 24118920]] });
+// A failure of each kind: one that goes away on its own, one of the code, and one that is solved in the store.
+past(74, 'trail', 'google-play', 'failed', 0.4, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, output: `Driving the lane 'android google_play' 🚀\n--- Step: google_play_track_version_codes ---\n\n\u001b[31m[!] ${say("Google Play doesn't let that account into com.example.trail. Invite its email in Play Console → Users and permissions, with 'Release apps to testing tracks'.", 'Google Play no deja entrar a com.example.trail con esa cuenta. Invita su correo en Play Console → Usuarios y permisos, con «Lanzar apps a los segmentos de pruebas».')}\u001b[0m` });
+past(52, 'trail', 'testflight', 'failed', 6.1, { version: '2.3.0', ios: 60, output: [...LINES.testflight_beta.slice(0, 6), '', "❌  /Users/you/dev/trail/ios/Trail/HeartRate.swift:32:17: cannot find type 'HeartSample' in scope", '', '    init(sample: HeartSample) {', '                 ^', '', '** ARCHIVE FAILED **', 'Exit status: 65', '', '\u001b[31m[!] Error building the application - see the log above\u001b[0m'].join('\n') });
+past(29, 'trail', 'android-build', 'failed', 0.7, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all' }, output: '── Dependencies\n   $ npm ci --prefer-offline --no-audit --no-fund\nnpm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\nnpm error network request to https://registry.npmjs.org/expo failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org\nnpm error network This is a problem related to network connectivity.\n✖ npm failed with code 1' });
 past(50, 'trail', 'testflight', 'ok', 12.4, { version: '2.3.0', ios: 61, files: [['trail-2.3.0-61.ipa', 'ipa', 41250113]] });
-past(49, 'trail', 'google-play', 'ok', 6.6, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, files: [['trail-2.3.0-57.aab', 'aab', 38412907]] });
+past(49, 'trail', 'google-play', 'ok', 6.6, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, summary: { en: '2.3.0 (57) is now in internal testing on Google Play', es: 'La 2.3.0 (57) ya está en la prueba interna de Google Play' }, files: [['trail-2.3.0-57.aab', 'aab', 38412907]] });
 past(28, 'trail', 'android-build', 'ok', 4.1, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all' }, branch: 'develop', files: [['trail-2.3.0-57.apk', 'apk', 61240118]] });
 for (let i = 0; BIG && i < 26; i++) {
   const [id, bump] = [['release-both', 'both'], ['release-android', 'android'], ['release-ios', 'ios']][i % 3];
-  past(300 - i * 9, 'harbor', id, i % 7 === 3 ? 'failed' : 'ok', 6 + (i % 5) * 2.3, { version: i < 14 ? '2.3.1' : '2.4.0', ...(bump === 'ios' ? {} : { android: 9 + i }), ...(bump === 'android' ? {} : { ios: 4 + i }), ...(i % 7 === 3 ? { error: "error: the argument '--skip-on-conflict' cannot be used multiple times\nFAILURE: Build failed with an exception.\nExecution failed for task ':app:uploadNativeSymbolsRelease'." } : { files: [[`harbor-${i}.aab`, 'aab', 64040000 + i * 12345]] }) });
+  past(300 - i * 9, 'harbor', id, i % 7 === 3 ? 'failed' : 'ok', 6 + (i % 5) * 2.3, { version: i < 14 ? '2.3.1' : '2.4.0', ...(bump === 'ios' ? {} : { android: 9 + i }), ...(bump === 'android' ? {} : { ios: 4 + i }), ...(i % 7 === 3 ? { output: gradle("Execution failed for task ':app:uploadNativeSymbolsRelease'.", "> Process 'command 'npx'' finished with non-zero exit value 2").replace('FAILURE', "> Task :app:uploadNativeSymbolsRelease FAILED\nerror: the argument '--skip-on-conflict' cannot be used multiple times\n\nUsage: symbols upload [OPTIONS]\n\nFAILURE") } : { files: [[`harbor-${i}.aab`, 'aab', 64040000 + i * 12345]] }) });
 }
 past(5, 'roast', 'google-play', 'ok', 5.1, { version: '1.8.1', android: 41, inputs: { track: 'alpha', flavor: 'cafe' }, files: [['roast-cafe-1.8.1-41.aab', 'aab', 24120044]] });
 
