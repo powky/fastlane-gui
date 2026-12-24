@@ -49,7 +49,7 @@ when you install it, and every command is the same with the page and without it.
 | It ends with | What it means |
 | --- | --- |
 | `0` | It went well |
-| `1` | It failed. The reason is in `error`. For a job, with `--json`, `failure` has `what` happened, `todo` and `ways`. With `known: false`, nobody knows why |
+| `1` | It failed. The reason is in `error`. For a job, with `--json`, `failure` has `what` happened, `todo` and `ways`. With `own: true` those words are the ones of their lane, not of fastlane-gui. With `known: false`, nobody knows why |
 | `2` | Something is written wrong. The message says what there is to choose from. With `--json`, `input` says which one is wrong, and `options` its answers |
 | `3` | It waits for a person's yes |
 | `4` | It is still going, and the time of `--for` is over |

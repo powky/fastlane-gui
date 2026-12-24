@@ -102,7 +102,7 @@ async function ending(run) {
     const { known, own, id, what, todo, detail, passes, ...failure } = failureOf(run, app, recent);
     const said = own ? String : t;
     const ways = waysOf(failure, { app, mac, accounts }).map(({ label, command, url, copy }) => ({ ...(label ? { label: t(label) } : {}), ...(command ? { command } : url ? { url } : copy ? { copy } : {}) })).filter((way) => way.command || way.url || way.copy);
-    return { failure: { known, id, what: said(what), todo: todo && said(todo), detail, passes, ways } };
+    return { failure: { known, id, ...(own ? { own } : {}), what: said(what), todo: todo && said(todo), detail, passes, ways } };
   }
   const outcome = outcomeOf(run, { app, mac });
   return outcome ? { outcome: { title: outcome.own ? outcome.title : t(outcome.title), now: outcome.now.map((one) => t(one)), next: outcome.next && t(outcome.next), ...(outcome.onward ? { command: `fastlane-gui run ${app.id} ${outcome.onward.action}` } : {}), problem: outcome.problem && t(outcome.problem), links: outcome.links.map(({ label, url }) => ({ label: t(label), url })) } } : {};
