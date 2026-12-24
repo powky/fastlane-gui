@@ -12,7 +12,7 @@ import { changeCount, STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { apps, client, link, loadState, theApp } from './panel.mjs';
-import { answer, bold, dim, fail, json, MARK, only, parse, red, say, yellow } from './text.mjs';
+import { answer, bold, dim, fail, json, only, parse, red, say, yellow } from './text.mjs';
 
 /** Reading a store with many languages takes a while. */
 const READING = { timeout: 130_000 };

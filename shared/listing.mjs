@@ -314,7 +314,7 @@ export const sizesOf = ({ exact, sides }) => (exact ? exact.map(([a, b]) => `${a
  * What is wrong with a list of pictures, by how many there are. `total` is how many screenshots that language has in all,
  * and `usual` whether it is the language of the store: the others show its pictures when they have none.
  */
-export function listProblems(platform, kind, count, { total = count, usual = false } = {}) {
+function listProblems(platform, kind, count, { total = count, usual = false } = {}) {
   const about = LISTING[platform].pictures[kind];
   if (count > about.most) return [stop(about.most === 1 ? 'Only one goes here' : `Up to ${about.most} go here`)];
   if (about.required && !count && usual) return [stop(`${STORE[platform]} doesn't take it empty`)];

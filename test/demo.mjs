@@ -305,7 +305,7 @@ const agent = new DemoAgent({ config: { url: `http://127.0.0.1:${PORT}`, token: 
 await agent.start();
 while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50));
 panel.store.orderApps(['trail', 'roast', ...(BIG ? ['harbor'] : [])]);
-await demoChanges(async (method, route, body) => (await fetch(`http://127.0.0.1:${PORT}${route}`, { method, headers: { Authorization: `Bearer ${TOKEN}`, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}) }, body })).json(), panel.store);
+await demoChanges(async (method, route, body) => (await agent.client.request(method, route, { body, headers: typeof body === 'string' ? { 'Content-Type': 'application/json' } : {} })).json(), panel.store);
 console.log(`The demo is at http://localhost:${PORT}, and its password is: demo demo demo`);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
