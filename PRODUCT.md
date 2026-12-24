@@ -62,7 +62,7 @@ on top of it, for all the apps of a person: they pick one, press **Publish** and
 
 The same words always mean the same. An **app** has **actions**, and each time that one goes is a **job**, which the code
 calls a run. A button says what it does: **Publish** sends it to somebody, **Build** leaves a file, and **Run** is for
-what only the project knows.
+what only the project knows. The one of what reaches everyone says who gets it: **Release it to 10%**, **Stop it**.
 
 ## Brand Commitments
 

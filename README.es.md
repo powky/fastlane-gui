@@ -82,7 +82,7 @@ cd fastlane-gui
 
 - **Publica con un botón** en la prueba interna o la cerrada de Google Play, y en TestFlight. Antes de empezar te dice en
   una frase qué versión sale, desde qué código y a quién le llega. Empieza con lo que elegiste la última vez, en cualquier
-  aparato.
+  aparato, menos a cuánta gente le llega en producción: eso se decide cada vez.
 - **No empieza lo que va a fallar.** Si a tu Mac le falta un programa que esa compilación necesita, el botón lo instala.
 - **La lleva el resto del camino.** La versión que tus testers probaron pasa [a todo el
   mundo](#de-tus-testers-a-todo-el-mundo) en Google Play, o a la revisión de la App Store, sin volver a compilarla.
@@ -112,12 +112,12 @@ cd fastlane-gui
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/es/app.png" alt="La página de una app: su versión, sus números de build, su código, lo que puede publicar y sus novedades">
-      <p align="center"><b>Cada app</b>, con lo que puede hacer</p>
+      <img src="docs/images/es/app.png" alt="La página de una app: su versión, dónde está cada versión en las tiendas, lo que puede publicar y sus novedades">
+      <p align="center"><b>Cada app</b>, con sus versiones en las tiendas</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/es/build.png" alt="La pregunta antes de compilar: el flavor, APK o AAB, los procesadores y la rama">
-      <p align="center"><b>Qué compilar</b>: flavor, formato y rama</p>
+      <img src="docs/images/es/question.png" alt="La pregunta antes de publicar: una frase con la versión, a dónde va y a quién le llega, y sus novedades">
+      <p align="center"><b>Antes de que salga</b>: qué, a dónde y a quién</p>
     </td>
   </tr>
   <tr>
@@ -126,14 +126,24 @@ cd fastlane-gui
       <p align="center"><b>Las novedades</b>, desde la versión que tiene la gente</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/es/add.png" alt="Agregando una app: su nombre, versión, paquete, rama y flavors, todo leído de su carpeta">
-      <p align="center"><b>Agregar una app</b>: su carpeta dice el resto</p>
+      <img src="docs/images/es/listing.png" alt="La ficha de una app en la tienda: sus capturas de Google Play, que se ordenan arrastrándolas">
+      <p align="center"><b>Su ficha en la tienda</b>, textos y capturas</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/es/run.png" alt="Una compilación terminada, con sus pasos, el APK y el AAB que dejó y su salida completa">
-      <p align="center"><b>Cada compilación</b>, con su salida y sus archivos</p>
+      <img src="docs/images/es/run.png" alt="Una compilación terminada: qué salió, un código para instalar el APK en un teléfono, sus pasos y sus archivos">
+      <p align="center"><b>Cómo terminó</b>, y qué sigue</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/es/failed.png" alt="Una compilación que falló: qué pasó en palabras simples, el comando que lo resuelve y un botón para probar otra vez">
+      <p align="center"><b>Por qué falló</b>, y cómo se resuelve</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/es/add.png" alt="Agregando una app: su nombre, versión, paquete, rama y flavors, todo leído de su carpeta">
+      <p align="center"><b>Agregar una app</b>: su carpeta dice el resto</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/es/missing.png" alt="La página de una app de Flutter que dice que falta Flutter, con un botón para instalarlo">
@@ -147,7 +157,7 @@ cd fastlane-gui
   &nbsp;
   <img src="docs/images/es/phone-app.png" alt="Una app, en el teléfono" width="200">
   &nbsp;
-  <img src="docs/images/es/phone-build.png" alt="Eligiendo qué compilar, en el teléfono" width="200">
+  <img src="docs/images/es/phone-question.png" alt="Lanzando una versión para el 10% de la gente, en el teléfono" width="200">
   &nbsp;
   <img src="docs/images/es/phone-run.png" alt="Una compilación terminada, en el teléfono" width="200">
 </p>
@@ -208,7 +218,8 @@ Estas son las acciones detrás de esos botones. También se agregan en **Configu
 | `apple-device` | Registra un iPhone o un iPad, para que se pueda instalar en él un IPA firmado. Te ofrece los que conoce tu Mac |
 
 Las cuatro primeras les llegan a todos, así que esperan el sí de una persona. Miran antes de cambiar nada, y cuando una
-tienda pide algo más, como las capturas, dicen qué es y dónde se completa.
+tienda pide algo más, como las capturas, dicen qué es y dónde se completa. Detener un lanzamiento nunca espera por otra
+cosa: lo que se lo iba a dar a más gente, y no había empezado, se cancela.
 
 ### Otra rama, sin tocar la tuya
 

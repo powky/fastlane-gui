@@ -42,8 +42,11 @@ when you install it, and every command is the same with the page and without it.
   exit code 4, and the job goes on. Repeat `fastlane-gui follow <id> --for 90` until the code is another one.
 - **It never stops to ask you.** What needs an answer says so and ends.
 - **What you don't say is as the last time**, wherever it was asked from: it is `inputs[].default` in `actions --json`. The
-  branch never is. A `default` of `null` has to be said, like the profile of `eas.json` the first time. `--profile none`
-  builds without any.
+  branch never is, and neither is how many people get a version in production: `--rollout` starts at 10 each time, or at
+  100 for the first version. A `default` of `null` has to be said the first time something is published: the profile of
+  `eas.json`, the flavor or the scheme. `--profile none` builds without any.
+- **`refused` is what a store last said that would stop it**, in `actions --json` and `approve --json`. It stops nothing by
+  itself, and can be old. `inputs[].options` only has what is possible now.
 - **Run it outside of your sandbox**, if you have one. What it starts gets the same limits, and a build needs the network
   and folders like `~/.gradle`.
 
@@ -137,7 +140,7 @@ Android key: `--actions android-build --signing new`.
 | `google-play-status` | What there is in production and in each kind of testing. It changes nothing | A Google account |
 | `testflight` | Archives and uploads to TestFlight | An Apple account |
 | `google-play-production` | Takes what is in a testing track to production, without building it again | A Google account that can release to production |
-| `google-play-rollout` | More people, everyone, or `halt`, for a version that goes out little by little | The same |
+| `google-play-rollout` | More people, everyone, or `halt`, for a version that goes out little by little. `halt` can always be asked for: once a person allows it, what was going to give it to more people is cancelled | The same |
 | `app-store-review` | Sends the newest build of TestFlight to review: `--release auto`, `manual` or `phased` | An Apple account |
 | `app-store-release` | `--what release`, `pause`, `resume` or `everyone` | An Apple account |
 | `apple-device` | Registers an iPhone: `--name` and `--udid`, from `fastlane-gui iphones --json` | An Apple account, maybe with an Admin key |

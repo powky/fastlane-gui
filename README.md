@@ -82,7 +82,7 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 
 - **Publishes with a button** to internal or closed testing on Google Play, and to TestFlight. Before starting it says in
   a sentence which version goes out, from which code and to whom. It starts from what you chose the last time, on any
-  device.
+  device, except how many people get it in production: that is decided each time.
 - **Doesn't start what would fail.** When your Mac lacks a program that a build needs, the button installs it instead.
 - **Takes it the rest of the way.** The version that your testers tried goes [to
   everyone](#from-your-testers-to-everyone) on Google Play, or to the review of the App Store, without building it again.
@@ -114,12 +114,12 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/app.png" alt="The page of an app: its version, its build numbers, its code, what it can publish and what is new in it">
-      <p align="center"><b>Each app</b>, with what it can do</p>
+      <img src="docs/images/app.png" alt="The page of an app: its version, where each version is in the stores, what can be published and what is new in it">
+      <p align="center"><b>Each app</b>, with its versions in the stores</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/build.png" alt="The question before building: the flavor, APK or AAB, the processors and the branch">
-      <p align="center"><b>What to build</b>: flavor, format and branch</p>
+      <img src="docs/images/question.png" alt="The question before publishing: a sentence with the version, where it goes and who gets it, and what is new in it">
+      <p align="center"><b>Before it goes out</b>, what, where and to whom</p>
     </td>
   </tr>
   <tr>
@@ -128,14 +128,24 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
       <p align="center"><b>What's new</b>, since the version people have</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/add.png" alt="Adding an app: its name, version, package, branch and flavors, all read from its folder">
-      <p align="center"><b>Adding an app</b>: its folder says the rest</p>
+      <img src="docs/images/listing.png" alt="The store listing of an app: its screenshots of Google Play, which are put in order by dragging them">
+      <p align="center"><b>Its store listing</b>, texts and screenshots</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/run.png" alt="A finished build, with its steps, the APK and the AAB it left and its whole output">
-      <p align="center"><b>Each build</b>, with its output and its files</p>
+      <img src="docs/images/run.png" alt="A finished build: what came out, a code to install the APK on a phone, its steps and its files">
+      <p align="center"><b>How it ended</b>, and what comes next</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/failed.png" alt="A build that failed: what happened in plain words, the command that solves it and a button to try again">
+      <p align="center"><b>Why it failed</b>, and how to solve it</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/add.png" alt="Adding an app: its name, version, package, branch and flavors, all read from its folder">
+      <p align="center"><b>Adding an app</b>: its folder says the rest</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/missing.png" alt="The page of a Flutter app that says that Flutter is missing, with a button to install it">
@@ -149,7 +159,7 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
   &nbsp;
   <img src="docs/images/phone-app.png" alt="An app, on a phone" width="200">
   &nbsp;
-  <img src="docs/images/phone-build.png" alt="Choosing what to build, on a phone" width="200">
+  <img src="docs/images/phone-question.png" alt="Releasing a version to 10% of the people, on a phone" width="200">
   &nbsp;
   <img src="docs/images/phone-run.png" alt="A finished build, on a phone" width="200">
 </p>
@@ -211,7 +221,8 @@ These are the actions behind those buttons. They can also be added from **Config
 | `apple-device` | Registers an iPhone or an iPad, so that a signed IPA can be installed on it. It offers the ones that your Mac knows |
 
 The first four reach everyone, so they wait for the yes of a person. They look before they change anything, and when a
-store asks for something else, like screenshots, they say what it is and where to complete it.
+store asks for something else, like screenshots, they say what it is and where to complete it. Stopping a release never
+waits for anything else: what was going to give it to more people, and didn't start yet, is cancelled.
 
 ### Another branch, without touching yours
 
