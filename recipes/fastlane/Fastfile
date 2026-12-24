@@ -17,6 +17,7 @@ require "tmpdir"
 
 opt_out_usage
 skip_docs
+import "Listing"
 
 TRACKS = { "internal" => ["Internal testing", "Prueba interna"], "alpha" => ["Closed testing", "Prueba cerrada"], "beta" => ["Open testing", "Prueba abierta"], "production" => ["Production", "Producción"] }.freeze
 NOTES_LIMIT = 500

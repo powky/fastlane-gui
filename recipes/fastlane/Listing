@@ -1,0 +1,307 @@
+# The page of an app in each store: its texts and its pictures. The Fastfile brings these lanes in.
+#
+# The agent leaves in the folder `listing` of the settings the files that supply and deliver read, only with what changed,
+# and a changes.json that says what the store had when somebody asked for this and in which order the pictures go
+# (agent/listing.mjs).
+#
+# They go through the clients of supply and deliver, and not through their actions, which touch more than what changed.
+# deliver deletes the attachments of the review, orders again the screenshots of every language, can't empty a text and
+# can't change a version that is for sale. supply needs a release to hang the texts from, and can't leave a kind of
+# device without screenshots.
+#
+# No curly quotes in here either.
+
+def listing_changes
+  @listing_changes ||= JSON.parse(File.read(File.join(settings["listing"], "changes.json"), encoding: "UTF-8"))
+end
+
+def listing_file(*path)
+  File.join(settings["listing"], *path)
+end
+
+# An empty one is a text too: it takes out the one that there was.
+def listing_text(folder, language, field)
+  File.read(listing_file(folder, language, "#{field}.txt"), encoding: "UTF-8")
+end
+
+# A heading of the output. The steps of the panel follow them.
+def listing_part(english, spanish)
+  UI.message("── #{say(english, spanish)}")
+end
+
+# Nothing goes over what somebody wrote in the store in the meantime. All of it is looked at before the first change.
+def listing_same!(language, field, now, before)
+  return if [now, before].map { |value| value.is_a?(Array) ? value : value.to_s.gsub(/\r\n?/, "\n").strip }.uniq.length == 1
+  stop!(
+    "Somebody changed #{field} of #{language} in the store since it was read here. Nothing was published: read the store again, say which one stays, and publish it again.",
+    "Alguien cambió #{field} de #{language} en la tienda después de leerla aquí. No se publicó nada: vuelve a leer la tienda, di cuál se queda y publica otra vez."
+  )
+end
+
+def listing_texts_of(change)
+  UI.message("#{change['language']}: #{change['texts'].keys.join(', ')}") if change["texts"].any?
+end
+
+# ── Google Play ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# When Google says no, what there is to do about it.
+def google_said(app)
+  yield
+rescue StandardError => e
+  case [e.message, (e.body if e.respond_to?(:body))].compact.join(" ")
+  when /package not found/i
+    stop!(
+      "Google Play doesn't know #{app} yet. The first version is uploaded by hand in Play Console; from then on, its page can be changed from here.",
+      "Google Play todavía no conoce #{app}. La primera versión se sube a mano en Play Console; desde entonces su página se puede cambiar desde aquí."
+    )
+  when /changes_already_in_review|already have changes in review/i
+    stop!(
+      "Google Play is reviewing other changes of this app, and publishing now would take them out of the review. Nothing was published: do it when the review ends.",
+      "Google Play está revisando otros cambios de esta app, y publicar ahora los sacaría de la revisión. No se publicó nada: hazlo cuando la revisión termine."
+    )
+  when /permission|forbidden|unauthorized/i
+    stop!(
+      "Google Play doesn't let that account change the page of #{app}. In Play Console → Users and permissions, give its email 'Manage store presence' for this app.",
+      "Google Play no deja que esa cuenta cambie la página de #{app}. En Play Console → Usuarios y permisos, dale a su correo «Gestionar la presencia en Play Store» en esta app."
+    )
+  else
+    raise
+  end
+end
+
+# Everything goes in one draft: it goes out whole, or nothing does.
+def google_draft(app)
+  require "supply"
+  Supply.config = FastlaneCore::Configuration.create(Supply::Options.available_options, { package_name: app, json_key: play_key })
+  client = Supply::Client.make_from_config
+  client.begin_edit(package_name: app)
+  begin
+    yield client
+  rescue StandardError
+    begin
+      client.abort_current_edit
+    rescue StandardError
+      nil
+    end
+    raise
+  end
+end
+
+# Google Play shows the pictures in the order that they went up. The first ones of the list that are already in theirs
+# stay, and the rest goes up behind them.
+def google_pictures(client, language, kind, list, now)
+  stays = 0
+  now.each do |image|
+    if stays < list["keep"] && image.sha256 == list["after"][stays]
+      stays += 1
+    elsif !Supply::IMAGES_TYPES.include?(kind) || list["after"].empty?
+      client.clear_screenshot(image_type: kind, language: language, image_id: image.id)
+    end
+  end
+  list["after"].drop(stays).each { |key| client.upload_image(image_path: listing_file(list["files"].fetch(key)), image_type: kind, language: language) }
+end
+
+# Sending something for review takes out of it whatever Google is reviewing, and starts again with everything. The page of
+# an app isn't worth that, so it asks for a no instead: the versions of fastlane that don't know how, go as always.
+# Returns whether somebody has to send it for review by hand, which Google asks for after it turned something down.
+def google_publish(client, app)
+  google = client.client
+  careful = google.method(:commit_edit).parameters.any? { |_, name| name == :changes_in_review_behavior } ? { changes_in_review_behavior: "ERROR_IF_IN_REVIEW" } : {}
+  begin
+    google.commit_edit(app, client.current_edit.id, **careful)
+    false
+  rescue StandardError => e
+    raise unless [e.message, (e.body if e.respond_to?(:body))].compact.join(" ").match?(/changesNotSentForReview to true/i)
+    google.commit_edit(app, client.current_edit.id, changes_not_sent_for_review: true, **careful)
+    true
+  end
+end
+
+platform :android do
+  desc "What changed in the page of the app in Google Play: its texts and its pictures"
+  lane :google_play_listing do |options|
+    settings(options)
+    app = listing_changes["app"]
+    changed = listing_changes["languages"]
+    by_hand = google_said(app) do
+      listing_part("Looking at Google Play", "Mirando Google Play")
+      google_draft(app) do |client|
+        texts = changed.to_h { |change| [change["language"], client.listing_for_language(change["language"])] }
+        pictures = changed.to_h { |change| [change["language"], change["pictures"].to_h { |kind, _| [kind, change["added"] ? [] : client.fetch_images(image_type: kind, language: change["language"])] }] }
+        changed.each do |change|
+          language = change["language"]
+          change["texts"].each { |field, before| listing_same!(language, field, texts[language].send(field), before) }
+          change["pictures"].each { |kind, list| listing_same!(language, kind, pictures[language][kind].map(&:sha256), list["before"]) }
+        end
+        listing_changes["notes"].each { |note| UI.message(note) }
+
+        if changed.any? { |change| change["texts"].any? }
+          listing_part("Texts", "Textos")
+          changed.each do |change|
+            next if change["texts"].empty?
+            page = texts[change["language"]]
+            change["texts"].each_key { |field| page.send("#{field}=", listing_text("metadata/android", change["language"], field)) }
+            page.save
+            listing_texts_of(change)
+          end
+        end
+        if changed.any? { |change| change["pictures"].any? }
+          listing_part("Screenshots", "Capturas")
+          changed.each do |change|
+            change["pictures"].each do |kind, list|
+              google_pictures(client, change["language"], kind, list, pictures[change["language"]][kind])
+              UI.message("#{change['language']}: #{kind}, #{list['after'].length}")
+            end
+          end
+        end
+        listing_part("Publishing", "Publicando")
+        google_publish(client, app)
+      end
+    end
+    if by_hand
+      UI.important(say("It is saved in Google Play, and it asks you to send it for review yourself: Play Console → Publishing overview", "Quedó guardado en Google Play, y te pide que lo mandes tú a revisión: Play Console → Resumen de publicación"))
+    else
+      UI.success(say("Google Play has it. It can take a few hours to show up", "Google Play ya lo tiene. Puede tardar unas horas en verse"))
+    end
+  end
+end
+
+# ── App Store ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Where each text is, on the app or on one of its versions, and how the App Store calls it.
+APP_STORE_TEXTS = {
+  "name" => [:app, :name, "name"], "subtitle" => [:app, :subtitle, "subtitle"], "privacy_url" => [:app, :privacy_policy_url, "privacyPolicyUrl"],
+  "promotional_text" => [:version, :promotional_text, "promotionalText"], "description" => [:version, :description, "description"], "keywords" => [:version, :keywords, "keywords"],
+  "support_url" => [:version, :support_url, "supportUrl"], "marketing_url" => [:version, :marketing_url, "marketingUrl"]
+}.freeze
+# How a version is when it can be edited, and when it is for sale. The same ones as in shared/listing.mjs.
+APP_STORE_OPEN = %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY ACCEPTED WAITING_FOR_EXPORT_COMPLIANCE READY_FOR_REVIEW WAITING_FOR_REVIEW].freeze
+APP_STORE_LIVE = %w[READY_FOR_DISTRIBUTION PROCESSING_FOR_DISTRIBUTION].freeze
+APP_STORE_MOST = 10
+
+def app_store_version(app)
+  name, open = listing_changes["version"].values_at("name", "open")
+  states = open == "always" ? APP_STORE_LIVE : APP_STORE_OPEN
+  found = app.get_app_store_versions(filter: { platform: "IOS", appVersionState: states.join(",") }).find { |one| one.version_string == name }
+  found || stop!(
+    "Version #{name} of the App Store can no longer be changed like this. Read the store again and look at what can go now.",
+    "La versión #{name} de la App Store ya no se puede cambiar así. Vuelve a leer la tienda y mira qué puede salir ahora."
+  )
+end
+
+# The name and the subtitle aren't of a version, but they also have a copy that can be edited while one of them can.
+def app_store_info(app)
+  Spaceship::ConnectAPI.get_app_infos(app_id: app.id).to_models.find { |one| !%w[READY_FOR_DISTRIBUTION REPLACED_WITH_NEW_INFO].include?(one.state) } || stop!(
+    "The App Store doesn't let the name be changed now: it needs a version that can be edited.",
+    "La App Store no deja cambiar el nombre ahora: hace falta una versión que se pueda editar."
+  )
+end
+
+def app_store_key(shot)
+  shot.source_file_checksum.to_s.match?(/\A\h{32}\z/) ? shot.source_file_checksum.downcase : "id:#{shot.id}"
+end
+
+# Waits until Apple has looked at the screenshots that just went up.
+def app_store_ready!(set, ids)
+  limit = Time.now + 20 * 60
+  loop do
+    shots = Spaceship::ConnectAPI::AppScreenshotSet.get(app_screenshot_set_id: set.id).app_screenshots.select { |shot| ids.include?(shot.id) }
+    bad = shots.find(&:error?)
+    stop!("Apple turned down the screenshot #{bad.file_name}: #{bad.error_messages.join(', ')}", "Apple rechazó la captura #{bad.file_name}: #{bad.error_messages.join(', ')}") if bad
+    return if shots.length == ids.length && shots.all?(&:complete?)
+    stop!("Apple didn't finish with the screenshots in 20min. Try again in a while.", "Apple no terminó con las capturas en 20min. Prueba otra vez en un rato.") if Time.now > limit
+    sleep(5)
+  end
+end
+
+# Leaves a kind of device with the screenshots of the list, in its order. The new ones go up first, as long as they fit: if
+# Apple turns one down, what was there is still there.
+def app_store_screenshots(set, list)
+  return set.delete! if list["after"].empty?
+  drop = ->(ids) { ids.each { |id| Spaceship::ConnectAPI.delete_app_screenshot(app_screenshot_id: id) } }
+  there = (set.app_screenshots || []).map { |shot| [app_store_key(shot), shot.id] }
+  gone = there.reject { |key, _| list["after"].include?(key) }.map(&:last)
+  first = [there.length + list["files"].length - APP_STORE_MOST, 0].max
+  drop.call(gone.take(first))
+  fresh = {}
+  begin
+    list["files"].each { |key, file| fresh[key] = set.upload_screenshot(path: listing_file(file), wait_for_processing: false).id }
+    app_store_ready!(set, fresh.values) if fresh.any?
+  rescue StandardError
+    begin
+      drop.call(fresh.values)
+    rescue StandardError
+      nil
+    end
+    raise
+  end
+  drop.call(gone.drop(first))
+  left = there.dup
+  wanted = list["after"].map { |key| fresh[key] || left.delete_at(left.index { |one, _| one == key }).last }
+  # The new ones went up behind the ones that were there.
+  set.reorder_screenshots(app_screenshot_ids: wanted) unless wanted == there.map(&:last) - gone + fresh.values
+end
+
+platform :ios do
+  desc "What changed in the page of the app in the App Store: its texts and its screenshots"
+  lane :app_store_listing do |options|
+    settings(options)
+    apple = settings["apple"] || stop!("The Apple account is missing: choose it in 'Edit'", "Falta la cuenta de Apple: elígela en «Editar»")
+    stop!("Can't find the App Store Connect key in #{apple['key']}", "No encuentro la llave de App Store Connect en #{apple['key']}") unless File.file?(apple["key"].to_s)
+    app_store_connect_api_key(key_id: apple["keyId"], issuer_id: apple["issuerId"], key_filepath: apple["key"])
+    listing_part("Looking at the App Store", "Mirando la App Store")
+    bundle = listing_changes["app"]
+    app = Spaceship::ConnectAPI::App.find(bundle) || stop!("App Store Connect has no app with the bundle ID #{bundle}. Create it there first.", "App Store Connect no tiene ninguna app con el bundle ID #{bundle}. Créala ahí primero.")
+    changed = listing_changes["languages"]
+    version = app_store_version(app)
+    info = changed.any? { |change| change["added"] || change["texts"].keys.any? { |field| APP_STORE_TEXTS[field].first == :app } } ? app_store_info(app) : nil
+    texts = { version: version.get_app_store_version_localizations(limit: 200), app: info ? info.get_app_info_localizations(limit: 200) : [] }
+    place = ->(where, language) { texts[where].find { |one| one.locale == language } }
+    sets = changed.to_h { |change| [change["language"], change["pictures"].empty? || change["added"] ? [] : place.call(:version, change["language"])&.get_app_screenshot_sets.to_a] }
+    changed.each do |change|
+      language = change["language"]
+      change["texts"].each { |field, before| listing_same!(language, field, place.call(APP_STORE_TEXTS[field][0], language)&.send(APP_STORE_TEXTS[field][1]), before) }
+      change["pictures"].each { |kind, list| listing_same!(language, kind, (sets[language].find { |one| one.screenshot_display_type == kind }&.app_screenshots || []).map { |shot| app_store_key(shot) }, list["before"]) }
+    end
+
+    if changed.any? { |change| change["texts"].any? || change["added"] }
+      listing_part("Texts", "Textos")
+      changed.each do |change|
+        language = change["language"]
+        %i[version app].each do |where|
+          fields = change["texts"].keys.select { |field| APP_STORE_TEXTS[field].first == where }
+          here = place.call(where, language)
+          next if fields.empty? && (here || !change["added"])
+          # What is left empty goes as nothing: that is how the App Store takes a text out.
+          values = fields.to_h { |field| [APP_STORE_TEXTS[field].last, listing_text("metadata", language, field).then { |text| text.empty? ? nil : text }] }
+          if here
+            here.update(attributes: values)
+          elsif where == :version
+            texts[:version] << version.create_app_store_version_localization(attributes: { "locale" => language, **values })
+            # The language of a version can bring the one of the app along.
+            texts[:app] = info.get_app_info_localizations(limit: 200)
+          else
+            texts[:app] << info.create_app_info_localization(attributes: { "locale" => language, **values })
+          end
+        end
+        listing_texts_of(change)
+      end
+    end
+    if changed.any? { |change| change["pictures"].any? }
+      listing_part("Screenshots", "Capturas")
+      changed.each do |change|
+        change["pictures"].each do |kind, list|
+          set = sets[change["language"]].find { |one| one.screenshot_display_type == kind }
+          set ||= place.call(:version, change["language"]).create_app_screenshot_set(attributes: { screenshotDisplayType: kind }) if list["after"].any?
+          app_store_screenshots(set, list) if set
+          UI.message("#{change['language']}: #{kind}, #{list['after'].length}")
+        end
+      end
+    end
+    if listing_changes["version"]["open"] == "always"
+      UI.success(say("The App Store has it. It can take a few hours to show up", "La App Store ya lo tiene. Puede tardar unas horas en verse"))
+    else
+      UI.success(say("It is saved in version #{version.version_string} of the App Store. People see it when that version goes out", "Quedó guardado en la versión #{version.version_string} de la App Store. La gente lo ve cuando esa versión salga"))
+    end
+  end
+end
