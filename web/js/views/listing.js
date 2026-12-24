@@ -142,10 +142,12 @@ export function listingView([id]) {
 
   const drawMarks = (el, change, later) => refresh(el, [Boolean(change), later], () => [change && h('span', { class: 'tag' }, 'changed'), later && h('span', { class: 'tag' }, 'with the next version')]);
 
+  /** One that has its own scroll, where whoever goes with the keyboard has to be able to get. */
+  const isLong = (text) => text.length > 250 || text.split('\n').length > 8;
   /** Somebody changed it in the store after this was written: a person says which one stays. */
   const staleBox = (field, change, label) => h('div', { class: 'note trouble-note' },
     h('p', {}, 'Somebody changed it in the store after you wrote this. Now it has:'),
-    isPicture(platform, field) ? h('ol', { class: 'shots-now', 'aria-label': 'What the store has now' }, change.before.map((key, i) => h('li', {}, picture(id, platform, key, `Picture ${i + 1}`)))) : h('p', { class: 'notes' }, change.before ? raw(change.before) : h('span', { class: 'sub' }, 'Nothing')),
+    isPicture(platform, field) ? h('ol', { class: 'shots-now', tabindex: '0', 'aria-label': 'What the store has now' }, change.before.map((key, i) => h('li', {}, picture(id, platform, key, `Picture ${i + 1}`)))) : h('p', { class: 'notes', ...(isLong(change.before) ? { tabindex: '0', role: 'group', 'aria-label': 'What the store has now' } : {}) }, change.before ? raw(change.before) : h('span', { class: 'sub' }, 'Nothing')),
     h('div', { class: 'news-tools' },
       button('Keep mine', { small: true, 'aria-label': `${t('Keep mine')}: ${t(label)}`, onclick: () => listing.change(platform, [{ language, field, value: change.after, keep: true }], { soon: true }) }),
       button('Use the one of the store', { small: true, 'aria-label': `${t('Use the one of the store')}: ${t(label)}`, onclick: () => listing.change(platform, [{ language, field, value: null }], { soon: true }) })));
