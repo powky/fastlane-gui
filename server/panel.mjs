@@ -644,7 +644,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       for (const [ticket, entry] of tickets) if (entry.ends < now()) tickets.delete(ticket);
       const ticket = randomBytes(18).toString('base64url');
       tickets.set(ticket, { run: id, name, session: who.session ?? null, ends: now() + TICKET_LIFE });
-      return { url: `/download/${ticket}/${encodeURIComponent(name)}` };
+      return { url: `/download/${ticket}/${encodeURIComponent(name)}`, lasts: TICKET_LIFE };
     }],
 
     ['POST', `/api/runs/${RUN}/files/${FILE}/reveal`, 'user', ({ params: [id, name] }) => {

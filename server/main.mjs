@@ -47,7 +47,8 @@ if (command === 'token') {
 } else {
   const hosts = (process.env.FASTLANE_GUI_HOSTS ?? '').toLowerCase().split(',').map((name) => name.trim()).filter((name) => /^[a-z0-9.-]+$/.test(name));
   const lan = !['127.0.0.1', '::1', 'localhost'].includes(HOST);
-  const reach = () => ({ lan, addresses: lan ? addressesOf(PORT) : [] });
+  // Inside of a container, the addresses that it sees are its own, and no phone gets to them.
+  const reach = () => ({ lan, addresses: lan && !fs.existsSync('/.dockerenv') ? addressesOf(PORT) : [] });
   const panel = createPanel({ data: DATA, web: path.join(HERE, '../web'), shared: path.join(HERE, '../shared'), hosts, reach });
   const servers = [];
   const listen = (where, name) => {
