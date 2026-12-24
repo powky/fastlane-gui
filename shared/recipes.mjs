@@ -19,10 +19,14 @@ const METHOD = {
   help: 'Registered devices are the ones in your Apple Developer account.',
 };
 
+/** The steps of publishing the page of a store, as recipes/fastlane/Listing announces them. */
+const listingPhases = (upload) => [['Getting ready', 'Driving the lane\\b'], ['Looking at the store', '── (Looking|Mirando) '], ['Texts', '── (Texts|Textos)'], ['Screenshots', '── (Screenshots|Capturas)'], ...upload];
+
 /**
  * `asks` are the questions that depend on the project: its flavors, its schemes… They only show up when it has more
  * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose. `verb` is
- * what its button says, when it isn't «Publish», «Build» or «Run».
+ * what its button says, when it isn't «Publish», «Build» or «Run». With `listing` it publishes what was changed in the page
+ * of the app in that store, which the panel sets apart when somebody asks for it: see listing.mjs.
  */
 export const RECIPES = {
   'google-play': {
@@ -50,6 +54,14 @@ export const RECIPES = {
   'google-play-status': {
     lane: ['android', 'google_play_status'], platform: 'android', group: 'checks', where: 'mac-light', audience: null, label: "What's on Google Play",
     description: 'What each track has. It changes nothing, and tells whether the account has access.', needs: ['google'], bumps: [], phases: [], files: [], inputs: [], asks: [], inside: false,
+  },
+  'google-play-listing': {
+    lane: ['android', 'google_play_listing'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', label: 'Google Play listing',
+    description: 'What you changed in its page of the store: the texts and the screenshots.', needs: ['google'], bumps: [], phases: listingPhases([['Publishing', '── (Publishing|Publicando)']]), files: [], inputs: [], asks: [], inside: false, listing: true,
+  },
+  'app-store-listing': {
+    lane: ['ios', 'app_store_listing'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', label: 'App Store listing',
+    description: 'What you changed in its page of the store: the texts and the screenshots.', needs: ['apple'], bumps: [], phases: listingPhases([]), files: [], inputs: [], asks: [], inside: false, listing: true,
   },
 };
 

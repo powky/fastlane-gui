@@ -16,6 +16,7 @@ import { isActive } from '../shared/format.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
+import { createListings } from './listing.mjs';
 import { Store } from './store.mjs';
 
 const KEEP_RUNS_WITH_FILES = 4;
@@ -166,6 +167,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       addons: facts.addons ?? [],
       notes: store.notes(app.id, facts.versions?.version),
       olderNotes: store.olderNotes(app.id, facts.versions?.version),
+      listing: listings.summary(app),
       keys: d.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, need: k.need, ok: status.get(k.id)?.ok ?? false, missing: status.get(k.id)?.missing ?? [] })),
       actions: d.actions.map((a) => ({
         id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsFor(d, a, facts.options ?? {}), audience: a.audience,
@@ -177,6 +179,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
   /** The store accounts of the Mac, by name: whether they are in place, never what they hold. */
   const accounts = () => JSON.parse(store.setting('accounts') ?? '[]');
+  const listings = createListings({ store, data, agent, accounts, announce: announceApp, now, log });
 
   function syncAccounts(list) {
     if (!Array.isArray(list)) return;
@@ -232,7 +235,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return `${new Date(now()).toISOString().slice(0, 19).replace(/[-:T]/g, '')}-${randomBytes(2).toString('hex')}`;
   }
 
-  function requestRun({ app: appId, action: actionId, inputs }, by) {
+  function requestRun({ app: appId, action: actionId, inputs, seen }, by) {
     const app = store.app(String(appId ?? ''));
     if (!app) throw new HttpError(404, `There is no app “${appId}”`);
     const action = app.definition.actions.find((a) => a.id === actionId);
@@ -254,12 +257,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
     const same = store.active().find((r) => r.app === app.id && r.action === action.id);
     if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
+    const plan = listings.planFor(app, action, seen);
     // What reaches everyone always needs a person's yes: from the command it waits for it.
     const waits = action.audience === 'everyone' && by !== 'web';
     const run = store.addRun({
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
     });
+    if (plan) store.setPlan(run.id, plan);
     announceRun(run);
     if (!waits) agent.send({ type: 'wake' });
     return run;
@@ -507,6 +512,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const phases = (changes.phases ?? run.phases).map((p) => (p.state === 'active' && changes.status !== 'ok' ? { ...p, state: changes.status === 'failed' ? 'failed' : 'cancelled' } : p));
     store.updateRun(run.id, { endedAt: now(), note: null, ...changes, phases });
     store.packLog(run.id);
+    listings.ended(store.run(run.id));
     return announceRun(store.run(run.id));
   }
 
@@ -669,6 +675,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const body = await readJson(req);
       return changesFor(id, { ...body, how: body.how === 'list' ? 'list' : 'ai' });
     }],
+    ...listings.routes(APP, RUN),
     ['POST', '/api/ai', 'user', async ({ req }) => agent.ask('ai', { writer: String((await readJson(req)).id ?? '').slice(0, 40) })],
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
 
@@ -845,6 +852,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
   const minute = setInterval(() => {
     expire();
+    listings.tidyUp();
     if (new Date(now()).getHours() >= 4) backUp().catch((error) => log(`backup: ${error.message}`));
   }, 60_000).unref();
 

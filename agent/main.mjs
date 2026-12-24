@@ -21,6 +21,7 @@ import { actionFor, customAction, freeId, scan, shownTasks, withNotes } from './
 import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.mjs';
 import { sha256File } from './files.mjs';
 import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
+import { Listings } from './listing.mjs';
 import { planRun, shell } from './plan.mjs';
 import { requestFor } from './prompt.mjs';
 import { Reader } from './reader.mjs';
@@ -70,6 +71,7 @@ export class Agent {
     this.system = systemApp(base);
     this.reader = new Reader();
     this.toolbox = null;
+    this.listings = new Listings({ base, apps: this.apps, accounts: this.accounts, busy: (id) => [...this.runs.values()].some((run) => run.info?.app === id && run.info.stage === 'running') });
     this.stores = new Map();
     this.pictures = new Map();
     this.writing = null;
@@ -336,8 +338,9 @@ export class Agent {
     try {
       if (!action) throw new Error('That action is no longer on this Mac.');
       // Checked here again: what runs on this Mac is decided on this Mac.
+      const listing = RECIPES[action.recipe]?.listing ? await this.listings.take(this.client, asked.id, app, action.platform, tracked.dir) : null;
       const plan = await planRun({
-        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id),
+        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing,
       });
       if (plan.own) this.remember(app.id, { ran: true }, app.folder);
       this.log(`${asked.id} starts: ${app.name}, ${action.label}`);
@@ -353,7 +356,7 @@ export class Agent {
 
   // ── what the panel asks ───────────────────────────────────────────────────
 
-  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer }) {
+  async answer({ id, kind, app, changes, folder, account, signing, file, branch, platform, since, runs, how, language, writer, key, size }) {
     const ends = Date.now() + PATIENCE;
     let body;
     try {
@@ -372,6 +375,8 @@ export class Agent {
         branch: () => this.branch(app, branch),
         changes: () => this.inTurn(() => this.changes(app, { platform, branch, since, runs })).then(brief),
         write: () => this.write(app, { platform, branch, since, runs, how, language }),
+        listing: () => this.listings.read(app, platform),
+        'listing-picture': () => this.listings.picture({ app, platform, key, size }),
         ai: () => this.chooseAi(writer),
         look: () => this.look().then(() => ({ ok: true })),
         sync: () => this.sync().then(() => ({ ok: true })),
@@ -382,7 +387,9 @@ export class Agent {
       if (!(error instanceof DefinitionError)) this.log(`${kind}: ${error.stack}`);
       body = { ok: false, error: error.message, ...(error.signIn ? { signIn: error.signIn } : {}) };
     }
-    await this.client.post(`/agent/replies/${id}`, body).catch((error) => this.log(`answer to ${kind}: ${error.message}`));
+    // A picture goes as it is, and the rest as JSON.
+    const sent = Buffer.isBuffer(body.result) ? this.client.request('PUT', `/agent/replies/${id}`, { body: body.result, headers: { 'Content-Type': 'application/octet-stream' } }) : this.client.post(`/agent/replies/${id}`, body);
+    await sent.catch((error) => this.log(`answer to ${kind}: ${error.message}`));
   }
 
   /** An app whose repository can be asked: something of it already ran from here. */
@@ -766,6 +773,7 @@ export class Agent {
     if (!this.apps.get(id)) throw new DefinitionError('That app is gone');
     this.apps.remove(id);
     this.keep({ [id]: undefined });
+    this.listings.forget(id);
     // The copies of its branches can weigh gigabytes. git forgets them on its own when they are gone.
     for (const folder of [id, ...Array.from({ length: 5 }, (_, i) => `${id}-${i + 2}`)]) {
       if (!this.apps.get(folder)) for (const one of [folder, `${folder}.json`]) fs.rmSync(path.join(this.base, 'checkouts', one), { recursive: true, force: true });
