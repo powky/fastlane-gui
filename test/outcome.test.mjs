@@ -162,6 +162,10 @@ test('a failure that nobody knows says where it stopped, and one that never star
   const unknown = failureOf(job('google-play', { status: 'failed', error: 'Something odd', phases: [{ label: 'Compiling', state: 'failed' }] }), app);
   assert.deepEqual([unknown.known, unknown.what, unknown.ways], [false, 'It stopped at “Compiling”, and I don\'t know why', []]);
   assert.equal(failureOf(job('lint', { status: 'failed', error: 'x' }), app).what, "It failed, and I don't know why");
+  const java = job('google-play', { status: 'failed', error: "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH." });
+  const install = (more) => failureOf(java, app, [{ action: 'install-java', status: 'ok', endedAt: java.endedAt + 1, ...more }]);
+  assert.deepEqual([install().what, install().passes, install().ways], ['What it was missing is on your Mac now', true, []], 'what is left is to run it again');
+  for (const more of [{ status: 'failed' }, { action: 'install-flutter' }, { endedAt: java.endedAt - 1 }]) assert.deepEqual([install(more).what, install(more).passes], ['Java is missing on your Mac', false], JSON.stringify(more));
   const never = failureOf(job('lint', { status: 'failed', error: "Can't find the folder ~/dev/trail", logSize: 0 }), app);
   assert.deepEqual([never.known, never.what], [true, "Can't find the folder ~/dev/trail"]);
 });

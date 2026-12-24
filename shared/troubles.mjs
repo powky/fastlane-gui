@@ -261,10 +261,14 @@ export function troubleOf(text, { folder = null, group = null } = {}) {
 
 /**
  * What to say of a job that failed: the same as `troubleOf`, and `known`. When it isn't known, that is what it says, and
- * where it stopped.
+ * where it stopped. `recent` are the last jobs: what this one was missing may have been installed after it.
  */
-export function failureOf(run, app = null) {
+export function failureOf(run, app = null, recent = []) {
   const known = troubleOf(run.error, { folder: app?.folder, group: run.group });
+  const [missing] = known?.ways.flatMap(({ install }) => install ?? []) ?? [];
+  if (missing && recent.some((one) => [`install-${missing}`, 'install-missing'].includes(one.action) && one.status === 'ok' && one.endedAt > run.endedAt)) {
+    return { ...known, known: true, what: 'What it was missing is on your Mac now', todo: 'Run this again.', ways: [], passes: true, detail: null };
+  }
   if (known) return { ...known, known: true };
   const nothing = { id: null, todo: null, ways: [], passes: false, inProject: false, detail: null };
   // Something that never got to start says why in our own words.

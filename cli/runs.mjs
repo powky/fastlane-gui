@@ -91,10 +91,10 @@ async function followRun(run, { log = false, limit = Infinity } = {}) {
 /** What came out of it, or why it failed and what to do about it, in the language of this machine. The page says the same. */
 async function ending(run) {
   // How things are now: it may have installed something.
-  const { accounts } = await loadState();
+  const { accounts, recent } = await loadState();
   const [app, mac] = [apps.get(run.app) ?? null, [...apps.values()].find((one) => one.system) ?? null];
   if (run.status === 'failed') {
-    const { known, id, what, todo, detail, passes, ...failure } = failureOf(run, app);
+    const { known, id, what, todo, detail, passes, ...failure } = failureOf(run, app, recent);
     const ways = waysOf(failure, { app, mac, accounts }).map(({ label, command, url, copy }) => ({ ...(label ? { label: t(label) } : {}), ...(command ? { command } : url ? { url } : copy ? { copy } : {}) })).filter((way) => way.command || way.url || way.copy);
     return { failure: { known, id, what: t(what), todo: todo && t(todo), detail, passes, ways } };
   }

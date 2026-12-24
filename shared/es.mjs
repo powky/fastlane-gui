@@ -332,6 +332,8 @@ export const ES = {
   'Look at its connection and run this again.': 'Mira su conexión y corre esto otra vez.',
   "Gradle doesn't get past line {0} of {1}": 'Gradle no pasa de la línea {0} de {1}',
   'What it says of that line is below.': 'Lo que dice de esa línea está abajo.',
+  'What it was missing is on your Mac now': 'Lo que le faltaba ya está en tu Mac',
+  'Run this again.': 'Corre esto otra vez.',
   "It didn't start, and it left nothing written": 'No arrancó, y no dejó nada escrito',
   "It stopped at “{0}”, and I don't know why": 'Se detuvo en «{0}», y no sé por qué',
   "It failed, and I don't know why": 'Falló, y no sé por qué',
