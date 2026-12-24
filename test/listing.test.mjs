@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { Agent } from '../agent/main.mjs';
 import { Listings, readAppStore, readGooglePlay, staying } from '../agent/listing.mjs';
@@ -235,6 +236,14 @@ test('what usually gets a page turned down is said, with the word that does it',
   assert.match(keywords('hiking trails mountains routes'), /separated by commas/);
   assert.match(keywords('go,hiking'), /“go” is too short/);
   assert.equal(keywords('hiking,登山,national park'), '');
+});
+
+test('a text that is too long is only too long, and nobody waits for it', () => {
+  // Apart: if it didn't end, nothing else here could.
+  const look = `import { textProblems } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'shared/listing.mjs')).href)}; console.log(textProblems('android', 'title', process.argv[1]).map((one) => one.text).join());`;
+  const { stdout, signal } = spawnSync(process.execPath, ['--input-type=module', '-e', look, `${'A'.repeat(7999)}a`], { encoding: 'utf8', timeout: 10_000 });
+  assert.deepEqual([signal, /^Google Play takes up to 30 characters/.test(stdout)], [null, true], stdout);
+  assert.match(says(textProblems('android', 'title', 'TRAIL MAPS')), /in capitals/);
 });
 
 test('a picture is known by what it has inside, and goes to the device of its size', () => {
