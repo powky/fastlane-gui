@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { LANGUAGES, setLanguage, setMachine, t } from '../shared/i18n.mjs';
+import { isStill, runsOf } from '../shared/going.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
 import { reachOf } from '../shared/tasks.mjs';
 import { accountFor, cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
@@ -24,7 +25,7 @@ import { actionFor, customAction, freeId, scan, shownTasks, whatRuns, withNotes 
 import { devicesOf } from './devices.mjs';
 import { factsOf, iconImage, iconStamp, versionsIn, versionsNow } from './facts.mjs';
 import { sha256File } from './files.mjs';
-import { branchesOf, fetchBranches, hasServer, headOf, repositoryOf } from './git.mjs';
+import { branchesOf, fetchBranches, hasServer, headFromFiles, headOf, repositoryOf } from './git.mjs';
 import { commitOf, commitsBetween } from './history.mjs';
 import { Listings } from './listing.mjs';
 import { chosenFile, KEY_FILES, pickFile } from './pick.mjs';
@@ -374,11 +375,17 @@ export class Agent {
       // Google Play takes one draft of each app: the one that is only looking ends before this one can open its own.
       await this.drafts.get(app.packages?.android)?.catch(() => {});
       if (action.recipe && this.toolbox.changed) await this.look();
+      // What somebody said yes to, when it reaches everyone: the code that goes out has to be still that one. What came to
+      // its server is seen before it starts, and not while it is being built. Without the server, it is what this Mac had.
+      const agreed = action.audience === 'everyone' ? asked.asked?.agreed?.git ?? null : null;
+      if (action.audience === 'everyone' && asked.asked?.runs && asked.asked.runs !== runsOf(action)) throw new Error('What it runs was changed after it was asked. Ask for it again');
+      if (agreed && this.last(app.id).server && asked.inputs?.branch?.startsWith('refs/remotes/origin/')) await fetchBranches(expand(app.folder), asked.inputs.branch).catch(() => {});
       // Checked here again: what runs on this Mac is decided on this Mac.
       const listing = RECIPES[action.recipe]?.listing ? await this.listings.take(this.client, asked.id, app, action.platform, tracked.dir) : null;
       const plan = await planRun({
-        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing,
+        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing, exact: Boolean(agreed),
       });
+      if (!isStill(agreed, plan.git ?? headFromFiles(expand(app.folder)))) return await this.giveBack(asked.id, tracked);
       if (plan.own) this.remember(app.id, { ran: true }, app.folder);
       this.log(`${asked.id} starts: ${app.name}, ${action.label}`);
       tracked.begin({ run: asked, app, action, ...plan });
@@ -389,6 +396,15 @@ export class Agent {
       await this.client.post(`/agent/runs/${asked.id}/started`, { startedAt: Date.now(), command: '—', phases: [] });
       await this.client.post(`/agent/runs/${asked.id}/finish`, { status: 'failed', logSize: 0, error: error.message, endedAt: Date.now() });
     }
+  }
+
+  /** What was going out isn't what somebody said yes to: nothing starts, and it waits for another yes with how it is now. */
+  async giveBack(id, tracked) {
+    this.runs.delete(id);
+    fs.rmSync(tracked.dir, { recursive: true, force: true });
+    await this.sync();
+    await this.client.post(`/agent/runs/${id}/moved`);
+    this.log(`${id} waits for another yes: what goes out changed`);
   }
 
   // ── what the panel asks ───────────────────────────────────────────────────

@@ -147,12 +147,13 @@ async function submodules(env) {
 step(async () => {
   heading('Branch', spec.label);
   const env = await online();
-  if (ref.startsWith('refs/remotes/origin/')) {
+  // The one that somebody said yes to was looked at a moment ago, and it goes out like that, whatever comes after it.
+  if (!spec.commit && ref.startsWith('refs/remotes/origin/')) {
     const name = ref.slice('refs/remotes/origin/'.length);
     const news = await ask(git(top, 'fetch', '--no-tags', '--quiet', 'origin', `+refs/heads/${name}:${ref}`), { env, limit: FETCH_LIMIT, onError: (text) => console.error(withoutLogin(text)) });
     if (news === null) say('Could not bring the latest from the server: using what this Mac already had');
   }
-  const commit = await ask(git(top, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`));
+  const commit = await ask(git(top, 'rev-parse', '--verify', '--quiet', `${spec.commit ?? ref}^{commit}`));
   if (!commit) throw new StepError('That branch is no longer there');
 
   const common = async (folder) => {

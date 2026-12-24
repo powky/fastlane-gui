@@ -176,12 +176,13 @@ function reasonOf(stderr) {
 }
 
 /**
- * Brings the news of the server, and says why when it can't. The branches that are no longer there stay here: what one
- * of them points to may be nowhere else.
+ * Brings the news of the server, or only the ones of a branch of it, and says why when it can't. The branches that are no
+ * longer there stay here: what one of them points to may be nowhere else.
  */
-export async function fetchBranches(folder) {
+export async function fetchBranches(folder, ref = null) {
+  const [, , name] = REF.exec(ref ?? '') ?? [];
   return new Promise((resolve, reject) => {
-    execFile('git', ['-C', folder, 'fetch', '--no-tags', '--quiet', 'origin'], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } }, (error, stdout, stderr) => {
+    execFile('git', ['-C', folder, 'fetch', '--no-tags', '--quiet', 'origin', ...(name ? [`+refs/heads/${name}:${ref}`] : [])], { timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } }, (error, stdout, stderr) => {
       if (!error) resolve();
       else reject(new Error(error.killed ? "the server didn't answer in 60s" : reasonOf(stderr) || 'git said nothing else'));
     });

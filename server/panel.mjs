@@ -292,7 +292,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
-      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action) },
+      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action), ...(action.audience === 'everyone' && !waits ? { agreed: agreedOn(app, action, values) } : {}) },
     });
     if (plan) store.setPlan(run.id, plan);
     announceRun(run);
@@ -310,6 +310,20 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     if (tools.length) throw new HttpError(409, reasonOf(tools), { missing: tools.map(({ id, label, how = null, link = null }) => ({ id, label, how, link })), install: installOf(tools) });
   }
 
+  /**
+   * The code that was in front of whoever says yes to a job, or null when it takes none. The Mac looks again right before it
+   * starts, and it has to be still this one. `asked` is what was known of it when it was asked.
+   */
+  const agreedOn = ({ definition, facts }, action, inputs, asked = null) => (takesCode(definition, action) ? { git: codeOf(facts, inputs) ?? asked?.git ?? null, versions: inputs.branch ? asked?.versions ?? null : facts.versions ?? null } : null);
+
+  /** A job that was on its way waits for a yes again, and says why. It is compared with what somebody said yes to. */
+  function waitAgain(run, note) {
+    const { agreed, ...asked } = run.asked ?? {};
+    const again = announceRun(store.updateRun(run.id, { status: 'waiting', startedAt: null, note, asked: { ...asked, ...agreed } }));
+    askVersions(again).catch(() => {});
+    return again;
+  }
+
   /** A yes is to what was asked for: another thing that took its name in the meantime has to be asked for on its own. */
   function sameAsAsked({ audience, asked }, action) {
     if ([audience, action.audience].includes('everyone') && asked?.runs && asked.runs !== runsOf(action)) throw new HttpError(409, 'What it runs was changed after it was asked. Ask for it again');
@@ -319,7 +333,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   async function askVersions(run) {
     if (!run.inputs.branch || !run.asked?.git || !agent.online) return run;
     const { versions } = await agent.ask('branch', { app: run.app, branch: run.inputs.branch }, FRESH);
-    return announceRun(store.updateRun(run.id, { asked: { ...run.asked, versions: versionsOver(store.app(run.app)?.facts.versions, versions, run.bumps) } }));
+    // Somebody can have said yes to it in the meantime, and that is written there too.
+    return announceRun(store.updateRun(run.id, { asked: { ...theRun(run.id).asked, versions: versionsOver(store.app(run.app)?.facts.versions, versions, run.bumps) } }));
   }
 
   /**
@@ -398,15 +413,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (run.status !== 'waiting') throw new HttpError(409, 'It no longer waits for permission');
       return run;
     };
+    const changed = await changedSince(waiting(), seen);
     const run = waiting();
-    const changed = await changedSince(run, seen);
-    waiting();
     const app = store.app(run.app);
     const action = app?.definition.actions.find((a) => a.id === run.action);
     if (action) refuse(lacksOf(whatIsThere(app), action));
     if (action) sameAsAsked(run, action);
     if (changed) throw new HttpError(409, changed, { changed: true });
-    const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now() }));
+    const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now(), note: null, ...(action ? { asked: { ...run.asked, agreed: agreedOn(app, action, run.inputs, run.asked) } } : {}) }));
     agent.send({ type: 'wake' });
     return updated;
   }
@@ -892,6 +906,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (run.status !== 'running') return { ok: false, queued: run.status === 'queued' };
       announceRun(store.updateRun(id, { startedAt: Number(body.startedAt) || now(), command: String(body.command ?? '').slice(0, 2000), before: body.before ?? null, git: body.git ?? null, phases: readPhases(body.phases ?? []) }));
       return { ok: true, cancel: run.cancelRequested };
+    }],
+    // The Mac looked again before starting, and it isn't what somebody said yes to any more. Nothing was done.
+    ['POST', `/agent/runs/${RUN}/moved`, 'mac', ({ params: [id] }) => {
+      const run = theRun(id);
+      if (run.status !== 'running' || run.command) return { ok: false };
+      if (run.cancelRequested) endRun(run, { status: 'cancelled' });
+      else waitAgain(run, 'It changed between the yes and the moment to start, so nothing was done.');
+      return { ok: true };
     }],
     ['POST', `/agent/runs/${RUN}/output`, 'mac', async ({ req, url, params: [id] }) => {
       const chunk = await readBytes(req, 2 * 1024 * 1024);

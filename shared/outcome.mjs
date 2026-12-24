@@ -143,7 +143,7 @@ const OTHERS = {
   cancelled: ({ run }) => ({ title: 'It was cancelled', now: [['release', 'ota'].includes(run.group) ? 'What already reached a store stays there.' : null] }),
   // Nobody knows how far it got, and repeating what did go up is another version.
   interrupted: ({ run }) => ({ title: 'It was cut in the middle', now: [run.error, ['release', 'ota'].includes(run.group) ? 'If it was already going up, look at the store before you run it again.' : null] }),
-  expired: ({ run }) => ({ title: run.audience === 'everyone' && run.requestedBy !== 'web' && !run.approvedAt ? "Nobody allowed it in 24h, so it didn't go out" : "Your Mac wasn't there for 12h, so it left the queue" }),
+  expired: ({ run }) => ({ title: run.note || (run.audience === 'everyone' && run.requestedBy !== 'web' && !run.approvedAt) ? "Nobody allowed it in 24h, so it didn't go out" : "Your Mac wasn't there for 12h, so it left the queue" }),
 };
 
 /**

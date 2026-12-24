@@ -190,9 +190,9 @@ export function runView([id]) {
     const waits = run.status === 'waiting';
     swap(
       now,
-      h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && time)),
+      h('div', { class: 'state' }, badge(run.status), h('div', {}, h('h2', {}, STATUS[run.status]), run.note && !waits && time)),
       waits && [
-        h('p', { class: 'note' }, askedFor(run)), approvalFacts(run), takenBy(run),
+        h('p', { class: 'note' }, askedFor(run)), run.note && h('p', { class: 'note wait-note' }, run.note), approvalFacts(run), takenBy(run),
         h('div', { class: 'buttons' }, button('Decline', { kind: 'ghost', onclick: () => askToCancel(run), data: { key: 'decline' } }), allowButton(run)),
       ],
       run.status === 'running' && !run.note && far.el,

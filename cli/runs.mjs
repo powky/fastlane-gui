@@ -122,6 +122,7 @@ async function report(run) {
     return say(dim(t(`It goes on. To keep following it: fastlane-gui follow ${run.id}`)));
   }
   if (run.status === 'waiting') {
+    if (run.note) say(yellow(`! ${t(run.note)}`));
     say(t(`It reaches everyone, so it waits for a person's yes. In a terminal: fastlane-gui approve ${run.id}`));
     if (link()) say(dim(`${t('Or in the panel')}: ${link(`/#/run/${run.id}`)}`));
     return;
@@ -208,6 +209,7 @@ async function permit(run) {
   for (;;) {
     const { facts, moved, ahead, seen, online } = await approvalNow(run);
     say(`${bold(nameOf(run.app))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(`${run.id}, ${t(when(run.requestedAt))}`)}`);
+    if (run.note) say(yellow(`! ${t(run.note)}`));
     showFacts(facts);
     await showListing(run);
     await showMoved(run, moved);
@@ -346,7 +348,7 @@ export const RUNS = {
     if (!isPerson()) {
       // Whoever can't say yes can still tell the person what it is about.
       const { facts, moved } = await approvalNow(run);
-      fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting, { run: run.id, facts: facts.map(({ id, label, lines }) => ({ id, label: t(label), text: lines.map(written).join('\n') })), moved: moved.map(written) });
+      fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting, { run: run.id, ...(run.note ? { note: t(run.note) } : {}), facts: facts.map(({ id, label, lines }) => ({ id, label: t(label), text: lines.map(written).join('\n') })), moved: moved.map(written) });
     }
     const allowed = await permit(run);
     if (!allowed) return say(t(`It goes on waiting. To take it out: fastlane-gui cancel ${run.id}`));

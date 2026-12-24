@@ -472,6 +472,23 @@ test('of a branch, its commit and its version are known too, and a branch that i
   await call('POST', `/api/runs/${run.id}/cancel`, {});
 });
 
+test('what the Mac says a moment later of a branch does not take away a yes', async () => {
+  let tell;
+  const later = new Promise((resolve) => (tell = resolve));
+  agent.claim = async () => {};
+  agent.branch = async (...about) => (await later, Agent.prototype.branch.apply(agent, about));
+  const asking = ask('trail', 'ota', { branch: 'feat/watch' }, TOKEN);
+  const run = await until(() => panel.store.active().find((one) => one.action === 'ota' && one.status === 'waiting'), 'the job to wait');
+  assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen: approvalOf(run, await appNow('trail')).seen })).status, 200);
+  tell();
+  await asking;
+  const { asked } = (await call('GET', `/api/runs/${run.id}`)).body.run;
+  assert.deepEqual([asked.agreed?.git.commit, asked.versions.version], [git(trail, 'rev-parse', 'feat/watch'), '2.3.0']);
+  for (const name of ['claim', 'branch']) delete agent[name];
+  await agent.claim();
+  assert.equal((await finished(run.id)).status, 'ok');
+});
+
 test('each kind of action says what is about to happen, in both languages', () => {
   const definition = checkDefinition({
     id: 'x', name: 'X', folder: '~/x', setup: { kind: 'expo' },

@@ -140,6 +140,9 @@ export function movedOf(asked, now) {
  */
 export const stampOf = (code) => (code ? [code.branch, code.commit, code.changes ?? '?', code.which ?? (code.files ?? []).join('\n')].join('\n') : '');
 
+/** Whether the code is still what somebody said yes to. What wasn't known then isn't compared. */
+export const isStill = (then, now) => !then?.commit || stampOf(then) === stampOf(then.changes === undefined && now ? { branch: now.branch, commit: now.commit } : now);
+
 /** What is run when an action is launched, as it is written in a terminal. In the page it already comes like that. */
 export const runsOf = (action) => [action.command].flat().join(' ');
 
