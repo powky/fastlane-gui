@@ -15,7 +15,10 @@ import { Listings, readAppStore, readGooglePlay, staying } from '../agent/listin
 import { createPanel } from '../server/panel.mjs';
 import { withoutAlpha } from '../server/picture.mjs';
 import { sha256 } from '../server/store.mjs';
+import { sentenceOf } from '../shared/going.mjs';
+import { written } from '../shared/i18n.mjs';
 import { changesOf, kindFor, languagesOf, languagesSaid, linesOf, LISTING, openOf, pictureIn, pictureProblems, picturesSaid, problemsIn, textProblems, tidy, troubleWith } from '../shared/listing.mjs';
+import { RECIPES } from '../shared/recipes.mjs';
 import { jpeg, png } from './pictures.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -281,6 +284,13 @@ test('in the App Store almost everything waits for a version that can be edited'
   assert.equal(waits('none').length, 4);
 });
 
+test('the question says when people get it, which in the App Store depends on its version', () => {
+  const say = (id, open) => written(sentenceOf({ listing: { ios: { open } } }, { ...RECIPES[id], recipe: id }, {}));
+  assert.match(say('google-play-listing'), /Google Play listing go out for everyone/);
+  assert.match(say('app-store-listing', 'always'), /promotional text goes out on the App Store for everyone/);
+  for (const open of ['all', 'texts', null]) assert.match(say('app-store-listing', open), /saved in the version that isn't out yet/);
+});
+
 test('a language that starts with a copy says what nobody has translated yet', () => {
   const copy = { name: change('Trail', null), description: change('Walk.', null), keywords: change('mapa', null), support_url: change('https://example.com', null) };
   const warned = (language, more) => problemsIn('ios', STORE, { [language]: { ...copy, ...more } }).map(({ field, text }) => `${field}: ${text}`);
@@ -497,8 +507,12 @@ test('when it fails, what was changed is still there', async () => {
 });
 
 test('what the store would turn down does not go out, and what has to wait stays', async () => {
+  const openNow = async () => (await call('GET', '/api/state')).body.apps.find((one) => one.id === 'trail').listing.ios.open;
+  await read('ios');
+  assert.equal(await openNow(), 'all');
   apple.versions[1].state = 'IN_REVIEW';
   await read('ios');
+  assert.equal(await openNow(), 'always', 'and the page knows it without asking for the whole listing');
   good(await put('ios', { language: 'en-US', field: 'description', value: 'Run.' }));
   assert.match((await ask('app-store-listing')).body.error, /waits for the next version/);
   good(await put('ios', { language: 'en-US', field: 'promotional_text', value: 'x'.repeat(171) }));
@@ -611,6 +625,7 @@ test('asked from the command, it waits for a person and says what changes', asyn
   good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: maps' }));
   const { code, out } = await cli(['run', 'trail', 'google-play-listing']);
   assert.equal(code, 3, out);
+  assert.match(out, /Google Play listing go out for everyone/);
   assert.match(out, /- Trail\n +\+ Trail: maps/);
   assert.match(out, /waits for a person's yes/);
   const [run] = (await call('GET', '/api/state')).body.active;

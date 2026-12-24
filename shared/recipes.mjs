@@ -136,7 +136,7 @@ export const RECIPES = {
   'app-store-listing': {
     lane: ['ios', 'app_store_listing'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Publish the listing', label: 'App Store listing',
     description: 'What you changed in its page of the store: the texts and the screenshots.', needs: ['apple'], bumps: [], phases: listingPhases([]), files: [], inputs: [], asks: [], inside: false, listing: true, later: true,
-    says: (_, app) => (app.listing?.ios?.open === 'always'
+    says: (_, app) => (app?.listing?.ios?.open === 'always'
       ? 'The new promotional text goes out on the App Store for everyone. It can take a few hours to show up.'
       : "The changes in its App Store listing are saved in the version that isn't out yet. People see them when that version goes out."),
   },
