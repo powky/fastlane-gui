@@ -327,6 +327,8 @@ until connected; do
   [ $SECONDS -lt $LATE ] || die "The agent hasn't connected yet. Look at: fastlane-gui agent logs" "El agente no se ha conectado todavía. Mira: fastlane-gui agent logs"
   sleep 1
 done
+# `fastlane-gui phone` runs this in the middle of something else, and has the last word.
+[ -z "${FASTLANE_GUI_BRIEF:-}" ] || exit 0
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *)

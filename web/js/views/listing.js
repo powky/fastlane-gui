@@ -12,9 +12,10 @@ import { listingOf, NEED, picture } from '../listing.js';
 import { sortable } from '../order.js';
 import { appIcon, jobList, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
-import { appOf, listen, S } from '../state.js';
+import { appOf, arrives, listen, S } from '../state.js';
 import { appTop, inTabs } from './app-tabs.js';
-import { busy, needRows } from './form.js';
+import { busy } from './form.js';
+import { needRows } from './needs.js';
 
 /** What a store said this long ago can be another thing now: it is read again when somebody comes. */
 const OLD = 3600e3;
@@ -447,16 +448,22 @@ export function listingView([id]) {
     if (now === connecting) return;
     connecting = now;
     const recipe = LISTING[platform].action;
-    const setup = { name: app.name, platforms: [platform], packages: { ...app.packages }, version: app.versions.version, git: app.git, setup: { ...app.setup }, options: app.options ?? {}, found: {} };
-    const needs = needRows(setup, () => (save.disabled = !ready()), { later: false });
+    const setup = { id, name: app.name, platforms: [platform], packages: { ...app.packages }, version: app.versions.version, git: app.git, setup: { ...app.setup }, options: app.options ?? {}, found: {} };
+    /** With its account, the app gets the action that publishes its listing. `more` are the ones that a step asks for. */
+    const join = async (more = []) => {
+      await api.patch(`/api/apps/${id}`, { setup: { [NEED[platform]]: needs.value[NEED[platform]] }, recipes: [recipe, ...more].filter((one) => !app.actions.some((action) => action.recipe === one)) });
+      await arrives(() => more.every((one) => appOf(id)?.actions.some((action) => action.recipe === one)));
+      await listing.load();
+      listing.read(platform);
+    };
+    const look = () => (save.disabled = !ready());
+    const needs = needRows(setup, look, { onDraw: look, keep: (made, more) => join(more) });
     const ready = () => S.accounts.some((one) => one.type === NEED[platform] && one.id === setup.setup[NEED[platform]] && one.ok);
     const problem = h('p', { class: 'problem', role: 'alert' });
     const save = button('Connect', { kind: 'primary', onclick: async () => {
       problem.textContent = '';
       try {
-        await busy(save, 'Connecting', () => api.patch(`/api/apps/${id}`, { setup: { [NEED[platform]]: needs.value[NEED[platform]] }, recipes: app.actions.some((action) => action.recipe === recipe) ? [] : [recipe] }));
-        await listing.load();
-        listing.read(platform);
+        await busy(save, 'Connecting', () => join());
       } catch (error) {
         write(problem, error.message);
       }

@@ -146,7 +146,7 @@ const SAME = new Set([
   'Google Play', 'Homebrew', 'Issuer ID', 'Java', 'Key ID', 'Kotlin Multiplatform', 'Linux', 'Mac', 'No', 'Node', 'Podfile', 'Pods', 'React Native', 'Release', 'Safari', 'Scheme', 'Team ID', 'Testers', 'Tuist', 'Windows', 'Xcode', 'Yarn',
   '18 Pro, 17, 16, 15, 14 Pro', '18 Pro Max, Air, 16 Plus', 'Pro, Air', '14 Plus, 13 Pro Max, 11', '8 Plus, 7 Plus', 'Pro, Air, mini', 'Pro (2017)', 'Pro (2017), Air (2019)', 'Pro (2016), Air 2', 'Ultra 4, Ultra',
   'Apple Watch Ultra', 'Apple Watch Series 10', 'Apple Watch Series 7', 'Apple Watch Series 4', 'Apple Watch Series 3', 'iMessage, {0}',
-  'Claude Code', 'Codex', 'Gemini CLI', 'claude auth login', 'codex login', 'Notification', 'fastlane-gui open', 'fastlane-gui reset-password', 'fastlane ios screenshots', 'iOS {0}', '\nPanel: {0}', 'closed {0}',
+  'Claude Code', 'Codex', 'Gemini CLI', 'claude auth login', 'codex login', 'eas credentials -p android', 'Notification', 'fastlane-gui open', 'fastlane-gui reset-password', 'fastlane ios screenshots', 'iOS {0}', '\nPanel: {0}', 'closed {0}',
 ]);
 
 /** What is still only in English: [text, files]. */

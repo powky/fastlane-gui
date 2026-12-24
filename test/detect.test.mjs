@@ -170,8 +170,8 @@ test('a lane that reads what is new gets it, however it calls it', async () => {
 test('an app starts with what works: its own lanes if it publishes with them, or what its accounts allow', async () => {
   const bare = { platforms: ['android', 'ios'], tasks: [] };
   assert.deepEqual(suggested(bare, new Set()).recipes, ['ios-simulator']);
-  assert.deepEqual(suggested(bare, new Set(['signing', 'google'])).recipes, ['google-play', 'android-build', 'ios-simulator', 'google-play-status', 'google-play-listing']);
-  assert.deepEqual(suggested(bare, new Set(['apple'])).recipes, ['testflight', 'ios-build', 'app-store-listing'], 'who can sign does not need the simulator');
+  assert.deepEqual(suggested(bare, new Set(['signing', 'google'])).recipes, ['google-play', 'android-build', 'ios-simulator', 'google-play-status']);
+  assert.deepEqual(suggested(bare, new Set(['apple'])).recipes, ['testflight', 'ios-build'], 'who can sign does not need the simulator');
   const lanes = [{ id: 'lane:android:beta', kind: 'lane', name: 'beta', platform: 'android' }, { id: 'lane::lint', kind: 'lane', name: 'lint', platform: null }, { id: 'script:release', kind: 'script', name: 'release', platform: null }];
   const own = suggested({ ...bare, tasks: lanes }, new Set(['google', 'signing']));
   assert.deepEqual([own.recipes, own.tasks.map((task) => [task.task, task.audience])], [[], [['lane:android:beta', 'testers']]]);

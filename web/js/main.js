@@ -21,12 +21,12 @@ const ROUTES = [
   [/^\/?$/, homeView, null],
   [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, (which) => (inTabs() ? tabsView : appView)(which), () => '#/'],
   // «edit» is what it was called before.
-  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
+  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)(?:\/([a-z-]+))?$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
   [/^\/app\/([a-z0-9-]+)\/listing$/, listingView, (id) => `#/app/${id}`],
   [/^\/run\/([\w-]+)$/, runView, () => (!view?.app ? '#/' : appOf(view.app)?.system ? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
-  [/^\/settings$/, settingsView, () => '#/'],
+  [/^\/settings(?:\/(phone|accounts))?$/, settingsView, () => '#/'],
 ];
 
 let view = null;
@@ -59,7 +59,7 @@ function drawShell() {
       return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, raw(app.name)), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
     })),
     item('#/add', path === '/add' || path.startsWith('/new/'), icon('plus'), 'Add an app'),
-    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path === '/settings', icon('gear'), 'Settings'), h('a', { href: guide(), class: 'item', target: '_blank', rel: 'noreferrer', data: { key: 'side-help' } }, icon('help'), 'Help')),
+    h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path.startsWith('/settings'), icon('gear'), 'Settings'), h('a', { href: guide(), class: 'item', target: '_blank', rel: 'noreferrer', data: { key: 'side-help' } }, icon('help'), 'Help')),
   );
   const up = back?.();
   swap(
@@ -137,7 +137,9 @@ function announce({ run, before }) {
 }
 
 async function enter() {
-  root.replaceChildren(h('div', { class: 'shell' }, side, h('div', { class: 'content' }, bar, main)));
+  // With the keyboard, the list of apps is a dozen presses before anything of the page.
+  const skip = button('Skip to the page', { kind: 'primary', small: true, class: 'skip', onclick: () => main.focus() });
+  root.replaceChildren(h('div', { class: 'shell' }, skip, side, h('div', { class: 'content' }, bar, main)));
   main.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'card list' }, [1, 2, 3].map(() => h('div', { class: 'row skeleton' }, h('i'), h('span'))))));
   let started = false;
   listen((change) => {
@@ -168,6 +170,15 @@ whenSignedOut(() => door('Your session ended. Sign in again.'));
 setInterval(() => {
   for (const el of document.querySelectorAll('.ago[data-ts]')) el.textContent = t(when(Number(el.dataset.ts)));
 }, 30_000);
+
+// «/» goes to what looks for something in the page, as in most tools of whoever writes code.
+addEventListener('keydown', (event) => {
+  if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || $('#dialog').open || ['input', 'textarea', 'select'].includes(event.target.localName)) return;
+  const search = [...main.querySelectorAll('input[type="search"]')].find((one) => one.checkVisibility());
+  if (!search) return;
+  event.preventDefault();
+  search.focus();
+});
 
 addEventListener('beforeunload', (event) => view?.unsaved && event.preventDefault());
 

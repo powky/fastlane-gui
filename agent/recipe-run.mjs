@@ -9,7 +9,7 @@ import { expand, writeFile } from './config.mjs';
 
 export const RECIPES_FOLDER = path.join(import.meta.dirname, '../recipes');
 /** What goes to the lane as an option. The rest of the inputs travel in the file. */
-const OPTIONS = ['track', 'notes'];
+const OPTIONS = ['track', 'notes', 'from', 'rollout', 'to', 'release', 'what'];
 
 /**
  * { argv, cwd, output, result, settings } for a run whose folder is `dir`, over the project in `folder`. The lane
@@ -36,6 +36,8 @@ export function recipeCommand({ app, action, inputs, dir, folder, project, accou
     JSON.stringify({
       app: app.id, folder, kind: setup.kind, language: language(), flavor, buildType, scheme, configuration, tags: tags.filter(Boolean),
       format: inputs.format ?? null, phones: inputs.phones ?? 'all', method: inputs.method ?? null, keepNative: app.addons['keep-native'] === true, signing: setup.signing && expand(setup.signing),
+      // Which phone it is stays out of the command: every account of this Mac can see those.
+      device: inputs.udid ? { name: inputs.name, udid: inputs.udid } : null,
       // Each flavor can have a package of its own, and then that is the one to publish.
       androidPackage: project?.android?.flavors.find((one) => one.name === flavor)?.id ?? packages.android, iosBundle: packages.ios,
       google: google ? { key: expand(google.key) } : null, apple: apple ? { team: apple.team, keyId: apple.keyId, issuerId: apple.issuerId, key: expand(apple.key) } : null,
