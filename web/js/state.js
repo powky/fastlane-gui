@@ -5,7 +5,7 @@ import { setMachine } from '../shared/i18n.mjs';
 import { api, follow } from './api.js';
 import { receive } from './log.js';
 
-export const S = { ready: false, online: true, agent: { online: false }, apps: [], mac: null, accounts: [], ai: { chosen: null, label: null, there: [] }, active: [], recent: [], hasPassword: true };
+export const S = { ready: false, online: true, agent: { online: false }, apps: [], mac: null, accounts: [], ai: { chosen: null, label: null, there: [] }, active: [], recent: [], hasPassword: true, reach: { lan: false, addresses: [] } };
 
 /** This Mac travels as one more app, with the programs it has and the actions that install them. It isn't in the list. */
 const sort = (apps) => Object.assign(S, { apps: apps.filter((app) => !app.system), mac: apps.find((app) => app.system) ?? null });

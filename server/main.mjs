@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createPanel } from './panel.mjs';
+import { addressesOf } from './reach.mjs';
 import { Store } from './store.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -45,7 +46,9 @@ if (command === 'token') {
   process.exit(2);
 } else {
   const hosts = (process.env.FASTLANE_GUI_HOSTS ?? '').toLowerCase().split(',').map((name) => name.trim()).filter((name) => /^[a-z0-9.-]+$/.test(name));
-  const panel = createPanel({ data: DATA, web: path.join(HERE, '../web'), shared: path.join(HERE, '../shared'), hosts });
+  const lan = !['127.0.0.1', '::1', 'localhost'].includes(HOST);
+  const reach = () => ({ lan, addresses: lan ? addressesOf(PORT) : [] });
+  const panel = createPanel({ data: DATA, web: path.join(HERE, '../web'), shared: path.join(HERE, '../shared'), hosts, reach });
   const servers = [];
   const listen = (where, name) => {
     const server = http.createServer(panel.handle);

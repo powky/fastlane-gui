@@ -40,7 +40,7 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'notes.mjs', 'phases.mjs', 'recipes.mjs', 'tasks.mjs']);
+const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
 
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -118,8 +118,11 @@ class AgentLink {
   }
 }
 
-/** `hosts` are names of your own for the panel, for when it sits behind a reverse proxy. */
-export function createPanel({ data, web, shared, hosts = [], now = Date.now, log = (line) => console.error(line) }) {
+/**
+ * `hosts` are names of your own for the panel, for when it sits behind a reverse proxy. `reach` says whether it answers to
+ * other devices of the network, and at which addresses: { lan, addresses }.
+ */
+export function createPanel({ data, web, shared, hosts = [], reach = () => ({ lan: false, addresses: [] }), now = Date.now, log = (line) => console.error(line) }) {
   const files = path.join(data, 'artifacts');
   const backups = path.join(data, 'backups');
   for (const dir of [files, backups]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -209,6 +212,7 @@ export function createPanel({ data, web, shared, hosts = [], now = Date.now, log
     active: store.active(),
     recent: store.history({ limit: 30 }),
     hasPassword: store.setting('password') !== null,
+    reach: reach(),
   });
 
   function announceApp(id) {
