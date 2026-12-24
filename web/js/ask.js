@@ -3,7 +3,7 @@
 // yet, or can't be known, is in the open.
 
 import { duration } from '../shared/format.mjs';
-import { aheadOf, codeOf, factsBefore, factsOfStore, NO_NOTES, seenOf, sentenceOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { aheadOf, codeOf, factsBefore, factsOfStore, NO_NOTES, seenOf, sentenceOf, stoppedFact, takesCode, versionsOver } from '../shared/going.mjs';
 import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { HOW_MANY, isBrake, RECIPES, verbWith } from '../shared/recipes.mjs';
@@ -124,6 +124,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
       ...(absent() ? [{ id: 'absent', label: 'What is missing', lines: [{ text: A, data: [absent()], kind: 'strong' }] }] : []),
       ...factsBefore(now, action, values, known),
       ...factsOfStore(now, action, values),
+      ...[stoppedFact({ app: app.id }, action, values, S.active)].filter(Boolean),
       ...(action.estimateMs >= WORTH_SAYING ? [{ id: 'time', label: 'Usually takes', lines: [{ text: A, data: [duration(action.estimateMs)], kind: 'num' }] }] : []),
     ]));
     facts.hidden = !facts.querySelector('dt');

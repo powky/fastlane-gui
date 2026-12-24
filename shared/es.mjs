@@ -127,6 +127,8 @@ export const ES = {
   "The store can't be asked now, so it isn't known which version goes out. Look at that before you say yes": 'Ahora no se le puede preguntar a la tienda, así que no se sabe qué versión sale. Mira eso antes de decir que sí',
   '“{0}” in {1} goes first. This starts when it ends, with your folder as it is then.': '«{0}» de {1} va primero. Esto empieza cuando termine, con tu carpeta como esté entonces.',
   '“{0}” in {1} goes first. This starts when it ends.': '«{0}» de {1} va primero. Esto empieza cuando termine.',
+  'Also': 'Además',
+  "The job that was going to give it to more people is cancelled, as it didn't start yet.": 'Se cancela el trabajo que iba a dársela a más gente, porque todavía no empieza.',
 
   // shared/lacks.mjs
   'Your Mac is missing {0}': 'A tu Mac le falta {0}',
@@ -293,6 +295,7 @@ export const ES = {
   'It goes over the air, without passing through the stores.': 'Va por el aire, sin pasar por las tiendas.',
   'It found nothing wrong': 'No encontró nada malo',
   'They all pass': 'Pasan todas',
+  'Somebody stopped that release before this started, so nobody else gets it.': 'Alguien detuvo ese lanzamiento antes de que esto empezara, así que no le llega a nadie más.',
   'It was cancelled': 'Se canceló',
   'What already reached a store stays there.': 'Lo que ya llegó a una tienda se queda ahí.',
   'It was cut in the middle': 'Se cortó a la mitad',

@@ -16,6 +16,7 @@ import { checkDefinition as check, trimDefinition } from '../shared/definition.m
 import { ES } from '../shared/es.mjs';
 import { approvalOf, firstOf } from '../shared/going.mjs';
 import { written } from '../shared/i18n.mjs';
+import { outcomeOf } from '../shared/outcome.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES, recipesFor } from '../shared/recipes.mjs';
 import { suggested } from '../shared/tasks.mjs';
@@ -231,6 +232,53 @@ test('while a job of an app is talking to Google Play, the next one waits for it
   // And the queue says which one it waits for.
   const { status, asked: about, place } = active.find((run) => run.id === second);
   assert.deepEqual([status, about.stores, firstOf({ id: second, place, stores: about.stores }, active)?.id], ['queued', ['android com.example.shop'], first]);
+  asked();
+});
+
+test('what stops a release doesn\'t wait for what was going to give it to more people', async () => {
+  asked();
+  const ask = async (inputs, token = web, action = 'google-play-rollout') => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/runs`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'shop', action, inputs }) });
+    return { status: response.status, body: await response.json() };
+  };
+  const look = async ({ body }) => (await call('GET', `/api/runs/${body.run.id}`)).body.run;
+  // From the command both of them wait for a person, who decides: asking to stop it takes nothing away from anybody yet.
+  const more = await ask({ to: '50' }, TOKEN);
+  const stop = await ask({ to: 'halt' }, TOKEN);
+  assert.deepEqual([more.status, stop.status], [200, 200], stop.body.error);
+  assert.deepEqual([(await look(more)).status, (await look(stop)).status], ['waiting', 'waiting']);
+  // Whoever is about to say yes reads what it takes with it.
+  const { active, apps } = (await call('GET', '/api/state')).body;
+  const also = ({ body }) => approvalOf(body.run, apps.find((app) => app.id === 'shop'), { active }).facts.find((one) => one.id === 'stops')?.lines[0].text;
+  assert.deepEqual([also(stop), also(more)], ["The job that was going to give it to more people is cancelled, as it didn't start yet.", undefined]);
+  // One of each, and what gives it to more people never gets in line behind what stops it.
+  assert.deepEqual([(await ask({ to: 'halt' })).status, (await ask({ to: '100' })).status], [409, 409]);
+  await call('POST', `/api/runs/${more.body.run.id}/cancel`, {});
+  assert.equal((await ask({ to: '100' })).status, 409);
+  await call('POST', `/api/runs/${stop.body.run.id}/cancel`, {});
+
+  // Once somebody says yes to it, the other one doesn't go out behind it.
+  const [again, brake] = [await ask({ to: '50' }, TOKEN), await ask({ to: 'halt' }, TOKEN)];
+  const yes = await call('POST', `/api/runs/${brake.body.run.id}/approve`, {});
+  assert.equal(yes.status, 200, yes.body.error);
+  const [gone, stopped] = [await look(again), await over(brake.body.run.id)];
+  assert.deepEqual([gone.status, stopped.status, asked()?.rest], ['cancelled', 'ok', ['to:halt']]);
+  assert.deepEqual(outcomeOf(gone).now, ['Somebody stopped that release before this started, so nobody else gets it.']);
+  await wait(300);
+  assert.equal(asked(), null);
+
+  // One that already started ends, or nobody would know how far it got. What stops it goes right after.
+  write(path.join(box, 'hold'), '');
+  const going = await ask({ to: '50' });
+  await until(asked, 'the one that gives it to more people to get to its lane');
+  const next = await ask({ to: 'halt' });
+  assert.deepEqual([next.status, (await look(going)).status, (await look(next)).status], [200, 'running', 'queued'], next.body.error);
+  fs.rmSync(path.join(box, 'hold'));
+  assert.deepEqual([(await over(going.body.run.id)).status, (await over(next.body.run.id)).status, asked()?.rest], ['ok', 'ok', ['to:halt']]);
+
+  // In the other store it is the same, for one by phases.
+  const [rest, pause] = [await ask({ what: 'everyone' }, TOKEN, 'app-store-release'), await ask({ what: 'pause' }, web, 'app-store-release')];
+  assert.deepEqual([(await over(pause.body.run.id)).status, (await look(rest)).status], ['ok', 'cancelled']);
   asked();
 });
 

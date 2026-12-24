@@ -7,7 +7,7 @@ import { STATUS, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { lacksOf } from '../shared/lacks.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { HOW_MANY, RECIPES } from '../shared/recipes.mjs';
+import { HOW_MANY, isBrake, RECIPES } from '../shared/recipes.mjs';
 import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, isOfNow, isStep, newsOf, OTHER_ACCOUNT, pathOf, refusalOf, sinceWhen, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { askToRun } from './ask.js';
@@ -89,7 +89,8 @@ function nextSteps(app, platform, stop) {
     const action = app.actions.find((one) => one.recipe === step.recipe);
     // Somebody took it out of sight on purpose, or there is no account to do it with.
     if (!RECIPES[step.recipe] || action?.hidden || !accountOf(app, platform)) return null;
-    const run = action && S.active.find((one) => one.app === app.id && one.action === action.id);
+    // What stops a release can always be pressed, also while it is on its way to more people.
+    const run = action && S.active.find((one) => one.app === app.id && one.action === action.id && (!step.brake || isBrake(action, one.inputs)));
     if (run) {
       if (seen.has(run.id)) return null;
       seen.add(run.id);

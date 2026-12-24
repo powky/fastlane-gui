@@ -11,12 +11,13 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/definition.mjs';
-import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
+import { LONGEST_REASON, STOPPED, summaryFrom } from '../shared/outcome.mjs';
 import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
-import { codeOf, firstOf, lookAgain, runsOf, seenOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { codeOf, firstOf, lookAgain, runsOf, seenOf, stoppedBy, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
+import { isBrake } from '../shared/recipes.mjs';
 import { inputsNow, isStep, talksTo, whatGoes } from '../shared/stores.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
@@ -285,7 +286,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (error instanceof InputError) throw new HttpError(400, error.message, error.input ? { input: error.input } : {});
       throw error;
     }
-    const same = store.active().find((r) => r.app === app.id && r.action === action.id);
+    // What stops a release doesn't wait for what was going to give it to more people.
+    const same = store.active().find((r) => r.app === app.id && r.action === action.id && (!isBrake(action, values) || isBrake(action, r.inputs)));
     if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
     const plan = listings.planFor(app, action, seen?.listing);
     // What reaches everyone always needs a person's yes: from the command it waits for it.
@@ -305,10 +307,18 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     announceRun(run);
     // Its answers are the ones that the next one starts from, on any device.
     announceApp(app.id);
-    if (!waits) agent.send({ type: 'wake' });
+    if (!waits) {
+      makeWay(run, action);
+      agent.send({ type: 'wake' });
+    }
     // Whoever has to say yes needs to know which version it is, and nobody may have asked that store in days.
     if (waits && isStep(action)) storeAnswers.look(app);
     return run;
+  }
+
+  /** Once somebody stops a release, what was going to give it to more people and hasn't started doesn't go out behind it. */
+  function makeWay(run, action) {
+    for (const { id } of stoppedBy(run, action, run.inputs, store.active())) announceRun(store.updateRun(id, { status: 'cancelled', endedAt: now(), note: STOPPED }));
   }
 
   /** The version that a step takes now, by what its store said last, for the job to take that one and no other. Null when nobody knows. */
@@ -463,6 +473,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     if (action) sameAsAsked(run, action);
     if (changed) throw new HttpError(409, changed, { changed: true });
     const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now(), note: null, ...(action ? { asked: { ...run.asked, agreed: agreedOn(app, action, run.inputs, run.asked) } } : {}) }));
+    if (action) makeWay(updated, action);
     agent.send({ type: 'wake' });
     return updated;
   }

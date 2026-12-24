@@ -5,7 +5,7 @@
 
 import { nextVersion, notesOf, uncommitted } from './format.mjs';
 import { SLOTS, t } from './i18n.mjs';
-import { RECIPES } from './recipes.mjs';
+import { isBrake, RECIPES } from './recipes.mjs';
 import { isStep, stepFacts, versionName, versionThatGoes } from './stores.mjs';
 
 const [A, B] = SLOTS;
@@ -204,6 +204,14 @@ export function aheadOf({ id = null, place, stores = [], takes }, active, nameOf
 }
 
 /**
+ * The jobs that go away once somebody stops a release: what was going to give it to more people, and didn't start yet. `action`
+ * is the one of all of them, and `values` the answers of the one that stops it.
+ */
+export const stoppedBy = ({ id = null, app }, action, values, active) => (!action || !isBrake(action, values) ? [] : active.filter((one) => one.id !== id && one.app === app && one.action === action.id && one.status !== 'running' && !isBrake(action, one.inputs)));
+/** The same as a fact, for whoever is about to stop it, or null. */
+export const stoppedFact = (...about) => (stoppedBy(...about).length ? fact('stops', 'Also', { text: "The job that was going to give it to more people is cancelled, as it didn't start yet." }) : null);
+
+/**
  * What a person needs in front to say yes to a job that waits for it: { facts, moved, commit, ahead, seen }. What goes out
  * is the folder at the moment that it starts, so the facts are of now, and `moved` says in what it is no longer what was
  * asked for. `commit` is the one that there is now, when it is another one, and `seen` goes back with the yes.
@@ -225,6 +233,7 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
       // Which version goes is what matters most. What is new in it can be long, and goes last.
       takes && versionFact(versions, run),
       ...factsOfStore(app, action, run.inputs),
+      stoppedFact(run, action, run.inputs, active),
       code && fact('code', 'Code', asIs([code.branch, code.commit?.slice(0, 7)].filter(Boolean).join(' · '), 'mono'), asIs(code.subject, 'sub')),
       code && looseFact(code),
       ...textFacts(action, run.inputs),
