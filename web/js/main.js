@@ -6,7 +6,7 @@ import { api, setSession, signedIn, whenSignedOut } from './api.js';
 import { $, button, guide, h, icon, raw, remembered, swap, toast } from './dom.js';
 import { appIcon, macLine } from './parts.js';
 import { openDialog } from './sheet.js';
-import { appOf, connect, listen, S } from './state.js';
+import { appOf, connect, launchedFrom, listen, S } from './state.js';
 import { addView, newView } from './views/add.js';
 import { appView } from './views/app.js';
 import { inTabs, tabsView } from './views/app-tabs.js';
@@ -21,7 +21,7 @@ const ROUTES = [
   [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, (which) => (inTabs() ? tabsView : appView)(which), () => '#/'],
   // «edit» is what it was called before.
   [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)(?:\/([a-z-]+))?$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
-  [/^\/run\/([\w-]+)$/, runView, () => (!view?.app ? '#/' : appOf(view.app)?.system ? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
+  [/^\/run\/([\w-]+)$/, runView, (id) => (!view?.app ? '#/' : appOf(view.app)?.system ? launchedFrom.get(id)?.href ?? view.up ?? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
   [/^\/settings(?:\/(phone|accounts))?$/, settingsView, () => '#/'],
@@ -97,6 +97,10 @@ function go() {
   returning = false;
   const first = here === null;
   const byTab = Boolean(document.activeElement?.closest('.app-tabs'));
+  const [from, job] = [/^\/app\/([a-z0-9-]+)/.exec(here ?? '')?.[1] ?? view?.app, /^\/run\/([\w-]+)$/.exec(path)?.[1]];
+  // From one installation to the next, it is still for the app of the first one.
+  const origin = appOf(from)?.system ? launchedFrom.get(here.slice(5)) : from && { app: from, href: `#${here}` };
+  if (origin && job && !launchedFrom.has(job)) launchedFrom.set(job, origin);
   here = null;
   view?.dispose?.();
   const [found, make, up] = route ?? [[], homeView, null];

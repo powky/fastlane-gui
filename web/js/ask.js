@@ -151,7 +151,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   function drawButtons() {
     const { keys, tools } = lacksOf(now, action);
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
-    const label = app.system ? 'Install' : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
+    const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
     go.disabled = writing || sending || keys.length > 0;
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');

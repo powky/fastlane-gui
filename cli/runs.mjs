@@ -5,19 +5,24 @@ import path from 'node:path';
 
 import { askedWith, bytes, duration, isActive, notesOf as textOf, STATUS, versionOf, when } from '../shared/format.mjs';
 import { approvalOf, NO_NOTES, sentenceOf } from '../shared/going.mjs';
-import { t, written } from '../shared/i18n.mjs';
+import { language, t, written } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { writtenElsewhere } from '../shared/notes.mjs';
-import { plain } from '../shared/phases.mjs';
+import { forYourAi, outcomeOf } from '../shared/outcome.mjs';
+import { plain, relevantPart } from '../shared/phases.mjs';
+import { qrText } from '../shared/qr.mjs';
+import { failureOf, waysOf } from '../shared/troubles.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
-import { apps, client, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
+import { apps, client, config, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
 import { storeFactsOf } from './stores.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yellow, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
 const STILL_GOING = 4;
 const EXIT = { ok: 0, waiting: 3, cancelled: 130 };
+/** An AI takes its time. */
+const WRITING = { timeout: 185_000 };
 
 /** What a run was asked with, in words. */
 const inputsOf = (run) => askedWith(apps.get(run.app)?.actions.find((a) => a.id === run.action), run.inputs);
@@ -87,10 +92,29 @@ async function followRun(run, { log = false, limit = Infinity } = {}) {
   return report(run);
 }
 
-function report(run) {
+/** What came out of it, or why it failed and what to do about it, in the language of this machine. The page says the same. */
+async function ending(run) {
+  // How things are now: it may have installed something.
+  const { accounts, recent } = await loadState();
+  const [app, mac] = [apps.get(run.app) ?? null, [...apps.values()].find((one) => one.system) ?? null];
+  if (run.status === 'failed') {
+    const { known, own, id, what, todo, detail, passes, ...failure } = failureOf(run, app, recent);
+    const said = own ? String : t;
+    const ways = waysOf(failure, { app, mac, accounts }).map(({ label, command, url, copy }) => ({ ...(label ? { label: t(label) } : {}), ...(command ? { command } : url ? { url } : copy ? { copy } : {}) })).filter((way) => way.command || way.url || way.copy);
+    return { failure: { known, id, what: said(what), todo: todo && said(todo), detail, passes, ways } };
+  }
+  const outcome = outcomeOf(run, { app, mac });
+  return outcome ? { outcome: { title: outcome.own ? outcome.title : t(outcome.title), now: outcome.now.map((one) => t(one)), next: outcome.next && t(outcome.next), ...(outcome.onward ? { command: `fastlane-gui run ${app.id} ${outcome.onward.action}` } : {}), problem: outcome.problem && t(outcome.problem), links: outcome.links.map(({ label, url }) => ({ label: t(label), url })) } } : {};
+}
+
+/** Why it failed and what to do about it, in lines: the words of the tool, the sentence, and each command or address. */
+const linesOf = ({ detail, todo, ways }) => [detail, todo, ...ways.map(({ label, command, url, copy }) => command ?? `${label}: ${url ?? copy}`)].filter(Boolean).map((text) => `  ${text}`);
+
+async function report(run) {
   const going = isActive(run) && run.status !== 'waiting';
   process.exitCode = going ? STILL_GOING : EXIT[run.status] ?? 1;
-  if (json) return say(JSON.stringify(run, null, 1));
+  const { outcome, failure } = isActive(run) ? {} : await ending(run);
+  if (json) return say(JSON.stringify({ ...run, ...(outcome ? { outcome } : {}), ...(failure ? { failure } : {}) }, null, 1));
   if (going) {
     const now = run.phases.find((phase) => phase.state === 'active');
     say(`${MARK[run.status]} ${bold(t(now?.label ?? STATUS[run.status]))}${run.startedAt ? ` ${dim(duration(Date.now() - run.startedAt))}` : ''}`);
@@ -104,9 +128,34 @@ function report(run) {
   const version = versionOf(run);
   const took = run.startedAt && run.endedAt ? ` ${dim(duration(run.endedAt - run.startedAt))}` : '';
   say(`${MARK[run.status]} ${bold(t(STATUS[run.status]))}${took}${version ? `  ${version}` : ''}`);
-  if (run.error) say(run.error.split('\n').map((one) => `  ${t(one)}`).join('\n'));
-  if (run.status === 'failed') say(dim(t(`All the output: fastlane-gui logs ${run.id} 300`)));
+  if (outcome) for (const text of [outcome.title, ...outcome.now, outcome.next, outcome.command, outcome.problem, ...outcome.links.map(({ label, url }) => `${label}: ${url}`)].filter(Boolean)) say(`  ${text}`);
   for (const file of run.artifacts) say(`  ${file.name}, ${bytes(file.size)}`);
+  if (run.artifacts.some((file) => file.kind === 'apk') && !config.headless) say(dim(t(`To get it on a phone: fastlane-gui files ${run.id} --qr`)));
+  if (!failure) return;
+  say([`  ${bold(failure.what)}`, ...linesOf(failure)].join('\n'));
+  // Something that never started already said it all.
+  if (!run.logSize) return;
+  if (run.error) say(`\n${run.error.split('\n').map((one) => `  ${one}`).join('\n')}\n`);
+  if (!failure.known) say(dim(t(`To have an AI explain it: fastlane-gui explain ${run.id}`)));
+  say(dim(t(`All the output: fastlane-gui logs ${run.id} 300`)));
+}
+
+/** The code that a phone reads to get a file, and its address, which lasts ten minutes. */
+async function showCode(run, file) {
+  if (config.headless) fail('This was installed without the page. To have it: ./install.sh --page', 2);
+  const { lan, container, addresses: [address] = [] } = (await loadState()).reach ?? {};
+  if (!address) {
+    fail(!lan ? 'Your phone has no way in: the panel only answers to this computer. To open it to your network: fastlane-gui phone'
+      : container ? "It's open, but from inside of its container it can't see the address of the server. Say it once: fastlane-gui phone --host <address of the server>"
+      : "It's open, but it isn't on any network now. When it is, this says its address");
+  }
+  const { url, lasts } = await client.post(`/api/runs/${run.id}/files/${encodeURIComponent(file.name)}`);
+  const whole = `${address}${url}`;
+  if (json) return answer({ name: file.name, url: whole, endsAt: Date.now() + lasts });
+  // To a program, a drawing says nothing.
+  if (process.stdout.isTTY) say(qrText(whole));
+  say(whole);
+  say(dim(t(`${file.name}, ${bytes(file.size)}. The link lasts ${duration(lasts)}, and opens it for whoever has it.`)));
 }
 
 /** The text that goes out with it, which nobody may have read yet, or that there is none. */
@@ -308,10 +357,13 @@ export const RUNS = {
     answer(runs, () => (runs.length ? runs.map(line).join('\n') : t('Nothing yet')));
   },
 
-  async files([id, folder = '.']) {
+  async files(rest) {
+    const { words: [id, folder = '.'], options } = parse(rest, ['qr']);
+    only(options, ['qr'], 'files');
     const run = await theRun(id);
     const ready = run.artifacts.filter((file) => file.state === 'ready');
     if (!ready.length) fail(`${run.id} has no files kept`);
+    if (options.qr) return showCode(run, ready.find((file) => file.kind === 'apk') ?? ready[0]);
     fs.mkdirSync(expand(folder), { recursive: true });
     const saved = [];
     for (const file of ready) {
@@ -326,6 +378,35 @@ export const RUNS = {
       if (!json) say(`${tilde(target)}, ${bytes(file.size)}`);
     }
     if (json) answer(saved);
+  },
+
+  /** Why one failed, in plain words. What isn't known is asked to the AI of this machine, or given to paste to another. */
+  async explain(rest) {
+    const { words, options } = parse(rest, ['again', 'prompt']);
+    only(options, ['again', 'prompt'], 'explain');
+    let run = await theRun(words[0], (state) => state.recent.find((one) => one.status === 'failed'));
+    if (run.status !== 'failed') fail("It didn't fail, so there is nothing to explain", 2);
+    const { ai } = await loadState();
+    if (options.prompt) {
+      const output = await (await client.request('GET', `/api/runs/${run.id}/log`)).text();
+      const text = forYourAi(run, apps.get(run.app) ?? null, relevantPart(output, run.error));
+      return answer({ id: run.id, prompt: text }, text);
+    }
+    const { failure } = await ending(run);
+    // What is known needs no AI, which works with the account of the person.
+    if (options.again || (!failure.known && !run.explanation)) {
+      if (!ai.label) fail(`There is no AI on this machine to ask. To paste it to yours: fastlane-gui explain ${run.id} --prompt`);
+      if (!json) console.error(dim(t(`${ai.label} is reading the end of the output. It can take a minute.`)));
+      ({ run } = await client.post(`/api/runs/${run.id}/explain`, { language: language(), again: Boolean(options.again) }, WRITING).catch((error) => {
+        const { signIn } = error.body ?? {};
+        if (signIn && !json) fail(`${ai.label} has no session open on this Mac. Open it with “${signIn}”`);
+        fail(error.message, 1, signIn ? { signIn } : {});
+      }));
+    }
+    const { explanation } = run;
+    if (json) return answer({ id: run.id, failure, explanation });
+    say([`${MARK.failed} ${bold(failure.what)}`, ...linesOf(failure)].join('\n'));
+    if (explanation) say(`\n${dim(t(`What ${explanation.writer} thinks. It only read the end of the output, and it can be wrong:`))}\n\n${explanation.text}`);
   },
 
   async cancel([id]) {

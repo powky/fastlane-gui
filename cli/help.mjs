@@ -18,6 +18,10 @@ See and run
   fastlane-gui cancel <id>              cancel it, or take it out of the queue
   fastlane-gui logs <id> [lines]        the end of its output (80 lines)
   fastlane-gui files <id> [folder]      download the APK, the AAB or the IPA it left
+        --qr                              a code for the camera of a phone, which downloads it there
+  fastlane-gui explain <id>             why it failed and what to do; what isn't known, it asks your AI
+        --again                           ask your AI, also when there is an answer already
+        --prompt                          ask nobody: the text to paste it to another AI
   fastlane-gui history [app]            the latest that ended
 Instead of an id, "last" is the last one.
 
@@ -109,6 +113,10 @@ Ver y correr
   fastlane-gui cancel <id>              lo cancela o lo saca de la cola
   fastlane-gui logs <id> [líneas]       el final de su salida (80 líneas)
   fastlane-gui files <id> [carpeta]     baja el APK, el AAB o el IPA que dejó
+        --qr                              un código para la cámara de un teléfono, que lo descarga ahí
+  fastlane-gui explain <id>             por qué falló y qué hacer; lo que no se conoce se lo pregunta a tu IA
+        --again                           pregúntale a tu IA, aunque ya haya una respuesta
+        --prompt                          sin preguntarle a nadie: el texto para pegárselo a otra IA
   fastlane-gui history [app]            lo último que terminó
 En vez de un id, "last" es el último.
 

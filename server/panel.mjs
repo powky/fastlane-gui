@@ -11,7 +11,8 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/definition.mjs';
-import { phasesOf, PRESETS } from '../shared/phases.mjs';
+import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
+import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
 import { codeOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
@@ -400,6 +401,25 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return updated;
   }
 
+  /**
+   * What the AI of the Mac thinks of a failure. It gets the part of the output that matters, which came here without
+   * secrets, and what it says stays with the job.
+   */
+  async function explainRun(id, { language, again }) {
+    const run = theRun(id);
+    if (run.status !== 'failed') throw new HttpError(409, "It didn't fail, so there is nothing to explain");
+    if (run.explanation && again !== true) return run;
+    const app = store.app(run.app);
+    const failed = {
+      name: app?.definition.system ? null : app?.definition.name ?? null, kind: app?.definition.setup?.kind ?? app?.facts.kind ?? null, label: run.label, command: run.command, error: run.error,
+      step: run.phases.find((phase) => phase.state === 'failed')?.label ?? null, output: relevantPart(store.log(id).data.toString('utf8'), run.error),
+    };
+    const found = await agent.ask('explain', { app: run.app, failed, language: Object.hasOwn(LANGUAGES, language ?? '') ? language : null }, WRITING);
+    const text = String(found?.text ?? '').replace(/[^\P{Cc}\n]+/gu, '').trim().slice(0, 4000);
+    if (!text) throw new HttpError(422, 'It had nothing to say');
+    return announceRun(store.updateRun(id, { explanation: { text, writer: String(found.writer ?? '').slice(0, 40), at: now() } }));
+  }
+
   // ── what the store says of each version ───────────────────────────────────
 
   const appIn = (id) => {
@@ -633,7 +653,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
     endRun(run, {
       status: body.status, exitCode: Number.isInteger(body.exitCode) ? body.exitCode : null, endedAt: Number(body.endedAt) || now(), after: body.after ?? null,
-      phases: readPhases(body.phases ?? []), error: body.error ? String(body.error).slice(0, 4000) : null, ...(body.git ? { git: body.git } : {}),
+      phases: readPhases(body.phases ?? []), error: body.error ? String(body.error).slice(0, 4000) : null, summary: body.status === 'ok' ? summaryFrom(body.summary) : body.status === 'failed' ? summaryFrom(body.summary, LONGEST_REASON) : null, ...(body.git ? { git: body.git } : {}),
     });
     return { ok: true, end: run.logSize };
   }
@@ -742,13 +762,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (who.kind !== 'web' && person !== true) throw new HttpError(403, 'A person has to say yes: in the panel, or in a terminal with fastlane-gui approve');
       return { run: await approveRun(id, seen) };
     }],
+    ['POST', `/api/runs/${RUN}/explain`, 'user', async ({ req, params: [id] }) => ({ run: await explainRun(id, await readJson(req, 4096)) })],
     ['POST', `/api/runs/${RUN}/files/${FILE}`, 'user', ({ who, params: [id, name] }) => {
       const artifact = store.artifact(id, name);
       if (artifact?.state !== 'ready') throw new HttpError(404, 'That file is no longer kept');
       for (const [ticket, entry] of tickets) if (entry.ends < now()) tickets.delete(ticket);
       const ticket = randomBytes(18).toString('base64url');
       tickets.set(ticket, { run: id, name, session: who.session ?? null, ends: now() + TICKET_LIFE });
-      return { url: `/download/${ticket}/${encodeURIComponent(name)}` };
+      return { url: `/download/${ticket}/${encodeURIComponent(name)}`, lasts: TICKET_LIFE };
     }],
 
     ['POST', `/api/runs/${RUN}/files/${FILE}/reveal`, 'user', ({ params: [id, name] }) => {

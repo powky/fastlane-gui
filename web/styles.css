@@ -479,10 +479,7 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 
 /* ── one run ─────────────────────────────────────────────────────────────── */
 
-.run-page { max-width: 1320px; gap: 22px; }
-.trouble { padding: 14px 18px; border-radius: var(--radius); background: var(--bad-tint); }
-.trouble h2 { font-size: 0.9375rem; color: var(--bad); }
-.trouble pre { max-height: 24dvh; overflow: auto; margin-top: 6px; font: 0.75rem/1.6 ui-monospace, 'SF Mono', Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-page { max-width: 1320px; gap: 26px; }
 .run-body { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 24px; align-items: start; }
 .run-body:has(> .output[hidden]) { grid-template-columns: minmax(0, 480px); }
 .run-body aside { display: flex; flex-direction: column; gap: 20px; }
@@ -495,19 +492,11 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .run-body dd .wait { font-size: 0.8125rem; }
 .notes { white-space: pre-wrap; }
 .files { display: flex; flex-direction: column; gap: 8px; }
-.file { display: flex; flex-direction: column; gap: 10px; padding: 11px 13px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-.file.off { border-style: dashed; color: var(--ink-3); }
-.file-head { display: flex; align-items: center; gap: 10px; }
-.file-name { display: flex; flex-direction: column; line-height: 1.4; }
-/* Next to Finder the download only needs its icon. On a phone it is the one button there is. */
-.file-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.only-desktop + .btn .get-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .output { position: relative; display: flex; flex-direction: column; min-height: 380px; border: 1px solid light-dark(transparent, var(--line)); border-radius: var(--radius); background: var(--term); overflow: hidden; }
 .terminal { flex: 1; min-height: 0; padding: 16px 18px; overflow: auto; overscroll-behavior: contain; color: var(--term-ink); font: 0.75rem/1.65 ui-monospace, 'SF Mono', Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-color: #3a4150 transparent; }
 .terminal:focus-visible { outline-offset: -3px; border-radius: var(--radius); }
 .output .empty { position: absolute; inset: 0; margin: auto; height: max-content; color: #9aa3b3; }
-.output .to-end { position: absolute; right: 16px; bottom: 16px; background: #f0f2f6; color: #14171f; box-shadow: 0 6px 18px rgb(0 0 0 / 0.4); }
 .terminal .b { font-weight: 700; }
 .terminal .d { color: #8b94a5; }
 .terminal .c0 { color: #8b94a5; }
@@ -519,11 +508,11 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .terminal .c6 { color: #67cfe0; }
 .terminal .c7 { color: #f0f2f6; }
 
-/* The output fills what is left of the window, so its last line is always in sight. */
+/* While it goes, the output fills what is left of the window, so its last line is always in sight. */
 @media (min-width: 1001px) and (min-height: 640px) {
-  .run-page { height: 100dvh; padding-bottom: 24px; }
-  .run-body { flex: 1; min-height: 0; align-items: stretch; }
-  .run-body aside { overflow-y: auto; scrollbar-width: thin; padding: 0 8px 8px 0; }
+  .run-page[data-layout='going'] { height: 100dvh; padding-bottom: 24px; }
+  [data-layout='going'] .run-body { flex: 1; min-height: 0; align-items: stretch; }
+  [data-layout='going'] .run-body aside { overflow-y: auto; scrollbar-width: thin; padding: 0 8px 8px 0; }
 }
 
 /* ── adding and editing ──────────────────────────────────────────────────── */
@@ -642,7 +631,6 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .find { margin-left: 0; }
   .run-body { grid-template-columns: 1fr; }
   .output { height: 68dvh; }
-  .run-body aside .tools { display: none; }
 }
 
 @media (max-width: 780px) {
@@ -743,8 +731,6 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .about dl > :not(.wide) .sub { display: none; }
   .about .wide .sub { flex: 1 1 0; }
   .about .wide .wait { flex: 0 0 100%; }
-  /* Why it failed is almost always read whole, without a box that scrolls inside of the page. */
-  .trouble pre { max-height: 60dvh; }
   /* Of what is going on, a glance needs the step, how far it is and for how long. The rest is a tap away, on any part of it. */
   .job { padding: 14px; gap: 12px; }
   .job:not(.waiting) { position: relative; }
@@ -785,7 +771,6 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
 @media (max-width: 780px), (pointer: coarse) {
   .only-desktop { display: none; }
   .file-actions .btn { flex: 1; }
-  .only-desktop + .btn .get-label { position: static; width: auto; height: auto; clip-path: none; }
 }
 
 /* The links of an app stay in one line, that goes by with a swipe: the fade says that there is more. */

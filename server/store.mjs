@@ -86,6 +86,12 @@ const MIGRATIONS = [
   `,
   // What was known of a job when it was asked: its versions, its code, and what was missing on the Mac.
   'ALTER TABLE runs ADD COLUMN asked TEXT;',
+  // What a job has to say when it ends: the sentence that its lane left, of what it did or why it couldn't, and what an
+  // AI thinks of why it failed.
+  `
+  ALTER TABLE runs ADD COLUMN summary TEXT;
+  ALTER TABLE runs ADD COLUMN explanation TEXT;
+  `,
 ];
 
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -97,14 +103,14 @@ const KEEP_NOTES = 100;
 
 const RUN_COLUMNS =
   'id, app, action, label, grp, platform, audience, place, inputs, status, requested_by, requested_at, approved_at, started_at, ended_at, ' +
-  'exit_code, cancel_requested, command, phases, note, bumps, before, after, git, estimate_ms, error, log_size, asked';
+  'exit_code, cancel_requested, command, phases, note, bumps, before, after, git, estimate_ms, error, log_size, asked, summary, explanation';
 
 /** Fields a run can change, by their name outside the database. */
 const RUN_FIELDS = {
   status: 'status', approvedAt: 'approved_at', startedAt: 'started_at', endedAt: 'ended_at', exitCode: 'exit_code', cancelRequested: 'cancel_requested',
-  command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error', asked: 'asked',
+  command: 'command', phases: 'phases', note: 'note', before: 'before', after: 'after', git: 'git', estimateMs: 'estimate_ms', error: 'error', asked: 'asked', summary: 'summary', explanation: 'explanation',
 };
-const RUN_JSON = new Set(['phases', 'before', 'after', 'git', 'asked']);
+const RUN_JSON = new Set(['phases', 'before', 'after', 'git', 'asked', 'summary', 'explanation']);
 
 export class Store {
   constructor(file, { now = Date.now } = {}) {
@@ -473,5 +479,7 @@ function readRun(row) {
     error: row.error,
     logSize: row.log_size,
     asked: parse(row.asked),
+    summary: parse(row.summary),
+    explanation: parse(row.explanation),
   };
 }
