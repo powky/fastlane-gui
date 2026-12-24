@@ -163,7 +163,8 @@ test('what stops an action is what its platform needs, and a lane of the project
   assert.deepEqual(lacks(all, { group: 'release', platform: 'both' }), ['', '', 'cocoapods,java,node']);
   assert.deepEqual(lacks(all, { group: 'ota', platform: 'both' }), ['', '', 'node'], 'an update over the air compiles nothing');
   assert.deepEqual(lacks({ fastlane: null }, { command: 'npm run lint' }), ['', '', '']);
-  assert.deepEqual(lacks({ brew: null, flutter: null }, { command: 'doctor' }, { system: true }), ['', 'brew', ''], 'what installs programs needs the one that installs them');
+  assert.deepEqual(lacks({ brew: null, flutter: null }, { id: 'install-flutter' }, { system: true }), ['', 'brew', ''], 'what installs programs needs the one that installs them');
+  assert.deepEqual(lacks({ brew: null }, { id: 'tidy-up' }, { system: true }), ['', '', '']);
   assert.deepEqual(lacks({ cocoapods: undefined }, recipe('android-build')), ['', '', 'cocoapods'], 'a Mac that was not updated yet does not say of which platform it is');
   assert.deepEqual(lacksOf({ keys: [{ id: 'google', ok: false }, { id: 'apple', ok: false }], tools: [] }, { ...recipe('google-play'), keys: ['google'] }).keys.map(({ id }) => id), ['google']);
 

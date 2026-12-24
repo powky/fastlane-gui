@@ -29,8 +29,8 @@ function wants(action, tool) {
 export function lacksOf(app, action) {
   const keys = (app.keys ?? []).filter((key) => action.keys.includes(key.id) && !key.ok);
   const missing = (app.tools ?? []).filter((tool) => tool.missing);
-  // The actions of this Mac install programs, and Homebrew is what installs them.
-  if (app.system) return { keys, tools: missing.filter((tool) => tool.id === 'brew'), maybe: [] };
+  // What installs programs on this Mac does it with Homebrew.
+  if (app.system) return { keys, tools: action.id.startsWith('install-') ? missing.filter((tool) => tool.id === 'brew') : [], maybe: [] };
   const wanted = missing.filter((tool) => wants(action, tool));
   // A Mac that wasn't updated yet doesn't say which platform needs each one: that isn't enough to stop anything either.
   const sure = Boolean(action.recipe) && wanted.every((tool) => tool.platform !== undefined);
