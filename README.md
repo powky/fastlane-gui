@@ -82,6 +82,9 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 
 - **Publishes with a button** to the testing tracks of Google Play and to TestFlight. Before starting it shows which
   version goes out, who gets it and from which commit.
+- **Takes it the rest of the way.** The version that your testers tried goes [to
+  everyone](#from-your-testers-to-everyone) on Google Play, or to the review of the App Store, without building it again.
+  It always waits for the yes of a person.
 - **Writes what's new** in each version [from your commits](#whats-new-written-from-your-commits), with the AI that you
   already use, and you have the last word.
 - **Fills itself in.** Pick the folder of an app: its icon, its identifiers, its version, its branch and its signing come
@@ -170,13 +173,30 @@ installed again when the lock file changes.
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | Publish to Google Play testing | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | Publish to TestFlight | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| Take it from testers to everyone on Google Play | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| Send it to the App Store and release it | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | Signed APK, AAB or both | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | Signed IPA | ✓ | ✓ | ✓ | ✓ | | ✓ |
 | App for the simulator | ✓ | ✓ | ✓ | ✓ | | ✓ |
 
 When it publishes, the build number comes from the store: the last one it has, plus one. If your project already numbers
-itself, it is respected. Nothing is written in your project except what its own build leaves. Going to production stays
-in Play Console and App Store Connect, with your click.
+itself, it is respected. Nothing is written in your project except what its own build leaves.
+
+### From your testers to everyone
+
+What your testers already tried doesn't have to be built again. Add these from **Configure → Add more actions**, or with
+`fastlane-gui edit my-app --add google-play-production,google-play-rollout`:
+
+| Action | What it does |
+| --- | --- |
+| `google-play-production` | Takes the newest version of a testing track to production: to everyone, or to 5, 10, 25 or 50% first |
+| `google-play-rollout` | Gives that version to more people, to everyone, or to nobody else. One that was stopped can go on |
+| `app-store-review` | Sends the newest build of TestFlight to Apple. Once approved it comes out by itself, when you say, or little by little in 7 days |
+| `app-store-release` | Releases the approved version that waits for you. One that comes out little by little, it pauses it, resumes it or gives it to everyone |
+| `apple-device` | Registers an iPhone or an iPad, so that a signed IPA can be installed on it. It offers the ones that your Mac knows |
+
+The first four reach everyone, so they wait for the yes of a person. They look before they change anything, and when a
+store asks for something else, like screenshots, they say what it is and where to complete it.
 
 ### Another branch, without touching yours
 
@@ -229,7 +249,7 @@ got five builds of the 2.1, what's new in the 2.1 is still everything since the 
 - It always says from which one it counts and why, and you can choose another.
 
 The text belongs to the version, so the next build finds it written. It goes with the build to Google Play and to
-TestFlight. For the App Store, there is a button to copy it. A lane of yours that reads `options[:notes]` or
+TestFlight, and with the version when you send it to the App Store. A lane of yours that reads `options[:notes]` or
 `options[:changelog]` [gets it too](docs/reference.md#inputs).
 
 ## In your homelab
@@ -264,6 +284,10 @@ You only need the ones of the store you publish to. For an APK, only the Android
 
 An account works for all your apps: it is saved once, in **Settings → Store accounts**.
 
+**Configure** takes you through these steps one by one, with the link to each page, and remembers where you were. When you
+save an account it asks the store whether it gets into that app, and says what is missing. In a terminal, `fastlane-gui
+accounts steps google` and `fastlane-gui accounts check my-app`.
+
 <details>
 <summary><b>Google Play, step by step</b></summary>
 
@@ -274,7 +298,8 @@ An account works for all your apps: it is saved once, in **Settings → Store ac
    `~/keys/`, with `chmod 600`.
 4. In [Play Console](https://play.google.com/console), **Users and permissions → Invite new users**, with the email of
    the service account, which the panel shows with a button to copy it. Give it only the apps it is going to publish, and
-   only the permission **Release apps to testing tracks**: with that one it can't publish to production.
+   only the permission **Release apps to testing tracks**: with that one it can't publish to production. To take versions
+   there from the panel, it also needs **Release to production, exclude devices, and use Play App Signing**.
 5. **The first version of a new app is uploaded by hand** in Play Console. Until then the API doesn't know it.
 
 To check it, run **What's on Google Play** in the app: it changes nothing.
@@ -317,8 +342,8 @@ The password reaches Gradle through the environment: it doesn't show in the outp
 4. The **Team ID** is at [developer.apple.com](https://developer.apple.com/account) → Membership.
 5. The app has to exist in App Store Connect, with its bundle ID.
 
-What signs is your Apple account, open in Xcode → Settings → Accounts. The key is for uploading, and for knowing which
-build number comes next.
+What signs is your Apple account, open in Xcode → Settings → Accounts. The key is for uploading, for knowing which build
+number comes next, and for the App Store. To register an iPhone, Apple may ask for a key with the **Admin** role.
 
 </details>
 
@@ -339,11 +364,20 @@ The `.env` files of your projects stay where they are. The agent reads them on y
 ## From your phone
 
 From it you see how a build goes and why it failed, publish, give permission to what reaches everyone and write what's
-new. At first the panel only answers to your Mac. To get in from another device:
+new. At first the panel only answers to your Mac. One command opens it:
 
-1. Open it to your network with `./install.sh --lan`. It is at `http://<address>:4970`, with the address of the server or
-   of your Mac, depending on where it lives. `--local` closes it again.
-2. Create a password in **Settings**, or with `fastlane-gui password`. Until you do, nobody else can get in.
+```bash
+fastlane-gui phone        # opens it to your network, asks for a password, and shows a code for the camera
+fastlane-gui phone off    # only your Mac gets in again
+```
+
+It asks you before opening anything. **Settings → From your phone** shows the same code, or what is still missing.
+
+- The phone has to be on the same network. To get in from outside, use a VPN or [a name of your
+  own](docs/homelab.md#your-own-domain-with-https).
+- If the panel lives in Docker and can't find out the address of its server, say it once: `fastlane-gui phone --host
+  192.168.1.20`.
+- Without HTTPS, the browser of a phone doesn't let a page tell you anything with the screen off.
 
 ## Only with commands
 
@@ -397,7 +431,8 @@ A panel that launches commands on your Mac deserves care. This is how it is made
   model that obeyed whatever a hostile commit asked: none could run a command or read a file.
 - **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
   choosing, and nobody accepts the licenses of the Android SDK for you.
-- **It starts closed to the network.** It only answers to your Mac until you install it with `--lan`.
+- **It starts closed to the network.** It only answers to your Mac until you open it with `fastlane-gui phone`, or install
+  it with `--lan`.
 - **What reaches everyone always needs a person.** An action marked for everyone and asked from a command waits for your
   yes, in the page or at the keyboard. It is a brake against slips, not against whoever already controls your Mac.
 - **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to

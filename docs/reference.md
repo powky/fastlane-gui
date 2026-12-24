@@ -37,8 +37,9 @@ save it, and if it has a mistake, the panel says which one without losing the ap
 ### An action
 
 With **`recipe`** it is one of the ready-made ones: `google-play`, `testflight`, `android-build`, `ios-build`,
-`ios-simulator` or `google-play-status`. Only `label`, `description`, `group` and `hidden` can be changed in them. The
-rest are yours:
+`ios-simulator`, `google-play-status`, `google-play-production`, `google-play-rollout`, `app-store-review`,
+`app-store-release` or `apple-device`. Only `label`, `description`, `group` and `hidden` can be changed in them. The rest
+are yours:
 
 | Field | What it is |
 | --- | --- |

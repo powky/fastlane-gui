@@ -139,8 +139,12 @@ async function report(run) {
 /** The code that a phone reads to get a file, and its address, which lasts ten minutes. */
 async function showCode(run, file) {
   if (config.headless) fail('This was installed without the page. To have it: ./install.sh --page', 2);
-  const { lan, addresses: [address] = [] } = (await loadState()).reach ?? {};
-  if (!address) fail(lan ? "I don't know the address of this panel in your network. Open its page with it, and the code is there." : 'Your phone has no way in: the panel only answers to this computer. To open it to your network: ./install.sh --lan');
+  const { lan, container, addresses: [address] = [] } = (await loadState()).reach ?? {};
+  if (!address) {
+    fail(!lan ? 'Your phone has no way in: the panel only answers to this computer. To open it to your network: fastlane-gui phone'
+      : container ? "It's open, but from inside of its container it can't see the address of the server. Say it once: fastlane-gui phone --host <address of the server>"
+      : "It's open, but it isn't on any network now. When it is, this says its address");
+  }
   const { url, lasts } = await client.post(`/api/runs/${run.id}/files/${encodeURIComponent(file.name)}`);
   const whole = `${address}${url}`;
   if (json) return answer({ name: file.name, url: whole, endsAt: Date.now() + lasts });

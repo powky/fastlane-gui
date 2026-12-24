@@ -1,0 +1,117 @@
+/* The first day of somebody new: getting in from a phone, and the way to each store. */
+
+/* ── steps that are taken somewhere else ─────────────────────────────────── */
+
+.walk { display: flex; flex-direction: column; width: 100%; margin: 0; padding: 0; list-style: none; }
+.walk > li + li { border-top: 1px solid var(--line); }
+.walk i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid var(--line-2); border-radius: 50%; font-size: 0.75rem; font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }
+.walk i svg { width: 12px; height: 12px; }
+.walk .now i { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.walk .done i { background: var(--good-tint); border-color: transparent; color: var(--good); }
+.walk summary { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 0; border-radius: 8px; color: var(--ink-2); cursor: pointer; list-style: none; }
+.walk .now > details > summary { color: var(--ink); }
+.walk .step { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 0 16px 36px; }
+.walk .step > p { max-width: 66ch; text-wrap: pretty; }
+.walk .step > .buttons { justify-content: flex-start; }
+.guide { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.guide > .sub { max-width: 70ch; }
+
+/* The ones to get in from a phone are always in the open: there are three, and the page checks them. */
+.ways-in > li { display: flex; gap: 14px; padding: 16px 18px; }
+.ways-in .step { flex: 1; min-width: 0; padding: 0; }
+.ways-in h3 { line-height: 24px; }
+.password { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 440px; padding: 4px 0; }
+
+.way-in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px 24px; }
+.way-about { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.way-about .sub { max-width: 60ch; }
+.way-in .qr { box-shadow: 0 0 0 1px var(--line); }
+.folds { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 10px; }
+.folds .how > :not(summary) { margin: 6px 0 10px; }
+.folds .how > p { max-width: 68ch; }
+.folds ul { display: flex; flex-direction: column; gap: 6px; max-width: 68ch; padding-left: 18px; }
+
+/* Something to take somewhere else as it is. */
+.copy-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; max-width: 100%; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--fill); }
+.copy-line code { min-width: 0; font-size: 0.8125rem; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.copy-line .btn { margin-left: auto; background: var(--card); }
+.lines { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.lines pre { max-width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--fill); overflow-x: auto; line-height: 1.6; user-select: all; }
+
+/* ── what an app publishes with ──────────────────────────────────────────── */
+
+.said { display: flex; align-items: flex-start; gap: 9px; }
+.said .ic { height: 1.5em; align-items: center; }
+.said .ic svg { width: 15px; height: 15px; }
+.connect .said .ic, .way-in .said .ic, .card > .said .ic, .gate.in .said .ic { color: var(--good); }
+/* Whether the store lets it in. While it doesn't it is amber, because it waits for somebody. */
+.gate { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 100%; }
+.gate > p { max-width: 68ch; text-wrap: pretty; }
+.gate > .buttons { justify-content: flex-start; }
+.gate.out { padding: 14px 16px 16px; border-radius: 12px; background: var(--wait-tint); }
+.gate.out .said .ic { color: var(--wait); }
+.gate.out .sub { color: var(--ink-2); }
+.gate.out .copy-line { background: color-mix(in srgb, var(--card) 70%, transparent); }
+.gate.out .btn:not(.ghost) { background: var(--card); }
+.gate.out .btn.ghost { border-color: color-mix(in srgb, var(--wait) 45%, transparent); }
+@media (hover: hover) { .gate.out .btn.ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--card) 60%, transparent); } }
+/* In the page of the app each one is a box of its own. */
+.firsts { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.firsts > .gate { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.firsts > .gate.out { border-color: transparent; background: var(--wait-tint); }
+
+.ways { display: flex; flex-direction: column; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ways legend { padding: 0 0 4px; }
+.ways legend:has(> .sr:only-child) { padding: 0; }
+.ways .pick { display: flex; gap: 12px; padding: 10px 0; cursor: pointer; }
+.ways .pick + .pick { border-top: 1px solid var(--line); }
+.card.form > .ways { margin: -10px 0; }
+.ways .main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ways .sub { max-width: 68ch; text-wrap: pretty; }
+.ways input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; }
+
+.path { display: flex; gap: 8px; }
+.path input { flex: 1; min-width: 0; }
+.path .btn { min-height: 38px; }
+.olds { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.olds .how > :not(summary) { margin: 4px 0 10px; }
+.olds .how p { max-width: 68ch; }
+.need > .field { width: 100%; }
+.need > p { max-width: 68ch; }
+.need > .btn.link { min-height: 0; }
+
+/* Under what an app builds, how it gets to other people: a line, and not another box. */
+.people { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 0 18px; color: var(--ink-2); }
+.people .btn.link { min-height: 30px; font-size: 0.875rem; }
+.connects { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 12px 0; }
+.card.row.connect { padding: 15px 18px; gap: 12px 20px; }
+.connect .main { gap: 3px; }
+.connect .sub { max-width: 68ch; text-wrap: pretty; }
+.last { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; }
+.last .after { flex: 1 1 260px; max-width: 60ch; text-wrap: pretty; }
+.last .buttons { margin-left: auto; }
+
+@media (max-width: 780px) {
+  .ways-in > li { padding: 14px; gap: 12px; }
+  .way-in { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .way-about { width: 100%; }
+  .walk .step { padding-left: 0; }
+  .ways-in .step { padding-left: 0; }
+  .card.row.connect { flex-wrap: wrap; padding: 14px; }
+  .connect .main { flex-basis: 100%; }
+  .connect .btn { flex: 1; }
+  .connect .buttons { flex: 1; }
+  .path { flex-wrap: wrap; }
+  .path .btn { flex: 1; }
+  .people { padding: 0 2px; }
+  .copy-line { width: 100%; }
+  .last .buttons { width: 100%; }
+  .last .buttons .btn { flex: 1; }
+}
+@media (max-width: 480px) {
+  .path input { flex-basis: 100%; }
+}
+@media (pointer: coarse) {
+  .path .btn, .people .btn.link { min-height: 44px; }
+  .walk summary { min-height: 48px; }
+}

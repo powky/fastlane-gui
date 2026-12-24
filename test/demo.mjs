@@ -6,7 +6,11 @@
 //   PAUSE=2            seconds between lines, to see a run go by
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
+//   DEMO_FIRST=1       the first day: one app that only gets built, and no account in any store
 //   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
+//   DEMO_LAN=container as one in Docker, which is open to the network and doesn't know its own address
+//
+// The account of Roast doesn't get into Google Play any more: «Check it», in its Configure, says so.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,6 +36,7 @@ const PORT = Number(process.env.PORT || 4971);
 const PAUSE = Number(process.env.PAUSE || 2) * 1000;
 const LANGUAGE = process.env.DEMO_LANGUAGE === 'es' ? 'es' : 'en';
 const BIG = Boolean(process.env.DEMO_BIG);
+const FIRST = Boolean(process.env.DEMO_FIRST);
 const say = (english, spanish) => (LANGUAGE === 'es' ? spanish : english);
 const TOKEN = 'demo-token-for-the-mac-0123456789';
 const base = path.join(box, 'mac');
@@ -124,7 +129,7 @@ if (BIG) {
 write('keys/play.json', { type: 'service_account', client_email: 'publisher@my-project.iam.gserviceaccount.com' });
 write('keys/AuthKey_DEMO123456.p8', '-----BEGIN PRIVATE KEY-----\n');
 write('keys/key.properties', 'storeFile=upload.p12\nstorePassword=demo-demo-demo\nkeyAlias=upload\n');
-write('mac/accounts.json', { accounts: [{ type: 'google', id: 'main', name: say('My Play Console', 'Mi Play Console'), key: '~/keys/play.json' }, { type: 'apple', id: 'main', name: say('My Apple account', 'Mi cuenta de Apple'), team: 'AB12CD34EF', keyId: 'DEMO123456', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: '~/keys/AuthKey_DEMO123456.p8' }] });
+write('mac/accounts.json', { accounts: FIRST ? [] : [{ type: 'google', id: 'main', name: say('My Play Console', 'Mi Play Console'), key: '~/keys/play.json' }, { type: 'apple', id: 'main', name: say('My Apple account', 'Mi cuenta de Apple'), team: 'AB12CD34EF', keyId: 'DEMO123456', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: '~/keys/AuthKey_DEMO123456.p8' }] });
 write('mac/state.json', { trail: { folder: '~/dev/trail', android: 57, ios: 61, ran: true }, roast: { folder: '~/dev/roast', android: 41, ran: true }, ...(BIG ? { harbor: { folder: '~/dev/harbor', android: 34, ios: 29, ran: true } } : {}) });
 const brewed = (name, version) => ({ path: `/opt/homebrew/bin/${name}`, version });
 write('mac/tools.json', {
@@ -141,7 +146,7 @@ const definitions = [
     links: [{ label: 'Play Console', url: 'https://play.google.com/console' }, { label: 'App Store Connect', url: 'https://appstoreconnect.apple.com' }],
     versions: { version: { file: 'app.json', json: 'expo.version' }, runtime: { file: 'app.json', json: 'expo.runtimeVersion' }, android: last, ios: last },
     actions: [
-      ...['google-play', 'testflight', 'android-build', 'ios-build', 'ios-simulator', 'google-play-status'].map((id) => ({ id, recipe: id })),
+      ...['google-play', 'testflight', 'android-build', 'ios-build', 'ios-simulator', 'google-play-status', 'google-play-production', 'google-play-rollout', 'app-store-review', 'app-store-release', 'apple-device'].map((id) => ({ id, recipe: id })),
       { id: 'ota', group: 'ota', label: say('OTA update to production', 'OTA a producción'), description: say('Everyone gets it the next time they open the app.', 'Les llega a todos la próxima vez que abran la app.'), platform: 'both', audience: 'everyone', where: 'auto', command: ['true'] },
       { id: 'lint', group: 'checks', label: 'Lint', where: 'auto', command: ['true'] },
       { id: 'typecheck', group: 'checks', label: say('Types', 'Tipos'), where: 'auto', command: ['tsc', '--noEmit'] },
@@ -183,6 +188,12 @@ if (BIG) {
     ],
   });
 }
+if (FIRST) {
+  definitions.splice(0, Infinity, {
+    id: 'tempo', name: 'Tempo', folder: '~/dev/tempo', icon: 'app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', packages: { android: 'com.example.tempo' }, setup: { kind: 'android' },
+    versions: { version: { file: 'app/build.gradle.kts', pattern: 'versionName = "([\\d.]+)"' }, android: last }, actions: [{ id: 'android-build', recipe: 'android-build' }],
+  });
+}
 for (const definition of definitions) write(`mac/apps/${definition.id}.json`, definition);
 
 // ── the stand-ins ────────────────────────────────────────────────────────────
@@ -194,7 +205,27 @@ const LINES = {
   'android signed_build': ["Driving the lane 'android signed_build' 🚀", '$ npx expo prebuild --platform android --clean', ...ANDROID, say('Signed with your key: 5F2A9C0E71B4…', 'Firmado con tu llave: 5F2A9C0E71B4…')],
   'ios signed_build': ["Driving the lane 'ios signed_build' 🚀", '$ npx expo prebuild --platform ios --clean', 'Installing CocoaPods', '--- Step: build_app ---', '▸ Compiling Trail', 'Successfully exported and signed the ipa file'],
   simulator_build: ["Driving the lane 'ios simulator_build' 🚀", 'Installing CocoaPods', '── Building for the simulator', '▸ Compiling Trail', '── Packing'],
+  google_play_production: ["Driving the lane 'android google_play_production' 🚀", say('── Checking Google Play', '── Revisando Google Play'), say('2.3.0 (57) is in internal testing, and production has 2.2.0 (55)', 'La 2.3.0 (57) está en la prueba interna, y producción tiene la 2.2.0 (55)'), say('── Sending it to production', '── Mandándola a producción')],
+  google_play_rollout: ["Driving the lane 'android google_play_rollout' 🚀", say('── Checking Google Play', '── Revisando Google Play'), say('── Changing who gets it', '── Cambiando a quién le llega')],
+  app_store_review: ["Driving the lane 'ios app_store_review' 🚀", '--- Step: app_store_connect_api_key ---', say('── Checking App Store Connect', '── Revisando App Store Connect'), say('2.3.0 (61) is ready in TestFlight, and it is the one that goes', 'La 2.3.0 (61) está lista en TestFlight, y es la que va'),
+    say('── Preparing the version', '── Preparando la versión'), say("What's new is in en-US, es-MX", 'Las novedades están en en-US, es-MX'), say('── Reading the listing', '── Leyendo la ficha'), '--- Step: check_app_store_metadata ---', '✅  Passed: No placeholder text', say('── Sending it to review', '── Mandándola a revisión')],
+  app_store_release: ["Driving the lane 'ios app_store_release' 🚀", '--- Step: app_store_connect_api_key ---', say('── Checking App Store Connect', '── Revisando App Store Connect'), say('── Changing who gets it', '── Cambiando a quién le llega')],
+  apple_device: ["Driving the lane 'ios apple_device' 🚀", '--- Step: app_store_connect_api_key ---', say('── Checking your Apple account', '── Revisando tu cuenta de Apple'), say('── Registering it', '── Registrándolo'), say("Apple allows 100 of each kind a year, and one can't be taken out until the membership is renewed. In a new membership, from the 11th on it takes up to 3 days to process each one", 'Apple permite 100 de cada tipo al año, y no se puede quitar ninguno hasta que se renueva la membresía. En una membresía nueva, del 11 en adelante tarda hasta 3 días en procesar cada uno')],
 };
+/** What each lane leaves said when it goes well, [English, Spanish], as the real ones do. It goes whole in the stand-in. */
+const summaryOf = (lane, code, asked, device) => ({
+  google_play: () => (asked.track === 'alpha' ? [`2.3.0 (${code}) is now in closed testing on Google Play`, `La 2.3.0 (${code}) ya está en la prueba cerrada de Google Play`] : [`2.3.0 (${code}) is now in internal testing on Google Play`, `La 2.3.0 (${code}) ya está en la prueba interna de Google Play`]),
+  testflight_beta: () => [`2.3.0 (${code}) is on its way to TestFlight: Apple takes a few minutes to process it`, `La 2.3.0 (${code}) va camino a TestFlight: Apple tarda unos minutos en procesarla`],
+  google_play_production: () => (asked.rollout === '100' ? ['2.3.0 (57) goes out to everyone on Google Play, as soon as Google reviews it', 'La 2.3.0 (57) les llega a todos en Google Play en cuanto Google la revise']
+    : [`2.3.0 (57) goes out to ${asked.rollout}% of the people who have the app, as soon as Google reviews it`, `La 2.3.0 (57) le llega al ${asked.rollout}% de la gente que tiene la app en cuanto Google la revise`]),
+  google_play_rollout: () => ({ halt: ['2.3.0 (57) is stopped at 10%: nobody else gets it, and whoever has it keeps it', 'La 2.3.0 (57) quedó detenida en el 10%: no le llega a nadie más, y quien la tiene la conserva'], 100: ['2.3.0 (57) now reaches everyone who has the app', 'La 2.3.0 (57) ya les llega a todos los que tienen la app'] })[asked.to]
+    ?? [`2.3.0 (57) now reaches ${asked.to}% of the people who have the app`, `La 2.3.0 (57) ya le llega al ${asked.to}% de la gente que tiene la app`],
+  app_store_review: () => ({ manual: ["2.3.0 (61) is waiting for Apple's review, and then waits for you to release it", 'La 2.3.0 (61) espera la revisión de Apple, y después espera a que la lances'], phased: ["2.3.0 (61) is waiting for Apple's review, and then goes out little by little, in 7 days", 'La 2.3.0 (61) espera la revisión de Apple, y después sale poco a poco, en 7 días'] })[asked.release]
+    ?? ["2.3.0 (61) is waiting for Apple's review, and reaches everyone as soon as they approve it", 'La 2.3.0 (61) espera la revisión de Apple, y les llega a todos en cuanto la aprueben'],
+  app_store_release: () => ({ pause: ['2.3.0 (61) is paused at 5%: no other phone updates to it by itself', 'La 2.3.0 (61) está pausada en el 5%: ningún otro teléfono se actualiza solo a ella'], resume: ['2.3.0 (61) goes on little by little, and today it reaches 5% of the phones', 'La 2.3.0 (61) sigue saliendo poco a poco, y hoy le llega al 5% de los teléfonos'],
+    everyone: ['2.3.0 (61) now reaches everyone, without waiting for the 7 days', 'La 2.3.0 (61) ya les llega a todos, sin esperar los 7 días'] })[asked.what] ?? ['2.3.0 (61) is on its way to everyone in the App Store, where it can take some hours to show up', 'La 2.3.0 (61) va camino a todos en la App Store, donde puede tardar unas horas en aparecer'],
+  apple_device: () => [`${device?.name} is registered: the next 'Signed iOS app' can be installed on it`, `${device?.name} quedó registrado: la próxima «App firmada de iOS» se puede instalar en él`],
+})[lane]?.();
 const TALK = `const time = () => new Date().toTimeString().slice(0, 8);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function talk(lines, pause) {
@@ -208,21 +239,33 @@ write('tools/fastlane', `#!/usr/bin/env node
 const fs = require('node:fs');
 ${TALK}
 const lines = ${JSON.stringify(LINES)};
-const [platform, lane, settings] = process.argv.slice(2);
+const summaryOf = ${summaryOf};
+const [platform, lane, settings, ...rest] = process.argv.slice(2);
 const s = JSON.parse(fs.readFileSync(settings.slice(9), 'utf8'));
+const asked = Object.fromEntries(rest.map((one) => [one.slice(0, one.indexOf(':')), one.slice(one.indexOf(':') + 1)]));
 (async () => {
-  await talk(lines[lane] ?? lines[platform + ' ' + lane] ?? ['${say('Done', 'Listo')}'], ${PAUSE});
   const code = (platform === 'android' ? s.lastAndroid : s.lastIos) + 1;
-  const kinds = lane === 'google_play_status' ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
+  const summary = summaryOf(lane, code, asked, s.device);
+  await talk([...lines[lane] ?? lines[platform + ' ' + lane] ?? ['${say('Done', 'Listo')}'], ...(summary ? [summary[s.language === 'es' ? 1 : 0]] : [])], ${PAUSE});
+  const builds = /play$|_beta$|_build$/.test(lane);
+  const kinds = !builds ? [] : lane === 'simulator_build' ? ['zip'] : platform === 'ios' ? ['ipa'] : s.format === 'both' ? ['apk', 'aab'] : [s.format ?? 'aab'];
   const size = { aab: 38412907, apk: 61240118, ipa: 41250113, zip: 52117420 };
   for (const kind of kinds) fs.writeFileSync(s.output + '/' + [s.app, s.flavor, '2.3.0', code].filter(Boolean).join('-') + '.' + kind, Buffer.alloc(size[kind], 1));
-  const summary = platform === 'ios' ? { en: '2.3.0 (' + code + ') is on its way to TestFlight', es: 'La 2.3.0 (' + code + ') va camino a TestFlight' } : { en: '2.3.0 (' + code + ') is now in internal testing on Google Play', es: 'La 2.3.0 (' + code + ') ya está en la prueba interna de Google Play' };
-  if (/play$|testflight/.test(lane)) fs.writeFileSync(s.result, JSON.stringify({ [platform]: code, summary }));
+  if (summary) fs.writeFileSync(s.result, JSON.stringify({ ...(builds ? { [platform]: code } : {}), summary: { en: summary[0], es: summary[1] } }));
 })();
 `, 0o755);
+// Java, for the key of an app that isn't on Google Play yet: it only leaves its file.
+write('tools/keytool', '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -keystore ] && : > "$2"; shift; done\n', 0o755);
 // One check that fails, to see it happen.
 write('tools/tsc', `#!/bin/sh\nsleep ${PAUSE / 1000}\necho "src/trail/elevation.ts(41,18): error TS2551: Property 'metres' does not exist on type 'Point'. Did you mean 'meters'?"\nexit 2\n`, 0o755);
 write('tools/npm', '#!/bin/sh\nmkdir -p node_modules\necho "added 1284 packages in 9s"\n', 0o755);
+// The one of Xcode that knows the iPhones: one on the table, and two that are somewhere else.
+const phone = (name, deviceType, marketingName, udid, state) => ({ hardwareProperties: { deviceType, marketingName, udid }, connectionProperties: { tunnelState: state }, deviceProperties: { name } });
+write('tools/devices.json', { result: { devices: [
+  phone(say('Ana’s iPhone', 'iPhone de Ana'), 'iPhone', 'iPhone 17 Pro', '00008150-000D4C8E2E47801C', 'connected'), phone(say('Studio iPad', 'iPad del estudio'), 'iPad', 'iPad mini (A17 Pro)', '00008130-001C396A0A81401E', 'unavailable'),
+  phone(say('Old iPhone', 'iPhone viejo'), 'iPhone', 'iPhone 8', 'a3c1f09b7d5e2468ace013579bdf2468ace01357', 'unavailable'),
+] } });
+write('tools/xcrun', `#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = --json-output ] && sleep ${PAUSE / 2000} && cp "$(dirname "$0")/devices.json" "$2"; shift; done\n`, 0o755);
 // The AI: it doesn't read anything, but takes its time as if it did. It has an answer for each thing that it is asked.
 write('tools/claude', `#!/usr/bin/env node
 const [notes, why] = ${JSON.stringify([say(
@@ -267,6 +310,14 @@ class DemoAgent extends Agent {
 
   async show() {}
 
+  /** What the stores would say to each account: Trail is there, Roast has not invited this one, and nobody knows the rest. */
+  async checkAccount({ type, app, file }) {
+    await new Promise((resolve) => setTimeout(resolve, PAUSE));
+    if (type === 'signing') return file.includes('Downloads') ? { ok: false, why: 'fields', missing: ['storePassword'] } : { ok: true };
+    if (app === 'com.example.trail') return { ok: true, ...(type === 'apple' ? { name: 'Trail' } : {}) };
+    return { ok: false, why: type === 'google' && app === 'com.example.roast' ? 'invite' : 'first' };
+  }
+
   /** What the stores would answer: people still have the 2.2.0. */
   async live(app, platform) {
     return app.id === 'trail' ? { version: '2.2.0', build: platform === 'android' ? 55 : null, at: null } : null;
@@ -275,14 +326,15 @@ class DemoAgent extends Agent {
 
 // ── the panel ────────────────────────────────────────────────────────────────
 
-// The address is made up: the code leads nowhere.
 const open = process.env.DEMO_LAN !== '0';
-const panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared'), reach: () => ({ lan: open, addresses: open ? [`http://192.168.1.20:${PORT}`] : [] }) });
+const container = process.env.DEMO_LAN === 'container';
+const panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared'), reach: () => ({ lan: open, addresses: open && !container ? [`http://192.168.1.20:${PORT}`] : [], container }) });
 panel.store.setToken('mac', sha256(TOKEN));
 panel.store.setSetting('password', await hashPassword('demo demo demo'));
 
 const HOUR = 3600e3;
 const past = (hours, appId, actionId, status, minutes, { version, android, ios, inputs = {}, branch = null, commit = null, output = null, summary = null, files = [] }) => {
+  if (!definitions.some((d) => d.id === appId)) return;
   const app = checkDefinition(definitions.find((d) => d.id === appId), Object.keys(PRESETS));
   const action = app.actions.find((a) => a.id === actionId);
   const startedAt = Date.now() - hours * HOUR;
@@ -308,6 +360,7 @@ const REFUSED = { en: "Google Play doesn't let that account into com.example.tra
 past(74, 'trail', 'google-play', 'failed', 0.4, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, summary: REFUSED, output: `Driving the lane 'android google_play' 🚀\n--- Step: google_play_track_version_codes ---\n\n\u001b[31m[!] ${say(REFUSED.en, REFUSED.es)}\u001b[0m` });
 past(52, 'trail', 'testflight', 'failed', 6.1, { version: '2.3.0', ios: 60, output: [...LINES.testflight_beta.slice(0, 6), '', "❌  /Users/you/dev/trail/ios/Trail/HeartRate.swift:32:17: cannot find type 'HeartSample' in scope", '', '    init(sample: HeartSample) {', '                 ^', '', '** ARCHIVE FAILED **', 'Exit status: 65', '', '\u001b[31m[!] Error building the application - see the log above\u001b[0m'].join('\n') });
 past(29, 'trail', 'android-build', 'failed', 0.7, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all' }, output: '── Dependencies\n   $ npm ci --prefer-offline --no-audit --no-fund\nnpm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\nnpm error network request to https://registry.npmjs.org/expo failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org\nnpm error network This is a problem related to network connectivity.\n✖ npm failed with code 1' });
+past(25 * 24, 'trail', 'google-play-production', 'ok', 0.3, { version: '2.2.0', android: 55, inputs: { from: 'internal', rollout: '100' }, summary: { en: '2.2.0 (55) goes out to everyone on Google Play, as soon as Google reviews it', es: 'La 2.2.0 (55) les llega a todos en Google Play en cuanto Google la revise' } });
 past(50, 'trail', 'testflight', 'ok', 12.4, { version: '2.3.0', ios: 61, files: [['trail-2.3.0-61.ipa', 'ipa', 41250113]] });
 past(49, 'trail', 'google-play', 'ok', 6.6, { version: '2.3.0', android: 57, inputs: { track: 'internal' }, summary: { en: '2.3.0 (57) is now in internal testing on Google Play', es: 'La 2.3.0 (57) ya está en la prueba interna de Google Play' }, files: [['trail-2.3.0-57.aab', 'aab', 38412907]] });
 past(28, 'trail', 'android-build', 'ok', 4.1, { version: '2.3.0', android: 57, inputs: { format: 'apk', phones: 'all' }, branch: 'develop', files: [['trail-2.3.0-57.apk', 'apk', 61240118]] });
@@ -320,6 +373,13 @@ past(5, 'roast', 'google-play', 'ok', 5.1, { version: '1.8.1', android: 41, inpu
 const server = http.createServer(panel.handle);
 await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
 const agent = new DemoAgent({ config: { url: `http://127.0.0.1:${PORT}`, token: TOKEN, tunnel: false, language: LANGUAGE, projects: ['~/dev'] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, ...(asks ? {} : { confirm: async () => true }) });
+// Without a screen, the window to choose a key ends up with one that was just downloaded.
+if (!asks) {
+  write('Downloads/play-key.json', { type: 'service_account', client_email: 'releases@my-other-project.iam.gserviceaccount.com' });
+  write('Downloads/AuthKey_DEMO654321.p8', '-----BEGIN PRIVATE KEY-----\n');
+  write('Downloads/key.properties', 'storeFile=upload.jks\nkeyAlias=upload\n');
+  agent.pickFile = async ({ ends }) => path.join(box, 'Downloads', { json: 'play-key.json', p8: 'AuthKey_DEMO654321.p8' }[ends] ?? 'key.properties');
+}
 await agent.start();
 while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50));
 panel.store.orderApps(['trail', 'roast', ...(BIG ? ['harbor'] : [])]);

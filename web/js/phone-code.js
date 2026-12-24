@@ -4,15 +4,14 @@
 import { bytes } from '../shared/format.mjs';
 import { locale, t } from '../shared/i18n.mjs';
 import { api } from './api.js';
-import { button, copyText, h, icon, raw, swap } from './dom.js';
+import { button, h, icon, raw, swap } from './dom.js';
+import { isLocal } from './here.js';
 import { qrCode } from './qr.js';
 import { S } from './state.js';
-
-/** The names of this same computer: a phone that asks for them finds itself. */
-const HERE = /^(?:localhost|(?:[\w-]+\.)+localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
+import { copyLine } from './walk.js';
 
 /** Where a phone finds the panel: the address of this page, or the one that the panel has in the network, or null. */
-export const phoneAddress = () => (HERE.test(location.hostname) ? S.reach?.addresses?.[0] ?? null : location.origin);
+export const phoneAddress = () => (isLocal() ? S.reach.addresses[0] ?? null : location.origin);
 
 /**
  * The code of a file, with how long it works. When the link is over it says so, and makes another one. Whoever uses it
@@ -22,11 +21,12 @@ export function phoneCode(run, file) {
   const el = h('div', { class: 'phone-code' });
   /** Until when the link works. Without one, there is nothing that can be over. */
   let ends = null;
+  let shown = null;
 
   async function make() {
-    const address = phoneAddress();
-    if (!address) return swap(el, shut());
+    const address = shown = phoneAddress();
     ends = null;
+    if (!address) return swap(el, shut());
     swap(el, h('div', { class: 'qr waiting' }, icon('spinner', 'spin')));
     try {
       const { url, lasts } = await api.post(`/api/runs/${run.id}/files/${encodeURIComponent(file.name)}`);
@@ -44,6 +44,8 @@ export function phoneCode(run, file) {
   return {
     el,
     tick() {
+      // Somebody has just opened the panel to the network, or it moved to another one.
+      if (phoneAddress() !== shown) return void make();
       if (ends === null || Date.now() < ends) return;
       ends = null;
       swap(el, h('div', { class: 'qr waiting' }, h('p', { class: 'sub' }, 'That link is over')), another('Make another one'));
@@ -51,14 +53,13 @@ export function phoneCode(run, file) {
   };
 }
 
-/** A code that goes nowhere is worse than none: why there isn't one, and how to have it. */
+/** A code that goes nowhere is worse than none: why there isn't one, and how to have it. Settings goes step by step. */
 const shut = () => [
   h('p', { class: 'strong' }, 'To take it to your phone with a code'),
-  // Inside of a container it is open to the network, but the only address that it sees is one of its own.
-  ...(S.reach?.lan ? [h('p', { class: 'sub' }, "I don't know the address of this panel in your network. Open this page with it, and the code shows up here.")] : [
-  h('p', { class: 'sub' }, 'The panel only answers to this computer. Open it to your network with this, in the folder of fastlane-gui:'),
-  h('div', { class: 'invite' }, h('code', { class: 'mono' }, './install.sh --lan'), button('Copy', { icon: 'copy', small: true, onclick: () => copyText('./install.sh --lan') })),
-  ]),
+  S.reach.lan
+    ? h('p', { class: 'sub' }, "The panel is open to your network, but it doesn't know its own address there.")
+    : [h('p', { class: 'sub' }, 'The panel only answers to this computer. This opens it to your network, on your Mac:'), copyLine('fastlane-gui phone')],
+  h('a', { class: 'btn link small', href: '#/settings/phone' }, 'See how to get in from your phone'),
 ];
 
 /** «trail-2.3.0-58.apk · 61.24MB». */

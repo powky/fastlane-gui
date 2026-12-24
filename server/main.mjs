@@ -8,6 +8,8 @@
 //   PORT / HOST         4970, and only for this computer; 0.0.0.0 opens it to the network
 //   FASTLANE_GUI_HOSTS  names of your own for it, separated by commas, when it sits behind a reverse proxy
 //   FASTLANE_GUI_SOCKET a file to answer on as well, for the Mac: another account can take a port, but not this
+//   FASTLANE_GUI_CONTAINER, FASTLANE_GUI_ADDRESS, FASTLANE_GUI_PORT
+//                       in a container, where Docker lets people in, which can't be seen from inside
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createPanel } from './panel.mjs';
-import { addressesOf } from './reach.mjs';
+import { reachOf } from './reach.mjs';
 import { Store } from './store.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -46,9 +48,9 @@ if (command === 'token') {
   process.exit(2);
 } else {
   const hosts = (process.env.FASTLANE_GUI_HOSTS ?? '').toLowerCase().split(',').map((name) => name.trim()).filter((name) => /^[a-z0-9.-]+$/.test(name));
-  const lan = !['127.0.0.1', '::1', 'localhost'].includes(HOST);
-  // Inside of a container, the addresses that it sees are its own, and no phone gets to them.
-  const reach = () => ({ lan, addresses: lan && !fs.existsSync('/.dockerenv') ? addressesOf(PORT) : [] });
+  const { FASTLANE_GUI_CONTAINER: container, FASTLANE_GUI_ADDRESS: published, FASTLANE_GUI_PORT: publishedPort } = process.env;
+  const inside = Boolean(container) || fs.existsSync('/.dockerenv');
+  const reach = () => reachOf({ host: HOST, port: PORT, hosts, container: inside, published, publishedPort });
   const panel = createPanel({ data: DATA, web: path.join(HERE, '../web'), shared: path.join(HERE, '../shared'), hosts, reach });
   const servers = [];
   const listen = (where, name) => {

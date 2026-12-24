@@ -41,7 +41,7 @@ const PAGE_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Cache-Control': 'no-cache',
 };
-const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
+const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'i18n.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'steps.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
 
 const PRESET_NAMES = Object.keys(PRESETS);
 
@@ -121,7 +121,7 @@ class AgentLink {
 
 /**
  * `hosts` are names of your own for the panel, for when it sits behind a reverse proxy. `reach` says whether it answers to
- * other devices of the network, and at which addresses: { lan, addresses }.
+ * other devices of the network, and at which addresses: { lan, addresses, container }. See reach.mjs.
  */
 export function createPanel({ data, web, shared, hosts = [], reach = () => ({ lan: false, addresses: [] }), now = Date.now, log = (line) => console.error(line) }) {
   const files = path.join(data, 'artifacts');
@@ -373,10 +373,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return { ...found, note };
   }
 
+  /** The password, or who is in, changed: Settings says how to get in from a phone, and it has to be true at once. */
+  const tellDoor = () => browsers.send({ type: 'door', hasPassword: store.setting('password') !== null, reach: reach() });
+
   async function setPassword(next) {
     if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
     if (isEasy(next)) throw new HttpError(400, 'That one is among the first that anybody would try. Use another one');
     store.setSetting('password', await hashPassword(next));
+    tellDoor();
   }
 
   // ── files the runs leave ──────────────────────────────────────────────────
@@ -577,7 +581,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (store.setting('password') !== stored) throw new HttpError(401, "That isn't the password");
       if (again) store.setSetting('password', again);
       attempts.succeed(address);
-      return openSession(req);
+      const session = openSession(req);
+      tellDoor();
+      return session;
     }],
     ['POST', '/api/enter', 'anyone', async ({ req }) => {
       const { code } = await readJson(req, 4096);
@@ -599,7 +605,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       await setPassword(next);
       return closeSessions(() => store.dropOtherSessions(who.session));
     }],
-    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies() })],
+    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies(), reach: reach() })],
     ['DELETE', '/api/sessions/(\\d+)', 'user', ({ params: [id] }) => closeSessions(() => store.dropSession(Number(id)))],
 
     ['GET', '/api/state', 'user', state],
@@ -656,11 +662,16 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['GET', '/api/projects', 'user', () => agent.ask('scan')],
     ['POST', '/api/projects/inspect', 'user', async ({ req }) => agent.ask('inspect', { folder: (await readJson(req)).folder }, SLOW)],
     ['POST', '/api/projects/choose', 'user', ({ req }) => {
-      // The window opens on the screen of the Mac: only who has it in front can ask for it.
-      if (!req.socket.fromSocket && !isLoopback(req.socket.remoteAddress)) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
+      onlyAtTheMac(req);
       return agent.ask('choose-folder', {}, SLOW);
     }],
+    ['POST', '/api/files/choose', 'user', async ({ req }) => {
+      onlyAtTheMac(req);
+      const { what, app } = await readJson(req, 4096);
+      return agent.ask('choose-file', { file: { what, app } }, SLOW);
+    }],
     ['POST', '/api/accounts', 'user', async ({ req }) => agent.ask('add-account', { account: await readJson(req) })],
+    ['POST', '/api/accounts/check', 'user', async ({ req }) => agent.ask('check-account', { account: await readJson(req, 4096) }, SLOW)],
     ['DELETE', '/api/accounts/(google|apple)/([a-z0-9-]{1,40})', 'user', ({ params: [type, id] }) => agent.ask('remove-account', { account: { type, id } })],
     ['POST', '/api/signing', 'user', async ({ req }) => agent.ask('create-signing', { signing: await readJson(req) }, SLOW)],
     ['POST', '/api/apps', 'user', async ({ req }) => agent.ask('add', { app: await readJson(req) }, SLOW)],
@@ -692,12 +703,15 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }],
     ['POST', '/api/ai', 'user', async ({ req }) => agent.ask('ai', { writer: String((await readJson(req)).id ?? '').slice(0, 40) })],
     ['POST', '/api/tools/check', 'user', () => agent.ask('look', {}, SLOW)],
+    ['GET', '/api/devices', 'user', () => agent.ask('devices')],
 
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
     ['POST', '/mac/password', 'mac', async ({ req }) => {
       // Whoever is at the Mac could forget the old one anyway.
+      const first = store.setting('password') === null;
       await setPassword((await readJson(req, 4096)).next);
-      return closeSessions(() => store.dropOtherSessions(null));
+      // Before the first one nobody got in with a password that has to stop working: the page of the Mac stays open.
+      return first ? { ok: true } : closeSessions(() => store.dropOtherSessions(null));
     }],
     ['POST', '/mac/reset-password', 'mac', () => {
       store.db.exec("DELETE FROM settings WHERE key = 'password'");
@@ -770,6 +784,18 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return { token };
   }
 
+  const nameOf = (req) => String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+
+  /**
+   * A window opens on the screen of the Mac: only who has it in front can ask for it. The Mac comes through its socket or
+   * from this same computer. So does a proxy that lets others in, but it says so, or comes by another name.
+   */
+  function onlyAtTheMac(req) {
+    const near = req.socket.fromSocket || isLoopback(req.socket.remoteAddress);
+    const passed = req.headers['x-forwarded-for'] || req.headers.forwarded || !/^(([\w-]+\.)*localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(nameOf(req));
+    if (!near || passed) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
+  }
+
   const tooMany = (wait) => `Too many tries: wait ${wait < 60 ? `${wait}s` : `${Math.ceil(wait / 60)}min`}`;
 
   /** Closes sessions, and with them what they still had open: their streams and their download links. */
@@ -828,7 +854,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
   async function handle(req, res) {
     // Only by an address, a .localhost name or one of yours: a site that points its own domain here gets nothing.
-    const host = String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+    const host = nameOf(req);
     if (!/^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|([\w-]+\.)*localhost)$/.test(host) && !hosts.includes(host)) throw new HttpError(421, 'Address not allowed. If it is yours, tell the installer: ./install.sh --host');
     // Joined, not resolved: in «//x» the x is part of the path, not another host.
     if (!URL.canParse(`http://panel${req.url}`)) throw new HttpError(400, 'Invalid address');

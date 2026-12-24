@@ -43,7 +43,8 @@ fastlane-gui password
 fastlane-gui open
 ```
 
-Desde el teléfono está en `http://<dirección del server>:4970`.
+`fastlane-gui phone` enseña su dirección con un código para la cámara, y pide la contraseña si no hay. En Docker, si no
+puede saberla: `fastlane-gui phone --host 192.168.1.20`.
 
 ## Con Docker
 

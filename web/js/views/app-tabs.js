@@ -8,6 +8,7 @@ import { button, h, icon, raw, remember, remembered, swap } from '../dom.js';
 import { appIcon, historyList, jobList, LONG, segmented } from '../parts.js';
 import { appOf } from '../state.js';
 import { addonsCard, commandRow, factsOf, inviteCard, keysReady, newsSection, noWayOut, releaseRow, toolsCard } from './app.js';
+import { peopleLine } from './connect.js';
 
 /** Whether this browser shows an app in tabs. Like the theme, each one has its own answer. */
 export const inTabs = () => remembered('app-page', 'tabs') === 'tabs';
@@ -93,12 +94,13 @@ function publishTab(id) {
   const title = h('div', {});
   const keys = h('div', { class: 'keys' });
   const rows = h('div', { class: 'card list' });
-  const invite = h('div', { class: 'card form' });
+  const invite = h('div', { class: 'firsts' });
+  const people = h('div', { class: 'people' });
   const faster = h('details', { class: 'card fold hint' });
   const news = newsSection();
   // What is new goes with a version of a store, and never with an update over the air.
   const newsOf = h('div', {}, news.el);
-  const el = h('div', { class: 'tab' }, facts, tools, h('section', { class: 'section' }, h('div', { class: 'section-head' }, title, keys), rows, invite), newsOf, faster);
+  const el = h('div', { class: 'tab' }, facts, tools, h('section', { class: 'section' }, h('div', { class: 'section-head' }, title, keys), rows, people, invite), newsOf, faster);
   let chosen = remembered(`way:${id}`, null);
   let shown = null;
 
@@ -120,7 +122,9 @@ function publishTab(id) {
         : h('h2', {}, way?.title ?? 'To the stores'));
     }
     swap(keys, keysReady(app));
-    swap(rows, way ? way.actions.map((action) => releaseRow(app, action)) : noWayOut());
+    swap(rows, way ? way.actions.map((action) => releaseRow(app, action)) : noWayOut(app));
+    swap(people, way?.group === 'build' && peopleLine(app));
+    people.hidden = !people.childNodes.length;
     swap(invite, way?.group === 'ota' ? [] : inviteCard(app));
     invite.hidden = !invite.childNodes.length;
     news.draw(app);
@@ -135,8 +139,8 @@ function publishTab(id) {
 /** Everything else that it can run, in the open: each part says what it is for, and the longest ones show the first few. */
 function actionsTab(id) {
   const tools = h('section', { class: 'card hint wait-hint' });
-  const search = h('input', { type: 'search', 'aria-label': 'Search for an action', oninput: () => draw(appOf(id)) });
-  const find = h('div', { class: 'find' }, icon('search'), search);
+  const search = h('input', { type: 'search', 'aria-label': 'Search for an action', 'aria-keyshortcuts': '/', oninput: () => draw(appOf(id)) });
+  const find = h('div', { class: 'find' }, icon('search'), search, h('kbd', { 'aria-hidden': 'true' }, '/'));
   const list = h('div', { class: 'parts' });
   const faster = h('details', { class: 'fold hint' });
   const el = h('div', { class: 'tab' }, tools, find, list);

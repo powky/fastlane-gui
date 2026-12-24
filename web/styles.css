@@ -82,6 +82,9 @@ small { display: block; font-size: 0.8125rem; color: var(--ink-3); }
 
 /* ── shell ───────────────────────────────────────────────────────────────── */
 
+/* It only shows up for whoever gets to it with the keyboard. */
+.skip { position: fixed; top: 10px; left: 10px; z-index: 20; }
+.skip:not(:focus) { transform: translateY(-80px); }
 .shell { display: grid; grid-template-columns: calc(236px + env(safe-area-inset-left)) minmax(0, 1fr); min-height: 100dvh; }
 .side {
   position: sticky;
@@ -165,6 +168,7 @@ small { display: block; font-size: 0.8125rem; color: var(--ink-3); }
   border-radius: 10px;
   background: var(--fill);
   color: var(--ink);
+  font-size: 0.875rem;
   font-weight: 600;
   white-space: nowrap;
   transition: background 120ms, border-color 120ms, opacity 120ms, transform 100ms ease-out;
@@ -432,7 +436,7 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .app-top { display: flex; flex-direction: column; gap: 16px; }
 .app-tabs { position: relative; display: flex; margin: 0 -12px; }
 .app-tabs::before { content: ''; position: absolute; inset: auto 12px 0; height: 1px; background: var(--line-2); }
-.app-tabs a { position: relative; padding: 9px 12px 11px; border-radius: 9px 9px 0 0; color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; transition: color 120ms; }
+.app-tabs a { position: relative; padding: 10px 12px 12px; border-radius: 9px 9px 0 0; color: var(--ink-2); font-size: 0.9375rem; font-weight: 600; transition: color 120ms; }
 .app-tabs a::after { content: ''; position: absolute; inset: auto 12px 0; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
 @media (hover: hover) { .app-tabs a:hover { color: var(--ink); } }
 .app-tabs a:active, .app-tabs [aria-current] { color: var(--ink); }
@@ -470,6 +474,8 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .find { position: relative; margin-left: 232px; }
 .find > .ic { position: absolute; left: 13px; top: 0; bottom: 0; align-items: center; color: var(--ink-3); pointer-events: none; }
 .find input[type='search'] { padding-left: 38px; }
+.find kbd { position: absolute; right: 10px; top: 0; bottom: 0; margin: auto; width: 20px; height: 20px; display: none; place-items: center; border: 1px solid var(--line-2); border-radius: 5px; color: var(--ink-3); font: 500 0.75rem/1 ui-monospace, 'SF Mono', Menlo, monospace; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .find input:placeholder-shown:not(:focus) + kbd { display: grid; } }
 
 /* ── one run ─────────────────────────────────────────────────────────────── */
 

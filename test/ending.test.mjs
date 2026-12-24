@@ -330,8 +330,10 @@ test('when a phone has no way in, it says how to open one instead of giving a co
   reach = { lan: false, addresses: [] };
   const closed = await cli('files', run.id, '--qr');
   assert.equal(closed.code, 1);
-  assert.match(closed.out, /only answers to this computer\. To open it to your network: \.\/install\.sh --lan/);
+  assert.match(closed.out, /only answers to this computer\. To open it to your network: fastlane-gui phone$/m);
+  reach = { lan: true, addresses: [], container: true };
+  assert.match((await cli('files', run.id, '--qr')).out, /from inside of its container[\s\S]*fastlane-gui phone --host/, 'there it is open, and does not know where');
   reach = { lan: true, addresses: [] };
-  assert.match((await cli('files', run.id, '--qr')).out, /don't know the address/, 'inside of a container it is open, and does not know where');
+  assert.match((await cli('files', run.id, '--qr')).out, /isn't on any network now/);
   reach = { lan: true, addresses: ['http://192.168.1.20:4970'] };
 });
