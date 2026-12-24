@@ -48,6 +48,8 @@
 .path-share i { display: block; height: 100%; border-radius: inherit; background: var(--live); }
 .path-stop.wait .path-share i { background: var(--wait); }
 .path-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* The name of a page of a store can be longer than a small phone. */
+.path-next .btn { max-width: 100%; height: auto; padding-block: 5px; white-space: normal; text-align: start; }
 
 .path-none .path-what { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .path-none { color: var(--ink); }

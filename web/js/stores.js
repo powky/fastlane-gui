@@ -214,11 +214,14 @@ export function storePath(id) {
     return first ? explained(app, platform, 'quiet', first.title, first) : pathList(app, platform, said);
   }
 
-  /** What publishes in a store goes on top of its path: it is where a version comes from. The steps, only when there is no path. */
+  /**
+   * What publishes in a store goes on top of its path: it is where a version comes from. The steps are in the path, and
+   * there are none when that store has nothing yet. They are rows when nobody knows what it has.
+   */
   function rowsOf(app, platform) {
     const said = app.stores[platform];
-    const drawn = said ? !isEmpty(platform, said) : coming(app);
-    return actions.filter((action) => action.platform === platform && !(drawn && isStep(action)));
+    const known = said ? !said.error || said.reason === 'missing' || !isEmpty(platform, said) : coming(app);
+    return actions.filter((action) => action.platform === platform && !(known && isStep(action)));
   }
 
   function drawFoot(app) {
