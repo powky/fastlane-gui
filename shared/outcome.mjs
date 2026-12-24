@@ -4,6 +4,8 @@
 import { ADDONS } from './addons.mjs';
 import { askedWith, versionOf } from './format.mjs';
 import { language, LANGUAGES, t } from './i18n.mjs';
+import { RECIPES } from './recipes.mjs';
+import { refusalOf } from './stores.mjs';
 
 /** A sentence, and not a page: the headline of a job is read at a glance. Why it doesn't go on can take a few more. */
 const LONGEST = 220;
@@ -61,19 +63,22 @@ const storeLinks = (app, platform) => (platform === 'both' ? ['android', 'ios'] 
 const otherLinks = (app) => (app?.links ?? []).filter(({ url }) => !Object.values(STORES).some(({ is }) => is.test(url))).map(({ label, url }) => ({ label: `Open ${label}`, url }));
 
 const REACHES = { testers: 'It reaches your testers.', everyone: 'It reaches everyone.' };
-/** The action of the same app that goes on from testers to everyone, when it has one. */
+/** The step that goes on from testers to everyone. */
 const ONWARD = { 'google-play': 'google-play-production', testflight: 'app-store-review' };
 
 function published({ run, app, action, version, ago }) {
   const [one, now] = [version ?? 'The new version', ago < JUST_NOW];
-  const then = app?.actions.find((other) => ONWARD[action?.recipe] === other.recipe && other.recipe);
-  const onward = then ? { action: then.id, label: then.label } : null;
+  const recipe = ONWARD[action?.recipe];
+  const then = recipe && app.actions.find((other) => other.recipe === recipe);
+  // An app without that step gets it when somebody takes it, unless they took it out of sight on purpose. Where the version
+  // is now, this job already knows: nobody has to say it again.
+  const onward = recipe && !then?.hidden ? { recipe, action: then?.id ?? null, label: then?.label ?? RECIPES[recipe].label, inputs: run.inputs.track ? { from: run.inputs.track } : {} } : null;
   if (action?.recipe === 'google-play') {
     const closed = run.inputs.track === 'alpha';
     return {
       title: closed ? (now ? `${one} is in closed testing on Google Play` : `${one} went to closed testing on Google Play`) : now ? `${one} is in internal testing on Google Play` : `${one} went to internal testing on Google Play`,
       now: now ? [closed ? 'It can take several hours to get to your testers.' : 'Your testers get it in a few minutes.'] : [],
-      next: onward ? 'When it is good for everyone, take it there from here, without building it again.' : 'When it is good for everyone, promote it to production in Play Console.',
+      next: onward ? 'When it is good for everyone, release it to production from here, without building it again.' : 'When it is good for everyone, promote it to production in Play Console.',
       onward, links: storeLinks(app, 'android'),
     };
   }
@@ -110,7 +115,12 @@ function built({ run, app, action }) {
     : name ? (version ? `The ${name} of ${version} is ready` : `The ${name} is ready`)
     : action?.recipe === 'ios-simulator' ? 'The app for the simulator is ready' : `${files[0].name} is ready`;
   if (gone) return { title: 'It went well', now: ['What it left is no longer kept here: run it again to have it.'] };
-  return { title, now: [action?.recipe ? 'Nothing was uploaded to any store.' : null] };
+  // An app that isn't on Google Play yet: this file is the first of the steps to get there.
+  const first = kinds.includes('aab') && refusalOf(app?.stores, 'android')?.does === 'first';
+  return {
+    title, now: [action?.recipe ? 'Nothing was uploaded to any store.' : null],
+    ...(first ? { next: 'Google Play only takes its first version by hand: the steps go on from here.', onward: { page: `#/app/${app.id}/configure/first`, label: 'Go on with its first version', command: 'fastlane-gui accounts steps google' } } : {}),
+  };
 }
 
 /** «Android goes from 34 to 35»: what an action that raises numbers did, looking at the ones of before. */
@@ -149,9 +159,9 @@ const OTHERS = {
 /**
  * What to say of a job that ended, unless it failed, which is `failureOf`: { title, own, now, next, onward, links, read,
  * problem }. `title` is the sentence that its lane left, when `own`: then it is already in the language of whoever looks.
- * `now` is what happens from here, and `next` what usually comes after: with `onward`, there is an action for it. With
- * `read`, what somebody came for is in the output. `problem` is something that went wrong around it, like files that didn't
- * get to the panel.
+ * `now` is what happens from here, and `next` what usually comes after: with `onward`, there is a step for it, with its
+ * `action` if the app already has it and the `inputs` that are known, or a `page` with what to do. With `read`, what somebody
+ * came for is in the output. `problem` is something that went wrong around it, like files that didn't get to the panel.
  */
 export function outcomeOf(run, { app = null, mac = null, now = Date.now() } = {}) {
   const make = run.status === 'ok' ? good : OTHERS[run.status];

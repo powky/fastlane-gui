@@ -9,7 +9,7 @@ import path from 'node:path';
 import { DefinitionError } from '../shared/definition.mjs';
 import { BIGGEST, isPicture, isPlatform, LISTING, openOf, pictureIn, pictureProblems, troubleWith } from '../shared/listing.mjs';
 import { t } from '../shared/i18n.mjs';
-import { STORE } from '../shared/notes.mjs';
+import { storeName } from '../shared/notes.mjs';
 import { accountFor } from '../shared/stores.mjs';
 import { appStore } from './apple.mjs';
 import { expand, writeFile } from './config.mjs';
@@ -131,7 +131,7 @@ function explained(error, platform, id) {
   if (platform === 'android' && error.status === 404) return new DefinitionError(`Google Play doesn't know ${id} yet. The first version is uploaded by hand in Play Console`);
   if (platform === 'android' && [401, 403].includes(error.status)) return new DefinitionError(`Google Play doesn't let that account into ${id}. Invite its email in Play Console → Users and permissions`);
   if (platform === 'ios' && [401, 403].includes(error.status)) return new DefinitionError('App Store Connect turns down that key. Check that it is still there, with the “App Manager” role');
-  return new DefinitionError(`${STORE[platform]} didn't answer: ${error.message}`);
+  return new DefinitionError(`${storeName(platform, { first: true })} didn't answer: ${error.message}`);
 }
 
 export class Listings {
@@ -164,7 +164,7 @@ export class Listings {
     if (!isPlatform(platform)) throw new DefinitionError('Say which store: android or ios');
     const name = app.packages[platform];
     const account = accountFor(this.accounts.all(), app.setup, platform);
-    if (!name || !account) throw new DefinitionError(`This app has no account of ${STORE[platform]} connected`);
+    if (!name || !account) throw new DefinitionError(`This app has no account of ${storeName(platform)} connected`);
     // To ask Google Play a draft is opened, and there is one at a time: the one of what is going out comes first.
     if (platform === 'android' && this.busy(id)) throw new DefinitionError('Something of this app is going out now. Read it again when it ends');
     const there = await (platform === 'android' ? readGooglePlay(name, expand(account.key)) : readAppStore(name, { ...account, key: expand(account.key) })).catch((error) => {

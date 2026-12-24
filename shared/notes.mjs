@@ -4,6 +4,12 @@
 import { SLOTS, t } from './i18n.mjs';
 
 export const STORE = { android: 'Google Play', ios: 'App Store', both: 'Both stores' };
+const INSIDE = { android: 'Google Play', ios: 'the App Store', both: 'both stores' };
+/** A store inside of a sentence, where the App Store goes with its article. With `first`, the sentence starts with it. */
+export function storeName(platform, { first = false } = {}) {
+  const name = INSIDE[platform] ?? INSIDE.both;
+  return first ? name[0].toUpperCase() + name.slice(1) : name;
+}
 
 /** Where an app can go, which is how many texts each version of it has. */
 export function storesOf(app) {
@@ -17,7 +23,7 @@ export const pointName = ({ version, build, commit }) => (version ? `${version}$
 /** From which version the changes count, and why that one. */
 export function countedFrom({ base, why, platform }) {
   if (!base) return why === 'chosen' ? 'Since the beginning' : 'Since the beginning, because there is no version before';
-  const [one, store] = [pointName(base), t(STORE[platform] ?? STORE.both)];
+  const [one, store] = [pointName(base), t(storeName(platform))];
   return {
     store: `Since ${one}, the one on ${store}`,
     near: `Since ${one}, the closest to the one on ${store}`,

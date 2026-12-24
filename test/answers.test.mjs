@@ -427,7 +427,32 @@ test('a store that said no is seen in the command too, with what to do', async (
   assert.match(out, /○ Google Play doesn't know com\.example\.new yet\n {4}Its first version goes up by hand[^\n]*\n[\s\S]*accounts steps google\n {4}https:\/\/play\.google\.com\/console\n/);
   // An account that isn't invited, with the email to invite.
   said = { android: google({}, { id: 'com.example.new', error: "Google Play doesn't let that account into com.example.new", reason: 'permission' }), ios: null };
-  assert.match((await cli('stores', 'shop')).out, /✗ Google Play doesn't let that account into com\.example\.new\n {4}Press “Invite new users”[^\n]*\n {4}robot@example\.com\n/);
+  assert.match((await cli('stores', 'shop')).out, /✗ Google Play doesn't let that account into com\.example\.new\n {4}1\. Press “Invite new users”[^\n]*\n {4}2\. In “App permissions”[^\n]*\n {4}3\. At the end[^\n]*\n {4}robot@example\.com\n/);
+  said = good;
+});
+
+test('before something goes there, whoever asks for it knows that the store said no the last time, and can go on', async () => {
+  const good = said;
+  const shop = agent.apps.get('shop');
+  agent.apps.save({ ...shop, packages: { android: 'com.example.shop', ios: null }, setup: { kind: 'expo', google: 'main' }, actions: [...shop.actions, { id: 'production', recipe: 'google-play-production' }] });
+  await agent.sync();
+  said = { android: google({}, { id: 'com.example.shop', error: "Google Play doesn't let that account into com.example.shop", reason: 'permission' }), ios: null };
+  await call('POST', '/api/apps/shop/stores');
+  const actions = (await cli('actions', 'shop', '--json')).answer;
+  assert.deepEqual(['testers', 'slow'].map((id) => actions.find((one) => one.id === id).refused), [["Google Play doesn't let that account into com.example.shop"], []]);
+  assert.match((await cli('actions', 'shop')).out, /testers {2}To testers[^\n]*\n {4}! Google Play doesn't let that account into com\.example\.shop \(just now\): fastlane-gui accounts steps google\n[\s\S]*if your project publishes with another one, it goes out all the same/);
+  // It is said, and it goes out: the answer can be old, and that lane can have an account of its own.
+  const { code, out, err } = await cli('run', 'shop', 'testers');
+  assert.equal(code, 0, out);
+  assert.match(err, /^! Google Play doesn't let that account into com\.example\.shop \([^)]*\): fastlane-gui accounts steps google\n/);
+  write(path.join(box, 'go'), '');
+  assert.equal((await cli('run', 'shop', 'slow')).err, '', 'what only builds has nothing to do with it');
+  // Whoever can't say yes gets it too, to tell it to a person.
+  const { answer: waiting } = await cli('run', 'shop', 'production', '--from', 'internal', '--rollout', '10', '--detach', '--json');
+  assert.deepEqual((await cli('approve', waiting.id, '--json')).answer.refused, ["Google Play doesn't let that account into com.example.shop"]);
+  await cli('cancel', waiting.id);
+  agent.apps.save(shop);
+  await agent.sync();
   said = good;
 });
 
@@ -449,7 +474,7 @@ test('whoever says yes in a terminal reads which version it is, and what people 
   await agent.sync();
   await call('POST', '/api/apps/shop/stores');
   const { out } = await atTerminal(['run', 'shop', 'production', '--from', 'internal', '--rollout', '10'], 'n');
-  assert.match(out, /Version +2\.3\.0 \(57\)\n *Now people have +2\.2\.0 \(55\)\n[\s\S]*Publish it\?/);
+  assert.match(out, /Version +2\.3\.0 \(57\)\n *Now people have +2\.2\.0 \(55\)\n[\s\S]*This reaches everyone\. Release it to 10%\?/, 'and what the yes does');
   assert.match(out, /It wasn't published/);
 });
 

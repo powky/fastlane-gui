@@ -66,8 +66,11 @@ export function sentenceOf(app, action, values, { code = codeOf(app, values), ve
 
 // ── the facts ────────────────────────────────────────────────────────────────
 
-/** A fact: its name, and its lines. The `kind` of a line is how it is seen: `strong`, `mono`, `sub`, `notes` or `wait`. */
-const fact = (id, label, ...lines) => ({ id, label, lines: lines.filter(Boolean) });
+/** A fact: its name, and its lines, or null without any. The `kind` of a line is how it is seen: `strong`, `mono`, `sub`, `notes` or `wait`. */
+function fact(id, label, ...said) {
+  const lines = said.filter(Boolean);
+  return lines.length ? { id, label, lines } : null;
+}
 /** Something that isn't ours, as it is. */
 const asIs = (value, kind = null) => value && { text: A, data: [value], kind };
 
@@ -75,8 +78,13 @@ const asIs = (value, kind = null) => value && { text: A, data: [value], kind };
 function versionFact(versions, action) {
   const version = nextVersion({ versions }, action) ?? versions?.version;
   const runtime = action.group === 'ota' && versions?.runtime;
-  return version && fact('version', 'Version', asIs(version, 'strong'), runtime && { text: `It is for the apps with runtime ${A}`, data: [runtime], kind: 'sub' });
+  return version && fact('version', 'Version', asIs(version, 'strong'), runtime && { text: `It only gets to the apps that were built with its same native part, which is runtime ${A}.`, data: [runtime], kind: 'sub' });
 }
+
+// Two words that somebody may see here for the first time.
+const OTA = { text: 'An update over the air (OTA) changes what the app shows, without going through the stores.' };
+const LANE = { text: 'It is a lane: steps for fastlane, written in the Fastfile of your project.', kind: 'sub' };
+const isLane = ({ command }) => /^(bundle exec )?fastlane /.test(String(command));
 
 /** What goes out and is in no commit: nobody can go back to it afterwards. */
 function looseFact(code) {
@@ -103,7 +111,7 @@ export function factsBefore(app, action, values, { code = codeOf(app, values), v
     // Once it went well, who gets it and how soon is no longer news.
     who && action.estimateMs == null && fact('who', 'Who gets it', { text: who(values) }),
     // What a lane does, only its project knows: its command says more than nothing.
-    own && fact('what', 'What it does', asIs(action.description), asIs(action.command, 'mono')),
+    fact('what', 'What it does', action.group === 'ota' && OTA, ...(own ? [asIs(action.description), asIs(action.command, 'mono'), isLane(action) && LANE] : [])),
     // The sentence already says the version of what goes to a store.
     takesCode(app, action) && ['build', 'ota'].includes(action.group) && versionFact(versions, action),
     takes && fact('code', 'Code', asIs([code.commit?.slice(0, 7), code.subject].filter(Boolean).join(' ')), !everyone && code.changes > 0 && { text: uncommitted(code.changes), kind: 'wait' }),
@@ -164,7 +172,8 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   return {
     facts: [
       // What only talks to a store doesn't go by the folder: its sentence says what it does, with its answers.
-      takes ? versionFact(versions, run) : action && fact('what', 'What it does', sentenceOf(app, action, run.inputs)),
+      fact('what', 'What it does', run.group === 'ota' && OTA, action && !takes && sentenceOf(app, action, run.inputs)),
+      takes && versionFact(versions, run),
       code && fact('code', 'Code', asIs([code.branch, code.commit?.slice(0, 7)].filter(Boolean).join(' · '), 'mono'), asIs(code.subject, 'sub')),
       code && looseFact(code),
       ...textFacts(action, run.inputs),

@@ -40,7 +40,7 @@ const file = (kind, more = {}) => ({ name: `trail-2.3.0-58.${kind}`, kind, size:
 test('what was published says which version, where, who gets it and what comes next', () => {
   const play = said(job('google-play', { inputs: { track: 'internal' } }));
   assert.equal(play.title, '2.3.0 (58) is in internal testing on Google Play');
-  assert.deepEqual([play.now, play.next], [['Your testers get it in a few minutes.'], 'When it is good for everyone, promote it to production in Play Console.']);
+  assert.deepEqual([play.now, play.next], [['Your testers get it in a few minutes.'], 'When it is good for everyone, release it to production from here, without building it again.']);
   assert.deepEqual(play.links, [{ label: 'Open Play Console', url: 'https://play.google.com/console/u/0/developers/1/app/2' }], 'the page of this app, if somebody wrote it down');
   assert.match(said(job('google-play', { inputs: { track: 'alpha' } })).title, /closed testing/);
   const flight = said(job('testflight'));
@@ -81,13 +81,25 @@ test('of a recipe that is not known here nothing is made up, and its lane says t
 });
 
 test('when the app can go on from here to everyone, that is what comes next', () => {
-  const more = { ...app, actions: [...app.actions, { id: 'production', recipe: 'google-play-production', label: 'Google Play production', files: [], inputs: [] }, { id: 'review', recipe: 'app-store-review', label: 'App Store review', files: [], inputs: [] }] };
-  const play = outcomeOf(job('google-play'), { app: more, now: NOW });
-  assert.deepEqual([play.onward, play.next], [{ action: 'production', label: 'Google Play production' }, 'When it is good for everyone, take it there from here, without building it again.']);
-  assert.equal(outcomeOf(job('testflight'), { app: more, now: NOW }).onward.action, 'review');
+  const more = { ...app, actions: [...app.actions, { id: 'production', recipe: 'google-play-production', label: 'Release to production', files: [], inputs: [] }, { id: 'review', recipe: 'app-store-review', label: 'Send to review', files: [], inputs: [] }] };
+  // Where it is now, this job already knows: nobody has to say it again.
+  const play = outcomeOf(job('google-play', { inputs: { track: 'alpha', notes: '' } }), { app: more, now: NOW });
+  assert.deepEqual([play.onward, play.next], [{ recipe: 'google-play-production', action: 'production', label: 'Release to production', inputs: { from: 'alpha' } }, 'When it is good for everyone, release it to production from here, without building it again.']);
+  assert.deepEqual(outcomeOf(job('testflight'), { app: more, now: NOW }).onward, { recipe: 'app-store-review', action: 'review', label: 'Send to review', inputs: {} });
+  // An app that doesn't have that step yet gets it when somebody takes it. One that somebody hid isn't offered.
+  assert.deepEqual(said(job('google-play', { inputs: { track: 'internal' } })).onward, { recipe: 'google-play-production', action: null, label: 'Release to production', inputs: { from: 'internal' } });
+  const hidden = outcomeOf(job('google-play'), { app: { ...more, actions: more.actions.map((one) => (one.id === 'production' ? { ...one, hidden: true } : one)) }, now: NOW });
+  assert.deepEqual([hidden.onward, hidden.next], [null, 'When it is good for everyone, promote it to production in Play Console.']);
   assert.equal(outcomeOf(job('google-play', { endedAt: NOW - 24 * 20 * HOUR }), { app: more, now: NOW }).onward, null, 'only while it is the last thing that was done');
-  assert.equal(said(job('google-play')).onward, null);
   assert.equal(outcomeOf(job('beta'), { app: more, now: NOW }).onward, null);
+});
+
+test('the first AAB of an app goes on by hand, and the page has the steps', () => {
+  const stores = { askedAt: NOW, android: { id: 'com.example.app', at: null, tracks: [], error: "Google Play doesn't know com.example.app yet", reason: 'missing' }, ios: null };
+  const first = (kind, more) => outcomeOf(job('android-build', { artifacts: [file(kind)] }), { app: { ...app, ...more }, now: NOW });
+  assert.deepEqual(first('aab', { stores }).onward, { page: `#/app/${app.id}/configure/first`, label: 'Go on with its first version', command: 'fastlane-gui accounts steps google' });
+  assert.match(first('aab', { stores }).next, /by hand/);
+  assert.deepEqual([first('apk', { stores }).onward, first('aab', {}).onward, first('aab', { stores: { ...stores, android: null } }).onward], [null, null, null], 'an APK is for a phone, and a store that said nothing may already have it');
 });
 
 test('what was built says which file it is, and tells the truth when there is none', () => {

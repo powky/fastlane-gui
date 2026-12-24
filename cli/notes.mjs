@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { t } from '../shared/i18n.mjs';
-import { changeCount, countedFrom, pointName, STORE, storesOf } from '../shared/notes.mjs';
+import { changeCount, countedFrom, pointName, STORE, storeName, storesOf } from '../shared/notes.mjs';
 import { NOTES_LIMIT } from '../shared/recipes.mjs';
 import { parseCommand } from '../agent/confirm.mjs';
 import { client, config, loadState, saveConfig, theApp } from './panel.mjs';
@@ -55,7 +55,7 @@ export const NOTES = {
     if (options.set !== undefined) {
       const text = (options.set === '-' ? fs.readFileSync(0, 'utf8') : options.set === true ? '' : options.set).trim();
       const most = limitOf(platforms[0]);
-      if (text.length > most) fail(`${STORE[platforms[0]]} takes up to ${most} characters, and that one has ${text.length}`, 2);
+      if (text.length > most) fail(`${storeName(platforms[0], { first: true })} takes up to ${most} characters, and that one has ${text.length}`, 2);
       await send({ text });
     } else if (options.undo) {
       for (const platform of platforms) await send({ platform, restore: true });

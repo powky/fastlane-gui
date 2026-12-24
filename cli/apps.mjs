@@ -9,9 +9,11 @@ import { duration, PLATFORM, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { KINDS, NEEDS, RECIPES, recipesFor } from '../shared/recipes.mjs';
+import { optionsNow, refusalsOf } from '../shared/stores.mjs';
 import { choiceOf, REACH, suggested } from '../shared/tasks.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { apps, change, client, config, link, loadState, PATIENT, saveConfig, theApp } from './panel.mjs';
+import { sayRefusal } from './stores.mjs';
 import { answer, bold, dim, fail, isPerson, json, listOf, MARK, only, parse, say, yellow } from './text.mjs';
 
 const pathOf = (value) => tilde(path.resolve(expand(String(value))));
@@ -207,7 +209,9 @@ export const APPS = {
     const app = theApp(id);
     /** What stops an action, and what it may lack: { keys, tools, maybe }, by their ids. */
     const lacking = (action) => Object.fromEntries(Object.entries(lacksOf(app, action)).map(([name, list]) => [name, list.map(({ id: one }) => one)]));
-    if (json) return answer(app.actions.map((action) => ({ ...action, missing: lacking(action) })));
+    /** What can be answered now: to stop a release that is stopped, nobody has to be told that there is a way. */
+    const inputsOf = (action) => action.inputs.map(({ why, ...input }) => (input.type === 'choice' ? { ...input, options: optionsNow(input) } : input));
+    if (json) return answer(app.actions.map((action) => ({ ...action, inputs: inputsOf(action), missing: lacking(action), refused: refusalsOf(app.stores, action).map(({ title }) => t(title)) })));
     for (const action of app.actions) {
       if (action.hidden) continue;
       const { keys, tools, maybe } = lacksOf(app, action);
@@ -219,7 +223,8 @@ export const APPS = {
       if (action.description) say(`    ${t(action.description)}`);
       if (tools.length) say(`    ${yellow('!')} ${t(reasonOf(tools))}${installOf(tools) ? `: ${installOf(tools)}` : ''}`);
       if (maybe.length) say(`    ${dim(t(`${reasonOf(maybe)}, and this may need it`))}`);
-      for (const input of action.inputs) {
+      for (const one of refusalsOf(app.stores, action)) sayRefusal(one, action, (line) => say(`    ${line}`));
+      for (const input of inputsOf(action)) {
         if (input.type === 'branch') say(`    --branch ${dim(t(`one of ${input.options.length}: fastlane-gui branches ${app.id}`))}`);
         else if (input.type === 'choice') {
           const start = input.default || 'none';

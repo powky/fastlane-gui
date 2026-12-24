@@ -111,7 +111,10 @@ export const OLD_KEYS = [
   { title: 'I lost it', text: 'Google can change your upload key for a new one, if it is Google who signs what people install. It is asked for in Play Console, and until then nothing can go out.', link: LINKS.lostKey },
 ];
 
-/** What the next step is for an account that doesn't get in, by what the check said. `app` is its identifier in the store. */
+/**
+ * What the next step is for an account that doesn't get in, by what the check said. `app` is its identifier in the store.
+ * When it is more than one thing, `steps` has them in order in the place of `text`, and what it `does` goes with the first.
+ */
 const WHY = {
   google: {
     key: () => ({ title: "Google doesn't take that key", text: 'It was deleted in Google Cloud, or its account was. Download another one there, and add it here as another account.', link: LINKS.serviceAccounts }),
@@ -121,7 +124,11 @@ const WHY = {
     }),
     invite: (app) => ({
       title: `Google Play doesn't let it into ${app}`,
-      text: "Press “Invite new users” and paste the email of that account. In “App permissions”, add only this app and mark “Release apps to testing tracks”: with that one it can't publish to everyone. To do that from here too there is “Release to production, exclude devices, and use Play App Signing”, and to change its page in the store, “Manage store presence”. At the end, “Invite user”.",
+      steps: [
+        'Press “Invite new users” and paste the email of that account. If it is in the list already, open it.',
+        'In “App permissions”, add only this app and mark “Release apps to testing tracks”.',
+        'At the end, press “Invite user”.',
+      ],
       note: 'If you just did, Google can take a while to count it: up to 48h.', link: LINKS.users, does: 'email',
     }),
     first: (app) => ({ title: `Google Play doesn't know ${app} yet`, text: 'Its first version goes up by hand, in Play Console. From the second one on, it goes out from here.', note: 'If it is there already, it is under another package name: look at it in Play Console.', link: LINKS.play, does: 'first' }),
@@ -147,8 +154,8 @@ const WHY = {
 const STORE = { google: 'Google Play', apple: 'App Store Connect' };
 
 /**
- * What to read when the check of an account ends: { ok, title, text, note, link, more, does, said }. `result` comes from
- * agent/check.mjs, and `said` is what the store answered, when it is the only thing that is known.
+ * What to read when the check of an account ends: { ok, title, text or steps, note, link, more, does, said }. `result` comes
+ * from agent/check.mjs, and `said` is what the store answered, when it is the only thing that is known.
  */
 export function explain(type, result, app) {
   if (result.ok) return { ok: true, title: type === 'signing' ? 'It has everything, and its key is there' : `${STORE[type]} lets it into ${result.name ?? app}` };

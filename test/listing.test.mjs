@@ -517,7 +517,7 @@ test('what the store would turn down does not go out, and what has to wait stays
   good(await put('ios', { language: 'en-US', field: 'description', value: 'Run.' }));
   assert.match((await ask('app-store-listing')).body.error, /waits for the next version/);
   good(await put('ios', { language: 'en-US', field: 'promotional_text', value: 'x'.repeat(171) }));
-  assert.match((await ask('app-store-listing')).body.error, /“Promotional text” in en-US: App Store takes up to 170/);
+  assert.match((await ask('app-store-listing')).body.error, /“Promotional text” in en-US: The App Store takes up to 170/);
   good(await put('ios', { language: 'en-US', field: 'promotional_text', value: 'New trails' }));
   const { run } = good(await ask('app-store-listing', {}, TOKEN));
   assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).changes.map(({ field }) => field), ['promotional_text']);

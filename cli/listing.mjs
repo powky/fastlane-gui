@@ -8,7 +8,7 @@ import path from 'node:path';
 import { when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { BIGGEST, canGo, changesOf, fieldOf, inStore, isLanguage, isPicture, kindFor, languageName, languagesOf, linesOf, LISTING, pictureIn, picturesSaid, problemsIn } from '../shared/listing.mjs';
-import { changeCount, STORE } from '../shared/notes.mjs';
+import { changeCount, STORE, storeName } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { apps, client, link, loadState, theApp } from './panel.mjs';
@@ -235,28 +235,28 @@ export const LISTINGS = {
     const storeOf = (field) => all.find((platform) => fieldOf(platform, field)) ?? fail(`“${field}” is unknown. There are: ${all.flatMap((platform) => Object.keys(LISTING[platform].texts)).join(', ')}`, 2);
     const named = [...new Set(fields.map(storeOf))];
     if (named.length > 1) fail(`Only one store at a time: ${fields.join(', ')}`, 2);
-    if (options.platform && named.length && named[0] !== options.platform) fail(`“${fields[0]}” is of ${STORE[named[0]]}`, 2);
+    if (options.platform && named.length && named[0] !== options.platform) fail(`“${fields[0]}” is of ${storeName(named[0])}`, 2);
     const wanted = options.platform ? [options.platform] : named.length ? named : all;
 
     let { stores } = await client.get(root);
     for (const platform of wanted) {
       const { account, readAt } = stores[platform];
       if (!account?.ok) {
-        if (wanted.length === 1 && !readAt) fail(`This app has no account of ${STORE[platform]} connected. To connect it: fastlane-gui edit ${app.id} --${platform === 'android' ? 'google' : 'apple'} <account>`, 2);
+        if (wanted.length === 1 && !readAt) fail(`This app has no account of ${storeName(platform)} connected. To connect it: fastlane-gui edit ${app.id} --${platform === 'android' ? 'google' : 'apple'} <account>`, 2);
         continue;
       }
       if (readAt && Date.now() - readAt < OLD && !options.reread) continue;
-      note(`Reading ${STORE[platform]}. With many languages it takes a while.`);
+      note(`Reading ${storeName(platform)}. With many languages it takes a while.`);
       try {
         ({ stores } = await client.post(`${root}/read`, { platform }, READING));
       } catch (error) {
         // What was known is still good to look at, and to write over it.
         if (!readAt) fail(error.message);
-        note(`Couldn't read ${STORE[platform]}, so this is what it had ${when(readAt)}: ${error.message}`);
+        note(`Couldn't read ${storeName(platform)}, so this is what it had ${when(readAt)}: ${error.message}`);
       }
     }
     const known = wanted.filter((platform) => stores[platform].store);
-    if (!known.length) fail(`Nobody has read ${STORE[wanted[0]]} yet, and what changes is over what it has`);
+    if (!known.length) fail(`Nobody has read ${storeName(wanted[0])} yet, and what changes is over what it has`);
 
     const change = async (platform, changes) => {
       if (!changes.length) return;

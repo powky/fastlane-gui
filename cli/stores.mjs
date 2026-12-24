@@ -3,7 +3,7 @@
 import { t } from '../shared/i18n.mjs';
 import { when } from '../shared/format.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { isEmpty, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { ACCOUNT, isEmpty, OTHER_ACCOUNT, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { apps, client, loadState, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, json, MARK, only, parse, say, yellow } from './text.mjs';
 
@@ -21,9 +21,19 @@ const nextOf = (app, platform, path) => path.flatMap((place) => place.stops).fla
 });
 
 /** Why there is no path, or what comes before it, with what to do as `accounts check` says it. */
-function explain(mark, title, { text, note, link, more, does }, email) {
+function explain(mark, title, { text, steps = [], note, link, more, does }, email) {
   say(`  ${mark} ${t(title)}`);
-  for (const line of [t(text), does === 'email' && email, note && t(note), does === 'first' && 'fastlane-gui accounts steps google', link?.url, more?.url].filter(Boolean)) say(dim(`    ${line}`));
+  for (const line of [text && t(text), ...steps.map((step, i) => `${i + 1}. ${t(step)}`), does === 'email' && email, note && t(note), does === 'first' && 'fastlane-gui accounts steps google', link?.url, more?.url].filter(Boolean)) say(dim(`    ${line}`));
+}
+
+/**
+ * The «no» of a store before something goes there, with since when it is known and where it is solved. It can be old news, and
+ * a lane of the project can go with an account of its own: it stops nobody.
+ */
+export function sayRefusal({ title, at, platform, does, ofAccount }, action, write = say) {
+  const how = does || ofAccount ? `fastlane-gui accounts steps ${ACCOUNT[platform]}` : null;
+  write(yellow(`! ${t(title)}${at ? ` (${t(when(at))})` : ''}${how ? `: ${how}` : ''}`));
+  if (ofAccount && !action.recipe) write(dim(`  ${t(OTHER_ACCOUNT)}`));
 }
 
 function show(app, platform, said, path, email) {
@@ -47,14 +57,17 @@ function show(app, platform, said, path, email) {
   }
 }
 
-/** What the stores say of a step, for whoever has to say yes to it: [[label, text]…]. What is old is asked again first. */
+/**
+ * What the stores say of a step, for whoever has to say yes to it: { facts, stores }, with each fact as [label, text]. What
+ * is old is asked again first.
+ */
 export async function storeFactsOf(run) {
   const app = apps.get(run.app);
   const recipe = app?.actions.find((one) => one.id === run.action)?.recipe;
-  if (!Object.values(STEPS).flat().includes(recipe)) return [];
+  if (!Object.values(STEPS).flat().includes(recipe)) return { facts: [], stores: app?.stores ?? null };
   const old = Date.now() - (app.stores.askedAt ?? 0) > app.stores.lasts;
   const stores = old ? await client.post(`/api/apps/${app.id}/stores`, {}, ASKING).catch(() => app.stores) : app.stores;
-  return stepFacts(stores, recipe, run.inputs);
+  return { facts: stepFacts(stores, recipe, run.inputs), stores };
 }
 
 export const STORES = {

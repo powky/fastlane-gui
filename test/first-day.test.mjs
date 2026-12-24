@@ -315,7 +315,7 @@ test('the command says the same: whether an app gets in, and the steps to get th
   assert.equal(code, 1);
   assert.deepEqual(answer.map((one) => [one.type, one.ok, one.why]), [['signing', true, null], ['google', false, 'invite'], ['apple', false, 'key']]);
   assert.equal(answer[1].email, 'robot@example.com');
-  assert.match((await cli('accounts', 'check', 'tempo')).out, /✓ It has everything[\s\S]*✗ Google Play doesn't let it into com\.example\.tempo[\s\S]*robot@example\.com[\s\S]*users-and-permissions/);
+  assert.match((await cli('accounts', 'check', 'tempo')).out, /✓ It has everything[\s\S]*✗ Google Play doesn't let it into com\.example\.tempo\n {4}1\. Press “Invite new users”[^\n]*\n {4}2\. [^\n]*\n {4}3\. [^\n]*\n[\s\S]*robot@example\.com[\s\S]*users-and-permissions/);
   for (const type of ['google', 'apple', 'signing']) {
     const parts = (await cli('accounts', 'steps', type, '--json')).answer;
     assert.ok(parts.flatMap((part) => part.steps).every((step) => step.title && step.text), type);
@@ -329,7 +329,8 @@ test('every step goes to a page of the store itself, over https', () => {
   for (const why of ['key', 'api', 'invite', 'first', 'draft']) all.push(explain('google', { ok: false, why }, 'com.example.app'));
   for (const why of ['key', 'agreement', 'role', 'first']) all.push(explain('apple', { ok: false, why }, 'com.example.app'));
   for (const step of all) {
-    assert.ok(step.title && step.text, JSON.stringify(step));
+    // Either it is a sentence, or a few things to do in order: not a paragraph with five names of buttons.
+    assert.ok(step.title && (step.text || (step.steps.length > 1 && step.steps.every((one) => one.length < 120))), JSON.stringify(step));
     for (const link of [step.link, step.more].filter(Boolean)) assert.match(link.url, /^https:\/\/(console\.cloud|play|support)\.google\.com\/|^https:\/\/(appstoreconnect|developer)\.apple\.com(\/|$)/);
   }
   assert.equal(explain('google', { ok: false, why: 'other', said: 'Backend error' }, 'x').said, 'Backend error');

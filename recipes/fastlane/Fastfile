@@ -915,8 +915,8 @@ platform :android do
       release.status = "halted"
     elsif percent < now
       stop!(
-        "#{title} already got to #{now}%, and it can only grow: whoever has it keeps it.#{" To stop it, choose 'Nobody else'." unless halted}",
-        "La #{title} ya llegó al #{now}%, y solo puede crecer: quien la tiene la conserva.#{' Para detenerla, elige «Nadie más».' unless halted}"
+        "#{title} already got to #{now}%, and it can only grow: whoever has it keeps it.#{" To stop it, choose 'Stop it'." unless halted}",
+        "La #{title} ya llegó al #{now}%, y solo puede crecer: quien la tiene la conserva.#{' Para detenerla, elige «Detener».' unless halted}"
       )
     elsif percent == now && !halted
       next finish("#{title} already reaches #{now}% of the people who have the app", "La #{title} ya le llegaba al #{now}% de la gente que tiene la app")

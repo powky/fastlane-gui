@@ -33,7 +33,7 @@ test('each lane is there, and its steps are the ones that it prints, in both lan
 
 test('what a lane tells somebody to press is called like that in the panel', () => {
   const labels = Object.values(RECIPES).flatMap((recipe) => [recipe.label, ...recipe.inputs.flatMap((input) => input.options ?? []).map((option) => option.label)]);
-  for (const name of ['TestFlight', 'Signed iOS app', 'Staged release on Google Play', 'App Store release', 'Everyone', 'Nobody else']) {
+  for (const name of ['TestFlight', 'Signed iOS app', 'Staged release on Google Play', 'App Store release', 'Everyone', 'Stop it']) {
     assert.ok(labels.includes(name), `“${name}” is in no action`);
     for (const said of [`'${name}'`, `«${ES[name] ?? name}»`]) assert.ok(fastfile.includes(said), `no lane says ${said}`);
   }
