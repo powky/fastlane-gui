@@ -140,6 +140,25 @@ export function movedOf(asked, now) {
  */
 export const stampOf = (code) => (code ? [code.branch, code.commit, code.changes ?? '?', code.which ?? (code.files ?? []).join('\n')].join('\n') : '');
 
+/** What is run when an action is launched, as it is written in a terminal. In the page it already comes like that. */
+export const runsOf = (action) => [action.command].flat().join(' ');
+
+/**
+ * What is in front of whoever says yes, in parts. It goes back with the yes: a page that was asleep can be showing the one
+ * of an hour ago. Each part is compared on its own, so what else a yes has to be tied to goes here as one more, with what
+ * to say when it changed.
+ */
+export const seenOf = (app, action, inputs, { code = codeOf(app, inputs) } = {}) => ({ code: takesCode(app, action) ? stampOf(code) : '', runs: runsOf(action) });
+const LOOK_AGAIN = {
+  code: 'It is no longer the code that you had in front. Look at what goes out now before you say yes',
+  runs: 'What it runs was changed. Look at what goes out now before you say yes',
+};
+/** Why a yes to what was `seen` isn't good for what there is `now`, or null. A part without words of its own stops it too. */
+export function lookAgain(seen, now) {
+  const part = Object.keys(now).find((one) => seen[one] !== now[one]);
+  return part ? LOOK_AGAIN[part] ?? LOOK_AGAIN.code : null;
+}
+
 /**
  * What goes before a job on the Mac, which builds one at a time, or null. What goes out is the folder at the moment that it
  * starts, and until then it can change. `active` are the jobs that there are, and `nameOf` says the name of an app.
@@ -174,6 +193,6 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
     moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : [],
     commit: asked?.git && code && !sameCommit(asked.git.commit, code.commit) ? code.commit : null,
     ahead: aheadOf({ id: run.id, place: run.place, takes: takes && !ofBranch }, active, nameOf),
-    seen: takes ? stampOf(app && codeOf(app, run.inputs)) : '',
+    seen: action ? seenOf(app, action, run.inputs) : {},
   };
 }

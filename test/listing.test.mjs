@@ -455,7 +455,7 @@ test('a job publishes what there was when it was asked, and then it is no longer
 
   // Somebody goes on writing, and even takes that picture out, before the yes.
   good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: more maps' }, { language: 'en-US', field: 'phoneScreenshots', value: null }));
-  assert.equal((await ask('google-play-listing', { seen: mark })).status, 409);
+  assert.equal((await ask('google-play-listing', { seen: { listing: mark } })).status, 409);
   // What the store will have when it ends.
   Object.assign(google.languages['en-US'], { title: 'Trail: maps', pictures: { ...google.languages['en-US'].pictures, phoneScreenshots: [before[1], keep(shot(8, [1080, 1920]), 'sha256'), before[0]] } });
   good(await call('POST', `/api/runs/${run.id}/approve`));
@@ -484,9 +484,9 @@ test('a job publishes what there was when it was asked, and then it is no longer
 test('an ok to a list is only for that list, and a change that is published goes away', async () => {
   await read('ios');
   const { mark } = good(await put('ios', { language: 'es-MX', field: 'subtitle', value: 'Mapas' }));
-  assert.deepEqual([(await ask('app-store-listing', { seen: 'another one' })).body.changed], [true]);
+  assert.deepEqual([(await ask('app-store-listing', { seen: { listing: 'another one' } })).body.changed], [true]);
   apple.infos[1].names[1].subtitle = 'Mapas';
-  const { run } = good(await ask('app-store-listing', { seen: mark }));
+  const { run } = good(await ask('app-store-listing', { seen: { listing: mark } }));
   assert.equal((await ended(run.id)).status, 'ok');
   assert.equal(fs.readFileSync(taken('metadata/es-MX/subtitle.txt'), 'utf8'), 'Mapas');
   assert.deepEqual(JSON.parse(fs.readFileSync(taken('changes.json'), 'utf8')).version, { name: '2.4.0', open: 'all' });

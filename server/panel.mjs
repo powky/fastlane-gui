@@ -14,7 +14,7 @@ import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/d
 import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
 import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
-import { codeOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { codeOf, lookAgain, runsOf, seenOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
@@ -37,7 +37,6 @@ const SLOW = 120_000;
 const WRITING = 175_000;
 /** What the Mac said last can be a minute old. One that doesn't say it again in this time is like one that is offline. */
 const FRESH = 10_000;
-const LOOK_AGAIN = 'It is no longer the code that you had in front. Look at what goes out now before you say yes';
 const PLATFORMS = ['android', 'ios', 'both'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -286,14 +285,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
     const same = store.active().find((r) => r.app === app.id && r.action === action.id);
     if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
-    const plan = listings.planFor(app, action, seen);
+    const plan = listings.planFor(app, action, seen?.listing);
     // What reaches everyone always needs a person's yes: from the command it waits for it.
     const waits = action.audience === 'everyone' && by !== 'web';
     const run = store.addRun({
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
-      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id) },
+      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action) },
     });
     if (plan) store.setPlan(run.id, plan);
     announceRun(run);
@@ -311,6 +310,11 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     if (tools.length) throw new HttpError(409, reasonOf(tools), { missing: tools.map(({ id, label, how = null, link = null }) => ({ id, label, how, link })), install: installOf(tools) });
   }
 
+  /** A yes is to what was asked for: another thing that took its name in the meantime has to be asked for on its own. */
+  function sameAsAsked({ audience, asked }, action) {
+    if ([audience, action.audience].includes('everyone') && asked?.runs && asked.runs !== runsOf(action)) throw new HttpError(409, 'What it runs was changed after it was asked. Ask for it again');
+  }
+
   /** The versions of a branch are only on the Mac: they are asked for as soon as there is a job of it. */
   async function askVersions(run) {
     if (!run.inputs.branch || !run.asked?.git || !agent.online) return run;
@@ -319,20 +323,19 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   }
 
   /**
-   * Whether the code of a job is still the one that was in front of whoever says yes to it, after asking the Mac again: in
-   * the meantime somebody can go on working in that folder. `seen` is what their page or their terminal was showing, and
-   * without it, what this panel knew. What takes no code doesn't depend on it.
+   * Why a yes isn't good for what goes out now, or null, after asking the Mac again: in the meantime somebody can go on
+   * working in that folder. `seen` is what the page or the terminal of whoever says it was showing, in parts, and without
+   * one of them, what this panel knew.
    */
-  async function stillThere({ app: id, action: actionId, inputs }, seen) {
+  async function changedSince({ app: id, action: actionId, inputs }, seen) {
     const look = () => {
       const app = store.app(id);
       const action = app?.definition.actions.find((a) => a.id === actionId);
-      return action && takesCode(app.definition, action) ? stampOf(codeOf(app.facts, inputs)) : null;
+      return action ? seenOf({ ...app.facts, system: app.definition.system }, action, inputs) : {};
     };
-    const before = typeof seen === 'string' ? seen : look();
+    const before = { ...look(), ...seen };
     if (agent.online) await agent.ask('sync', {}, FRESH).catch(() => {});
-    const now = look();
-    return now === null || now === before;
+    return lookAgain(before, look());
   }
 
   /** The next run the Mac should start, already marked as running, or null. */
@@ -355,6 +358,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const action = app.definition.actions.find((a) => a.id === run.action);
       try {
         if (action) refuse(lacksOf(whatIsThere(app), action));
+        if (action) sameAsAsked(run, action);
       } catch (error) {
         announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: error.message }));
         continue;
@@ -395,12 +399,13 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       return run;
     };
     const run = waiting();
-    const same = await stillThere(run, seen);
+    const changed = await changedSince(run, seen);
     waiting();
     const app = store.app(run.app);
     const action = app?.definition.actions.find((a) => a.id === run.action);
     if (action) refuse(lacksOf(whatIsThere(app), action));
-    if (!same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
+    if (action) sameAsAsked(run, action);
+    if (changed) throw new HttpError(409, changed, { changed: true });
     const updated = announceRun(store.updateRun(id, { status: 'queued', approvedAt: now() }));
     agent.send({ type: 'wake' });
     return updated;
@@ -739,8 +744,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const everyone = store.app(id)?.definition.actions.find((a) => a.id === body.action)?.audience === 'everyone';
       // A command often comes right after a commit, and it is about that one. In the page, the button of what reaches
       // everyone is already the yes: it is to what was in front.
-      const same = who.kind === 'web' && !everyone ? true : await stillThere({ app: id, action: body.action, inputs: body.inputs }, body.seen);
-      if (who.kind === 'web' && !same) throw new HttpError(409, LOOK_AGAIN, { changed: true });
+      const changed = who.kind === 'web' && !everyone ? null : await changedSince({ app: id, action: body.action, inputs: body.inputs }, body.seen);
+      if (who.kind === 'web' && changed) throw new HttpError(409, changed, { changed: true });
       try {
         return await request();
       } catch (error) {

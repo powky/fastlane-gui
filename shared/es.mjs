@@ -116,6 +116,8 @@ export const ES = {
   'The uncommitted files were other ones.': 'Los archivos sin commit eran otros.',
   'What is not committed was touched after that.': 'Lo que no tiene commit se tocó después.',
   'The version was {0}.': 'La versión era la {0}.',
+  'It is no longer the code that you had in front. Look at what goes out now before you say yes': 'Ya no es el código que tenías delante. Mira lo que sale ahora antes de decir que sí',
+  'What it runs was changed. Look at what goes out now before you say yes': 'Cambió lo que corre. Mira lo que sale ahora antes de decir que sí',
   '“{0}” in {1} goes first. This starts when it ends, with your folder as it is then.': '«{0}» de {1} va primero. Esto empieza cuando termine, con tu carpeta como esté entonces.',
   '“{0}” in {1} goes first. This starts when it ends.': '«{0}» de {1} va primero. Esto empieza cuando termine.',
 
@@ -780,7 +782,6 @@ export const ES = {
   'Release panel at {0}': 'Panel de publicaciones en {0}',
 
   // server/panel.mjs
-  'It is no longer the code that you had in front. Look at what goes out now before you say yes': 'Ya no es el código que tenías delante. Mira lo que sale ahora antes de decir que sí',
   'The Mac went offline': 'La Mac se desconectó',
   "The Mac isn't connected": 'La Mac no está conectada',
   "The Mac didn't answer in time": 'La Mac no respondió a tiempo',
@@ -790,6 +791,7 @@ export const ES = {
   '“{0}” is already running': '«{0}» ya está corriendo',
   '“{0}” is already in the queue': '«{0}» ya está en la cola',
   '“{0}” is missing{1}': 'Falta «{0}»{1}',
+  'What it runs was changed after it was asked. Ask for it again': 'Lo que corre cambió después de pedirlo. Pídelo de nuevo',
   'The app is no longer in the panel.': 'La app ya no está en el panel.',
   "That job doesn't exist": 'Ese trabajo no existe',
   'It already ended': 'Ya terminó',
