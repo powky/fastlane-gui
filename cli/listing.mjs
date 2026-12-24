@@ -12,7 +12,7 @@ import { changeCount, STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { apps, client, link, loadState, theApp } from './panel.mjs';
-import { answer, bold, dim, fail, json, only, parse, red, say, yellow } from './text.mjs';
+import { answer, bold, dim, fail, json, only, parse, red, say, warn, yellow } from './text.mjs';
 
 /** Reading a store with many languages takes a while. */
 const READING = { timeout: 130_000 };
@@ -24,7 +24,7 @@ const TOO_HEAVY = `It weighs too much: here they can be up to ${BIGGEST / 1024 /
 const OPTIONS = ['platform', 'language', 'set', 'undo', 'keep', 'export', 'import', 'discard', 'reread'];
 
 const print = (kind, bytes) => createHash(kind).update(bytes).digest('hex');
-const note = (text) => json || console.error(dim(t(text)));
+const note = (text) => json || warn(dim(t(text)));
 
 /** Every value of an option that can go more than once: --set title="…" --set subtitle="…". */
 function every(args, name) {

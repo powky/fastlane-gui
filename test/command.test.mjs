@@ -98,6 +98,16 @@ test('a project says what it could do before adding it', async () => {
   assert.deepEqual(choiceOf(answer.tasks[2]), { task: 'script:ota:production', label: 'Ota production', group: 'ota', platform: null, audience: 'everyone' });
 });
 
+test('and a terminal has nothing to obey in what it says', async () => {
+  const plane = path.join(box, 'dev/plane');
+  write(path.join(plane, 'Plane.xcodeproj/project.pbxproj'), 'SDKROOT = iphoneos;');
+  for (const name of ['One\u001b]0;owned\u0007', 'Two']) write(path.join(plane, `Plane.xcodeproj/xcshareddata/xcschemes/${name}.xcscheme`), '<BuildAction>BuildableName = "x.app"</BuildAction>');
+  const { out } = await cli('inspect', plane);
+  assert.match(out, /schemes {2}One\]0;owned, Two/);
+  assert.doesNotMatch(out, /[\u001b\u0007]/);
+  fs.rmSync(plane, { recursive: true });
+});
+
 test('an app is added with ready-made actions, its lanes and scripts, and commands of its own', async () => {
   assert.match((await cli('add', shop, '--actions', 'nope')).out, /“nope” doesn't go with this project. It can have: .*android-build.*script:lint/);
   const added = await cli('add', shop, '--actions', 'android-build,beta,script:lint', '--signing', path.join(box, 'key.properties'), '--json');

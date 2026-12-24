@@ -733,6 +733,23 @@ test('asked from the command, it waits for a person and says what changes', asyn
   await discard('android');
 });
 
+test('a terminal has nothing to obey in the texts of a store', async () => {
+  // Whoever else has a hand in that listing writes it there.
+  google.languages['en-US'].full = 'Walk.\u001b[2J\u001b]0;owned\u0007';
+  await read('android');
+  const page = await cli(['listing', 'trail', '--platform', 'android', '--language', 'en-US']);
+  good(await put('android', { language: 'en-US', field: 'full_description', value: 'Run.' }));
+  const question = await cli(['run', 'trail', 'google-play-listing']);
+  for (const { out } of [page, question]) {
+    assert.match(out, /Walk\.\[2J\]0;owned/);
+    assert.doesNotMatch(out, /[\u001b\u0007]/);
+  }
+  for (const run of (await call('GET', '/api/state')).body.active) await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('android');
+  fill();
+  await read('android');
+});
+
 test('nobody is asked for a yes to changes that could not be brought', { skip: !HAS_TERMINAL && 'there is no terminal here' }, async () => {
   good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: maps' }));
   const { run } = good(await ask('google-play-listing', {}, TOKEN));

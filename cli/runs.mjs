@@ -17,7 +17,7 @@ import { listingOf, showChanges } from './listing.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, config, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
 import { storeFactsOf } from './stores.mjs';
-import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yellow, yes } from './text.mjs';
+import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, warn, yellow, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
 const STILL_GOING = 4;
@@ -236,7 +236,7 @@ async function withNotes(app, action, inputs) {
   const note = notes[platform];
   if (!note?.text) return inputs;
   const elsewhere = writtenElsewhere(note, { here: app.options.branches.find((one) => one.value === ref)?.label, version, shared: version === (app.versions.version ?? '') });
-  if (elsewhere) console.error(yellow(`! ${written(elsewhere)}`));
+  if (elsewhere) warn(yellow(`! ${written(elsewhere)}`));
   return { ...inputs, [box.id]: note.text };
 }
 
@@ -254,8 +254,8 @@ function explain(error, app, action) {
   if (error.status === 400 && input?.type === 'choice') {
     const options = input.options.map(({ value, help }) => ({ value: value || 'none', help: help ? t(help) : null }));
     if (json) fail(error.message, 2, { input: id, options });
-    console.error(t(error.message));
-    for (const { value, help } of options) console.error(`  --${id} ${value}${help ? `  ${dim(help)}` : ''}`);
+    warn(t(error.message));
+    for (const { value, help } of options) warn(`  --${id} ${value}${help ? `  ${dim(help)}` : ''}`);
     process.exit(2);
   }
   if (run && !json) console.error(t(`To follow it: fastlane-gui follow ${run}`));
