@@ -1,13 +1,16 @@
 // Adding an app: pick its folder, and the rest comes from there. What is found gets shown, and only what is missing is
-// asked.
+// asked. Whoever has nothing connected leaves here with something that works at the first try, and knows what comes next.
 
 import { RECIPES } from '../../shared/recipes.mjs';
 import { suggested } from '../../shared/tasks.mjs';
 import { api } from '../api.js';
 import { button, h, icon, raw, swap, toast, write } from '../dom.js';
+import { hasWindow } from '../here.js';
 import { appIcon } from '../parts.js';
 import { S } from '../state.js';
-import { busy, commandList, field, foundCard, input, KINDS, needRows, recipePicker, taskPicker } from './form.js';
+import { TO_TESTERS } from './connect.js';
+import { busy, commandList, field, foundCard, input, KINDS, recipePicker, taskPicker } from './form.js';
+import { needRows, twoWays } from './needs.js';
 
 const linkTo = (folder) => `#/new/${encodeURIComponent(folder)}`;
 /** The folder that somebody picked here. One that comes in the address, from a link of who knows where, is asked first. */
@@ -16,8 +19,7 @@ const goTo = (folder) => {
   picked = folder;
   location.hash = linkTo(folder);
 };
-/** Whether this browser is on the Mac that builds: only there somebody sees the window to choose a folder. */
-const isHere = () => S.agent.platform !== 'linux' && /^(.+\.)?localhost$|^127\.0\.0\.1$/.test(location.hostname);
+const WHAT_FIRST = 'What do you want first?';
 const loading = (rows) => h('div', { class: 'card list' }, Array.from({ length: rows }, () => h('div', { class: 'row skeleton' }, h('i'), h('span'))));
 
 export function addView() {
@@ -32,7 +34,7 @@ export function addView() {
     }
   } });
   const el = h('div', { class: 'page narrow' },
-    h('header', { class: 'page-head' }, h('div', { class: 'title' }, h('h1', {}, 'Add an app'), h('p', { class: 'sub' }, 'Pick its project: everything else is read from its folder.')), h('div', { class: 'links' }, isHere() && choose)),
+    h('header', { class: 'page-head' }, h('div', { class: 'title' }, h('h1', {}, 'Add an app'), h('p', { class: 'sub' }, 'Pick its project: everything else is read from its folder.')), h('div', { class: 'links' }, hasWindow() && choose)),
     content);
   let projects = null;
 
@@ -109,53 +111,125 @@ export function newView([encoded]) {
     const here = project.preview ?? {};
     const app = {
       name: project.name, platforms: project.platforms ?? [], packages: { ...project.packages }, version: here.version, git: here.git, options: project.options ?? {},
+      folder: project.folder, kind: project.kind,
       setup: { signing: project.setup?.signing ?? null }, found: { ...project.setup, google: here.google, apple: here.apple, team: here.team, appleKeys: here.appleKeys },
     };
     title = app.name;
-    // A key to sign can be made right here. An account of a store can't.
-    const first = suggested(project, new Set(['signing', here.google && 'google', here.apple && 'apple']));
+    // A key to sign can be made right here. An account of a store takes a while, and has its own steps.
+    const has = new Set(['signing', here.google && 'google', here.apple && 'apple']);
+    const first = suggested(project, has);
+    /** Where it can go: the stores with an account already, and the ones that still need theirs. */
+    const stores = app.platforms.map((platform) => ({ ...TO_TESTERS[platform], ready: has.has({ android: 'google', ios: 'apple' }[platform]) }));
+    const [connected, pending] = [stores.filter((one) => one.ready), stores.filter((one) => !one.ready)];
+    const files = first.recipes.filter((id) => !stores.some((one) => one.with.includes(id)));
+    let goal = connected.length ? 'testers' : 'file';
+    // The ones that it starts with go first. The rest is there for whoever wants it.
+    const mine = first.tasks.length > 0 && !first.recipes.length;
+    const recognized = app.platforms.length > 0;
     const recipes = new Set(first.recipes);
     const tasks = new Map(first.tasks.map((choice) => [choice.task, choice]));
     const commands = [];
     const problem = h('p', { class: 'problem', role: 'alert' });
     const save = button(`Add ${app.name}`, { kind: 'primary', onclick: async () => {
       problem.textContent = '';
+      if (needs.way === 'ask') {
+        const question = needs.show('signing');
+        question.scrollIntoView({ block: 'center' });
+        question.querySelector('input').focus({ preventScroll: true });
+        return toast('Say first whether it is on Google Play already: the key that signs it depends on that.');
+      }
       try {
+        const missing = await busy(save, commands.length ? 'Confirm it on your Mac' : 'Adding it', makeKey);
         const wanted = { folder: project.folder, name: app.name, packages: app.packages, recipes: [...recipes], setup: needs.value, tasks: [...tasks.values()], commands };
         const { id } = await busy(save, commands.length ? 'Confirm it on your Mac' : 'Adding it', () => api.post('/api/apps', wanted));
-        toast(`${app.name} is in the panel now`);
-        location.replace(`#/app/${id}`);
+        toast(missing ?? `${app.name} is in the panel now`);
+        location.replace(`#/app/${id}${next()?.to ?? ''}`);
       } catch (error) {
         write(problem, error.message);
       }
     } });
+    /** An app that isn't on Google Play gets its key with everything else. Without Java it can wait: its page says so. */
+    async function makeKey() {
+      if (needs.way !== 'new') return null;
+      try {
+        app.setup.signing = (await api.post('/api/signing', { name: app.name, android: app.packages.android })).path;
+        return null;
+      } catch (error) {
+        return `${app.name} is in the panel now, without its key: ${error.message}`;
+      }
+    }
 
-    const needs = needRows(app);
+    const needs = needRows(app, () => drawNext(), { onDraw: () => drawNext(), later: 'After adding the app come the steps to connect it, one by one.' });
     const needsSection = h('div', { class: 'section steps' }, h('h2', {}, "What it's published with"), needs.el);
     const drawNeeds = () => {
       needs.update(recipes);
       needsSection.hidden = needs.empty;
     };
+
+    const names = (list) => (list.length > 1 ? 'Google Play and TestFlight' : list[0].name);
+    /** What comes after adding it, said before: { text, to }. `to` is where its page opens, when it isn't the first tab. */
+    function next() {
+      if (mine || !recipes.size) return null;
+      if (needs.way === 'same') return { text: 'Without its key it can be added, but not built: its page asks you for it.', to: '/configure/signing' };
+      if (goal === 'testers' && pending.length && !connected.length) return { text: `Then come the steps to connect ${names(pending)}. Meanwhile you can already build its file.`, to: `/configure/${pending.length > 1 ? 'stores' : pending[0].recipe}` };
+      if (goal === 'testers' && recipes.has('google-play') && needs.way === 'new') return { text: 'Then comes its first version, which Google Play only takes by hand. The steps are in its page.', to: '/configure/first' };
+      if (goal === 'testers') return { text: 'Then you press “Publish” in its page.' };
+      return { text: 'Then you press “Build” in its page. The first time takes longer, and at the end the file is there.' };
+    }
+    const after = h('p', { class: 'sub after' });
+    const drawNext = () => {
+      after.hidden = !next();
+      write(after, next()?.text ?? '');
+    };
+
     const lanes = taskPicker(project.tasks ?? [], tasks);
+    const ready = h('div', { class: 'section' });
     // What goes after testers can wait until there is something to try: it is in “Add more actions”.
-    const ready = recipePicker(app.platforms, recipes, drawNeeds, { except: Object.keys(RECIPES).filter((id) => RECIPES[id].later) });
-    // The ones that it starts with go first. The rest is there for whoever wants it.
-    const mine = first.tasks.length > 0 && !first.recipes.length;
-    const rest = [mine ? ready : lanes, commandList(commands)];
+    const later = Object.keys(RECIPES).filter((id) => RECIPES[id].later);
+    const drawReady = () => swap(ready, recipePicker(app.platforms, recipes, drawNeeds, { except: later }));
+
+    /** The first thing to know: a file works right away, and a store takes an account. */
+    const goals = h('div', { class: 'card form' });
+    function drawGoals() {
+      const [android, ios] = ['android', 'ios'].map((platform) => app.platforms.includes(platform));
+      const file = android
+        ? { label: 'A file, to try it on a phone', about: ios ? 'An APK for Android, and the app for the simulator of iPhone. It takes no account in any store.' : 'An APK signed with your key: you install it, or send it to whoever you want. It takes no account in any store.' }
+        : has.has('apple') ? { label: 'A file, to try it on an iPhone', about: 'An IPA signed with your team, for the devices that you registered.' }
+        : { label: 'The app, to try it in the simulator', about: 'It opens in the simulator of iPhone of your Mac, and takes no account. For a real iPhone, Apple asks for a paid one.' };
+      const testers = {
+        label: 'A version for your testers', about: connected.length
+          ? `They get it from ${names(connected)}, with the account that is already connected.`
+          : `They get it from ${names(pending)}, on their own phones. It takes an account there: the steps to connect it come after adding the app.`,
+      };
+      swap(goals, twoWays('goal', h('span', { class: 'sr' }, WHAT_FIRST), [{ value: 'file', ...file }, { value: 'testers', ...testers }], goal, (value) => {
+        goal = value;
+        recipes.clear();
+        for (const id of [...files, ...(goal === 'testers' ? connected.flatMap((one) => one.with) : [])]) recipes.add(id);
+        drawGoals();
+        drawReady();
+        drawNeeds();
+      }));
+    }
+    drawGoals();
+    drawReady();
     drawNeeds();
+    const rest = [recognized && [h('h3', {}, 'Ready to use'), ready], !mine && lanes && [h('h3', {}, 'From the project'), lanes], h('h3', {}, 'A command of your own'), commandList(commands)];
+    // What its folder says only goes before the rest when something of it is missing.
+    const whole = app.platforms.every((platform) => app.packages[platform]);
+    const facts = [recognized && whole && h('h2', {}, 'Your project'), foundCard(app, { onName: (name) => write(save, `Add ${name || project.name}`) }), h('p', { class: 'sub' }, whole ? 'All of this comes from its folder: there is nothing to fill in.' : 'The rest comes from its folder.')];
 
     swap(head, appIcon({ name: project.name, icon: here.icon }, 64), h('div', { class: 'title' }, h('h1', {}, raw(project.name)), h('p', { class: 'sub' }, KINDS[project.kind] ?? 'Unknown kind', raw(` · ${project.folder}`))));
     swap(
       body,
-      foundCard(app, { onName: (name) => write(save, `Add ${name || project.name}`) }),
-      h('p', { class: 'sub' }, 'All of this comes from its folder: there is nothing to fill in.'),
-      h('h2', {}, 'What you want to do with it'),
+      !whole && facts,
+      h('h2', {}, mine || !recognized ? 'What you want to do with it' : WHAT_FIRST),
       mine ? [h('p', { class: 'sub' }, 'It already knows how to publish, so its own lanes are the ones chosen.'), lanes]
-        : ready ?? h('p', { class: 'card empty' }, "I don't recognize this kind of project, so there is nothing ready-made for it. You can use its scripts or write the commands yourself."),
+        : recognized ? goals : h('p', { class: 'card empty' }, "I don't recognize this kind of project, so there is nothing ready-made for it. You can use its scripts or write the commands yourself."),
       needsSection,
-      h('details', { class: 'how more-actions', open: !mine && !ready }, h('summary', {}, mine ? 'Ready-made actions and commands of your own' : lanes ? 'Its own lanes and scripts, and commands of yours' : 'Commands of your own', icon('down', 'chevron')), rest),
+      whole && facts,
+      h('details', { class: 'how more-actions', open: !mine && !recognized }, h('summary', {}, mine ? 'Ready-made actions and commands of your own' : 'Choose its actions one by one', icon('down', 'chevron')), rest),
       problem,
-      h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: '#/add' }, 'Choose another'), save),
+      h('div', { class: 'last' }, after, h('div', { class: 'buttons' }, h('a', { class: 'btn ghost', href: '#/add' }, 'Choose another'), save)),
     );
     scrollTo(0, 0);
   }

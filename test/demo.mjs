@@ -6,6 +6,11 @@
 //   PAUSE=2            seconds between lines, to see a run go by
 //   DEMO_LANGUAGE=es   its data in Spanish, and the panel too
 //   DEMO_BIG=1         one more app, with sixty actions and a long history, to see the pages at their longest
+//   DEMO_FIRST=1       the first day: one app that only gets built, and no account in any store
+//   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
+//   DEMO_LAN=container as one in Docker, which is open to the network and doesn't know its own address
+//
+// The account of Roast doesn't get into Google Play any more: «Check it», in its Configure, says so.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -31,6 +36,7 @@ const PORT = Number(process.env.PORT || 4971);
 const PAUSE = Number(process.env.PAUSE || 2) * 1000;
 const LANGUAGE = process.env.DEMO_LANGUAGE === 'es' ? 'es' : 'en';
 const BIG = Boolean(process.env.DEMO_BIG);
+const FIRST = Boolean(process.env.DEMO_FIRST);
 const say = (english, spanish) => (LANGUAGE === 'es' ? spanish : english);
 const TOKEN = 'demo-token-for-the-mac-0123456789';
 const base = path.join(box, 'mac');
@@ -123,7 +129,7 @@ if (BIG) {
 write('keys/play.json', { type: 'service_account', client_email: 'publisher@my-project.iam.gserviceaccount.com' });
 write('keys/AuthKey_DEMO123456.p8', '-----BEGIN PRIVATE KEY-----\n');
 write('keys/key.properties', 'storeFile=upload.p12\nstorePassword=demo-demo-demo\nkeyAlias=upload\n');
-write('mac/accounts.json', { accounts: [{ type: 'google', id: 'main', name: say('My Play Console', 'Mi Play Console'), key: '~/keys/play.json' }, { type: 'apple', id: 'main', name: say('My Apple account', 'Mi cuenta de Apple'), team: 'AB12CD34EF', keyId: 'DEMO123456', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: '~/keys/AuthKey_DEMO123456.p8' }] });
+write('mac/accounts.json', { accounts: FIRST ? [] : [{ type: 'google', id: 'main', name: say('My Play Console', 'Mi Play Console'), key: '~/keys/play.json' }, { type: 'apple', id: 'main', name: say('My Apple account', 'Mi cuenta de Apple'), team: 'AB12CD34EF', keyId: 'DEMO123456', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: '~/keys/AuthKey_DEMO123456.p8' }] });
 write('mac/state.json', { trail: { folder: '~/dev/trail', android: 57, ios: 61, ran: true }, roast: { folder: '~/dev/roast', android: 41, ran: true }, ...(BIG ? { harbor: { folder: '~/dev/harbor', android: 34, ios: 29, ran: true } } : {}) });
 const brewed = (name, version) => ({ path: `/opt/homebrew/bin/${name}`, version });
 write('mac/tools.json', {
@@ -180,6 +186,12 @@ if (BIG) {
       ...suites.flatMap((suite, i) => [say('unit tests', 'pruebas unitarias'), say('on Android', 'en Android'), say('on iOS', 'en iOS'), say('without a network', 'sin red')].map((kind, j) => action(`test-${i}-${j}`, 'tests', `${suite}, ${kind}`, null))),
       action('clean', 'other', say('Clean', 'Limpiar'), say('Deletes what was compiled.', 'Borra lo compilado.')),
     ],
+  });
+}
+if (FIRST) {
+  definitions.splice(0, Infinity, {
+    id: 'tempo', name: 'Tempo', folder: '~/dev/tempo', icon: 'app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', packages: { android: 'com.example.tempo' }, setup: { kind: 'android' },
+    versions: { version: { file: 'app/build.gradle.kts', pattern: 'versionName = "([\\d.]+)"' }, android: last }, actions: [{ id: 'android-build', recipe: 'android-build' }],
   });
 }
 for (const definition of definitions) write(`mac/apps/${definition.id}.json`, definition);
@@ -242,6 +254,8 @@ const asked = Object.fromEntries(rest.map((one) => [one.slice(0, one.indexOf(':'
   if (summary) fs.writeFileSync(s.result, JSON.stringify({ ...(builds ? { [platform]: code } : {}), summary: { en: summary[0], es: summary[1] } }));
 })();
 `, 0o755);
+// Java, for the key of an app that isn't on Google Play yet: it only leaves its file.
+write('tools/keytool', '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -keystore ] && : > "$2"; shift; done\n', 0o755);
 write('tools/npm', '#!/bin/sh\nmkdir -p node_modules\necho "added 1284 packages in 9s"\n', 0o755);
 // The one of Xcode that knows the iPhones: one on the table, and two that are somewhere else.
 const phone = (name, deviceType, marketingName, udid, state) => ({ hardwareProperties: { deviceType, marketingName, udid }, connectionProperties: { tunnelState: state }, deviceProperties: { name } });
@@ -286,6 +300,14 @@ class DemoAgent extends Agent {
 
   async show() {}
 
+  /** What the stores would say to each account: Trail is there, Roast has not invited this one, and nobody knows the rest. */
+  async checkAccount({ type, app, file }) {
+    await new Promise((resolve) => setTimeout(resolve, PAUSE));
+    if (type === 'signing') return file.includes('Downloads') ? { ok: false, why: 'fields', missing: ['storePassword'] } : { ok: true };
+    if (app === 'com.example.trail') return { ok: true, ...(type === 'apple' ? { name: 'Trail' } : {}) };
+    return { ok: false, why: type === 'google' && app === 'com.example.roast' ? 'invite' : 'first' };
+  }
+
   /** What the stores would answer: people still have the 2.2.0. */
   async live(app, platform) {
     return app.id === 'trail' ? { version: '2.2.0', build: platform === 'android' ? 55 : null, at: null } : null;
@@ -294,12 +316,15 @@ class DemoAgent extends Agent {
 
 // ── the panel ────────────────────────────────────────────────────────────────
 
-const panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared') });
+const open = process.env.DEMO_LAN !== '0';
+const container = process.env.DEMO_LAN === 'container';
+const panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared'), reach: () => ({ lan: open, addresses: open && !container ? [`http://192.168.1.20:${PORT}`] : [], container }) });
 panel.store.setToken('mac', sha256(TOKEN));
 panel.store.setSetting('password', await hashPassword('demo demo demo'));
 
 const HOUR = 3600e3;
 const past = (hours, appId, actionId, status, minutes, { version, android, ios, inputs = {}, branch = null, commit = null, error = null, files = [] }) => {
+  if (!definitions.some((d) => d.id === appId)) return;
   const app = checkDefinition(definitions.find((d) => d.id === appId), Object.keys(PRESETS));
   const action = app.actions.find((a) => a.id === actionId);
   const startedAt = Date.now() - hours * HOUR;
@@ -328,6 +353,13 @@ past(5, 'roast', 'google-play', 'ok', 5.1, { version: '1.8.1', android: 41, inpu
 const server = http.createServer(panel.handle);
 await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
 const agent = new DemoAgent({ config: { url: `http://127.0.0.1:${PORT}`, token: TOKEN, tunnel: false, language: LANGUAGE, projects: ['~/dev'] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, ...(asks ? {} : { confirm: async () => true }) });
+// Without a screen, the window to choose a key ends up with one that was just downloaded.
+if (!asks) {
+  write('Downloads/play-key.json', { type: 'service_account', client_email: 'releases@my-other-project.iam.gserviceaccount.com' });
+  write('Downloads/AuthKey_DEMO654321.p8', '-----BEGIN PRIVATE KEY-----\n');
+  write('Downloads/key.properties', 'storeFile=upload.jks\nkeyAlias=upload\n');
+  agent.pickFile = async ({ ends }) => path.join(box, 'Downloads', { json: 'play-key.json', p8: 'AuthKey_DEMO654321.p8' }[ends] ?? 'key.properties');
+}
 await agent.start();
 while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 50));
 panel.store.orderApps(['trail', 'roast', ...(BIG ? ['harbor'] : [])]);

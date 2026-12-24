@@ -1,16 +1,17 @@
-// The Mac that builds, the AI that writes, the store accounts, the password for other devices, who is signed in, and how
-// the panel looks.
+// The Mac that builds, the AI that writes, the store accounts, getting in from a phone, who is signed in, and how the
+// panel looks.
 
 import { when } from '../../shared/format.mjs';
 import { language, LANGUAGES, locale } from '../../shared/i18n.mjs';
 import { api, setSession } from '../api.js';
 import { askToRun } from '../ask.js';
-import { $, button, guide, h, icon, raw, remember, remembered, secretInput, swap, toast, write } from '../dom.js';
+import { $, button, guide, h, icon, raw, remember, remembered, swap, toast } from '../dom.js';
 import { macLine, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { S } from '../state.js';
 import { inTabs, showInTabs } from './app-tabs.js';
-import { accountForm } from './form.js';
+import { accountGuide } from './needs.js';
+import { phoneSection } from './phone.js';
 
 export function applyTheme(theme = remembered('theme', 'system')) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
@@ -20,9 +21,10 @@ export function applyTheme(theme = remembered('theme', 'system')) {
 /** panel-2026-12-23.db → «23 de diciembre». */
 const dayOf = (name) => new Date(`${name.slice(6, 16)}T12:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 
-export function settingsView() {
+/** `place` is the section that somebody came for: phone or accounts. */
+export function settingsView([place] = []) {
   const mac = h('section', { class: 'section' });
-  const password = h('section', { class: 'section' });
+  const phone = phoneSection({ onPassword: () => load() });
   const devices = h('section', { class: 'section' });
   const accounts = h('section', { class: 'section' });
   const tools = h('section', { class: 'section' });
@@ -36,7 +38,7 @@ export function settingsView() {
     tools,
     ai,
     accounts,
-    password,
+    phone.el,
     devices,
     h('section', { class: 'section' }, h('h2', {}, 'Appearance'), h('div', { class: 'card form' },
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Theme'), segmented([{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], remembered('theme', 'system'), (theme) => {
@@ -130,7 +132,7 @@ export function settingsView() {
         h('div', { class: 'row' },
           h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(account.name)), h('span', { class: 'tag' }, account.type === 'google' ? 'Google Play' : 'App Store')), h('span', { class: account.ok ? 'sub' : 'wait' }, account.ok ? (account.email ? raw(account.email) : `Team ${account.team}`) : `Can't find ${account.missing.join(', ')}`)),
           button('Remove', { kind: 'ghost', small: true, 'aria-label': `Remove ${account.name}`, onclick: () => askToForget(account) })))),
-      adding ? h('div', { class: 'card form' }, accountForm(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'For the ready-made actions. All your apps can use them.')),
+      adding ? h('div', { class: 'card form' }, h('h3', {}, adding === 'google' ? 'Google Play' : 'App Store Connect'), accountGuide(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'For the ready-made actions. All your apps can use them.')),
     );
   }
 
@@ -145,42 +147,13 @@ export function settingsView() {
       } }))));
   }
 
-  function drawPassword() {
-    const values = { current: '', next: '' };
-    const problem = h('p', { class: 'problem', role: 'alert' });
-    const field = (key, label, autocomplete) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), secretInput({ autocomplete, minlength: key === 'next' ? 10 : 1, oninput: (event) => (values[key] = event.target.value) }).el);
-    const form = h(
-      'form',
-      {
-        class: 'card form',
-        onsubmit: async (event) => {
-          event.preventDefault();
-          problem.textContent = '';
-          try {
-            await api.post('/api/password', S.hasPassword ? values : { next: values.next });
-            toast(S.hasPassword ? 'Password changed: your other devices have to sign in again' : 'Password created: you can sign in from other devices now');
-            S.hasPassword = true;
-            drawPassword();
-            load();
-          } catch (error) {
-            write(problem, error.message);
-          }
-        },
-      },
-      h('input', { type: 'text', autocomplete: 'username', value: 'fastlane-gui', hidden: true, readonly: true }),
-      S.hasPassword ? field('current', 'Current password', 'current-password') : h('p', { class: 'sub' }, 'Your Mac signs in by itself. To sign in from a phone or another computer, create a password.'),
-      field('next', S.hasPassword ? 'New password' : 'Password', 'new-password'),
-      h('small', {}, 'At least 10 characters. Your password manager can make it and keep it. The panel only keeps a print of it, and nobody can get your password out of that.'),
-      problem,
-      h('div', { class: 'buttons' }, h('button', { type: 'submit', class: 'btn primary' }, S.hasPassword ? 'Change' : 'Create password')),
-    );
-    swap(password, h('h2', {}, 'Password'), form);
-  }
-
   async function load() {
     try {
-      const { sessions, backups } = await api.get('/api/sessions');
+      const { sessions, backups, reach } = await api.get('/api/sessions');
       drawMac(backups);
+      // The address of the Mac changes with its network, and nobody tells the page.
+      S.reach = reach;
+      phone.devices(sessions);
       swap(
         devices,
         h('h2', {}, "Where it's open"),
@@ -207,10 +180,14 @@ export function settingsView() {
   drawTools();
   drawAi();
   drawAccounts();
-  drawPassword();
   load();
+  const wanted = { phone: phone.el, accounts }[place];
+  if (wanted) requestAnimationFrame(() => wanted.scrollIntoView({ block: 'start' }));
   return { el, title: 'Settings', update(change) {
     if (change.type === 'agent' || change.type === 'all') drawMac();
+    // It was opened to the network, somebody got in, or the password is another one: said here at once.
+    if (change.type === 'door' || change.type === 'all') phone.draw();
+    if (change.type === 'door') load();
     if (change.type === 'accounts' && !adding) drawAccounts();
     if (change.type === 'ai' || change.type === 'all') drawAi();
     if (['app', 'apps', 'all'].includes(change.type)) drawTools();

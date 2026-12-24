@@ -12,7 +12,8 @@ import { button, h, icon, raw, remember, remembered, swap, toast, write } from '
 import { notesBox } from '../notes.js';
 import { appIcon, AUDIENCE, groupLine, historyList, jobList, LONG, nextVersion, platformTag, segmented } from '../parts.js';
 import { appOf, S } from '../state.js';
-import { inviteLine } from './form.js';
+import { connectLinks, CONNECT } from './connect.js';
+import { gateOf } from './needs.js';
 
 const GROUPS = [['build', 'Build'], ['ota', 'OTA updates'], ['versions', 'Versions'], ['checks', 'Checks'], ['tests', 'Tests'], ['other', 'Other']];
 
@@ -37,8 +38,10 @@ function runButton(app, action, kind) {
   const run = S.active.find((r) => r.app === app.id && r.action === action.id);
   if (run) return h('a', { class: 'btn quiet', href: `#/run/${run.id}`, data: { key: `go-${action.id}` } }, icon(run.status === 'running' ? 'spinner' : 'clock', run.status === 'running' ? 'spin' : ''), run.status === 'running' ? 'Running' : STATUS[run.status]);
   const missing = missingFor(app, action);
-  // Where it can be solved, the button takes there. One that can't be pressed would leave them with nothing to do.
-  if (missing.some((key) => key.need)) return h('a', { class: `btn ${kind}`, href: `#/app/${app.id}/configure`, 'aria-label': `${t('Set it up')}: ${t(action.label)}`, data: { key: `go-${action.id}` } }, 'Set it up');
+  // Where it can be solved, the button says what it is and takes there. One that can't be pressed would leave them with
+  // nothing to do.
+  const need = Object.keys(CONNECT).find((one) => missing.some((key) => key.need === one));
+  if (need) return h('a', { class: `btn ${kind}`, href: `#/app/${app.id}/configure/${need}`, 'aria-label': `${t(CONNECT[need])}: ${t(action.label)}`, data: { key: `go-${action.id}` } }, CONNECT[need]);
   return button(label, { icon: label === 'Publish' && kind === 'primary' ? 'up' : 'play', kind, disabled: Boolean(missing.length || app.problem), onclick: () => askToRun(app, action), 'aria-label': `${t(label)}: ${t(action.label)}`, data: { key: `go-${action.id}` } });
 }
 
@@ -211,15 +214,10 @@ export function factsOf(app) {
 /** When everything is there it is said once. What is missing says it each action that needs it. */
 export const keysReady = (app) => app.keys.length > 0 && app.keys.every((key) => key.ok) && h('span', { class: 'key ready', title: app.keys.map((key) => t(key.label)).join(', ') }, icon('check'), 'Accounts and signing ready');
 
-/** The address to invite in Play Console, until something went well there once. */
-export function inviteCard(app) {
-  const google = S.accounts.find((a) => a.type === 'google' && a.id === app.setup?.google);
-  // Only what went well once has an estimate, even if the last time it didn't.
-  const never = !app.actions.some((a) => ['google-play', 'google-play-status'].includes(a.recipe) && (a.last?.status === 'ok' || a.estimateMs));
-  return google?.email && never && [h('p', { class: 'strong' }, 'Before the first time'), inviteLine(google.email), h('p', { class: 'sub' }, "Only to this app, with “Release apps to testing tracks”. Then run “What's on Google Play” to check it.")];
-}
+/** What its store still lacks, or a way to know, until something went well there once. */
+export const inviteCard = gateOf;
 
-export const noWayOut = () => h('div', { class: 'empty' }, h('p', {}, 'This app has no way to reach the stores yet.'), h('p', { class: 'sub' }, 'Add one from “Configure”, with “Add more actions”.'));
+export const noWayOut = (app) => h('div', { class: 'empty' }, h('p', {}, 'This app has no way to reach the stores yet.'), connectLinks(app), h('p', { class: 'sub' }, 'What your project already knows how to do is added in “Configure”, with “Add more actions”.'));
 
 export function appView([id]) {
   const jobs = jobList({ app: id });
@@ -228,7 +226,7 @@ export function appView([id]) {
   const facts = h('section', { class: 'card about' });
   const keys = h('div', { class: 'keys' });
   const releases = h('div', { class: 'card list' });
-  const inviteBox = h('div', { class: 'card form' });
+  const inviteBox = h('div', { class: 'firsts' });
   const heading = h('h2', {});
   const releaseSection = h('section', { class: 'section' }, h('div', { class: 'section-head' }, heading, keys), releases, inviteBox);
   const commands = h('div', { class: 'card list' });
@@ -293,7 +291,7 @@ export function appView([id]) {
     const first = firstGroup(app);
     const actions = app.actions.filter((a) => !a.hidden && a.group === first);
     write(heading, first === 'build' ? 'Build' : 'Publish');
-    swap(releases, actions.length ? actions.map((a) => releaseRow(app, a)) : noWayOut());
+    swap(releases, actions.length ? actions.map((a) => releaseRow(app, a)) : noWayOut(app));
     drawCommands();
   }
 

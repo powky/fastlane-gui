@@ -14,6 +14,7 @@ import { doctor } from './doctor.mjs';
 import { HELP } from './help.mjs';
 import { NOTES } from './notes.mjs';
 import { broken, client, config, link, listed, loadState, reach, saveConfig } from './panel.mjs';
+import { PHONE } from './phone.mjs';
 import { line, RUNS } from './runs.mjs';
 import * as service from './service.mjs';
 import { SETUP } from './setup.mjs';
@@ -64,6 +65,7 @@ const COMMANDS = {
   ...NOTES,
   ...APPS,
   ...SETUP,
+  ...PHONE,
 };
 
 /** The ones that don't need the panel. */

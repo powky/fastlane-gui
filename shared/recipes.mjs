@@ -125,36 +125,11 @@ export const RECIPES = {
   },
 };
 
-/** What a recipe needs, by name, and how to get it. */
+/** What a recipe needs, by name. How to get each one is in steps.mjs. */
 export const NEEDS = {
-  google: {
-    label: 'Google Play',
-    steps: [
-      'In Google Cloud, enable the “Google Play Android Developer API” in a project.',
-      'Create a service account there (IAM & Admin → Service Accounts) and download a JSON key for it. Keep it on your Mac, outside any repository.',
-      "In Play Console → Users and permissions, invite that account's email, only to this app and only with “Release apps to testing tracks”.",
-      'The first version of a new app is uploaded by hand in Play Console: until then the API does not know it.',
-    ],
-    link: { label: 'Open Google Cloud', url: 'https://console.cloud.google.com/iam-admin/serviceaccounts' },
-  },
-  signing: {
-    label: 'Android signing',
-    steps: [
-      "It's the upload key: Google uses it to check that the bundle is yours. If you already published the app, use the same one.",
-      'You point to it with a key.properties, which has storeFile, storePassword, keyAlias and keyPassword.',
-      'Keep a copy of the key and of that file in your password manager.',
-    ],
-  },
-  apple: {
-    label: 'App Store Connect',
-    steps: [
-      'In App Store Connect → Users and Access → Integrations, create a team API key with the “App Manager” role.',
-      'Download the .p8 file: Apple only lets you do it once. Write down the Key ID and the Issuer ID.',
-      'The Team ID is at developer.apple.com → Membership.',
-      'The app has to exist in App Store Connect, and Xcode needs to be signed in to your Apple account, which is the one that signs.',
-    ],
-    link: { label: 'Open App Store Connect', url: 'https://appstoreconnect.apple.com/access/integrations/api' },
-  },
+  google: { label: 'Google Play' },
+  signing: { label: 'Android signing' },
+  apple: { label: 'App Store Connect' },
 };
 
 export const KINDS = { expo: 'Expo', 'react-native': 'React Native', flutter: 'Flutter', capacitor: 'Capacitor', multiplatform: 'Kotlin Multiplatform', android: 'Android', xcode: 'iOS', native: 'Android and iOS' };
