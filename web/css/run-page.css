@@ -42,8 +42,10 @@
 .run-page:not([data-layout='going']) .run-body dl > :not(.half) { grid-column: 1 / -1; }
 /* Without files, how it was asked has the whole width. */
 .run-page[data-layout='good'] .files[hidden] + .facts { grid-column: 1 / -1; }
-.run-page[data-layout='good'] .files[hidden] + .facts dl { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px 32px; }
-.run-page[data-layout='good'] .files[hidden] + .facts dl > :not(.half) { grid-column: auto; }
+@media (min-width: 781px) {
+  .run-page[data-layout='good'] .files[hidden] + .facts dl { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px 32px; }
+  .run-page[data-layout='good'] .files[hidden] + .facts dl > :not(.half) { grid-column: auto; }
+}
 .run-page .with-copy { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .run-page .with-copy code { padding-top: 6px; }
 .run-page .typed span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
@@ -53,7 +55,7 @@
 .run-page .run-parts > [hidden] + details { border-top: 0; }
 .run-page .run-parts:not(:has(> :not([hidden]))) { display: none; }
 .run-page[data-layout='good'] .run-parts .phases { flex-direction: row; gap: 8px 20px; }
-.run-page .run-parts .output { height: min(62dvh, 640px); min-height: 260px; border: 0; border-radius: 0; }
+.run-page .run-parts .output { height: auto; min-height: 120px; max-height: min(62dvh, 640px); border: 0; border-radius: 0; }
 .run-page .output-foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid #232833; }
 .run-page .output-foot:not(:has(.btn:not([hidden]))) { display: none; }
 .run-page .output-foot .btn { border-color: #3a4150; background: #1b202a; color: #e4e7ee; }
@@ -78,7 +80,7 @@
 
 @media (max-width: 1000px) {
   .run-page[data-layout='good'] .run-body { grid-template-columns: minmax(0, 1fr); }
-  .run-page .run-parts .output { height: 68dvh; }
+  .run-page .run-parts .output { max-height: 68dvh; }
 }
 
 @media (max-width: 780px) {

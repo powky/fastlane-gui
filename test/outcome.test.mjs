@@ -44,7 +44,7 @@ test('what was published says which version, where, who gets it and what comes n
   assert.match(said(job('google-play', { inputs: { track: 'alpha' } })).title, /closed testing/);
   const flight = said(job('testflight'));
   assert.equal(flight.title, '2.3.0 (62) is on its way to TestFlight');
-  assert.match(flight.now.join(' '), /^Apple takes a few minutes to process it\. After that/);
+  assert.match(flight.now.join(' '), /^Apple takes a few minutes to process it\. Once Apple has/);
   assert.deepEqual(flight.links, [{ label: 'Open App Store Connect', url: 'https://appstoreconnect.apple.com/apps' }], 'and if nobody did, the front door');
 });
 

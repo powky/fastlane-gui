@@ -12,7 +12,7 @@ import { askToRun } from '../ask.js';
 import { button, copyText, h, icon, raw, swap, toast, write } from '../dom.js';
 import { terminal, textOf, watch } from '../log.js';
 import { appIcon, askedFor, askToCancel, badge, inputsOf, phaseList, progress, versionLine, waitingFor } from '../parts.js';
-import { fileLine, phoneCode } from '../phone-code.js';
+import { fileLine, phoneAddress, phoneCode } from '../phone-code.js';
 import { appOf, findRun, launchedFrom, S } from '../state.js';
 
 const ASKED = { web: 'from the panel', mac: "from your Mac's terminal" };
@@ -197,7 +197,7 @@ export function runView([id]) {
       run.status === 'running' && !run.note && far.el,
       run.status === 'queued' && h('p', { class: 'note' }, waitingFor(run)),
       run.status === 'running' && (run.note || !S.agent.online) && h('p', { class: 'note' }, S.agent.online ? run.note : "Your Mac went offline. The job goes on there, and this catches up when it's back."),
-      stuck && h('p', { class: 'note wait-note', role: 'status' }, 'It has been quiet for a while, right where Xcode asks for the keychain. Look at the screen of your Mac: if there is a window, answer it there.'),
+      stuck && h('p', { class: 'note wait-note', role: 'status' }, 'It has been quiet for a while, at a point where Xcode sometimes asks for the keychain. Look at the screen of your Mac: if there is a window, answer it there.'),
     );
     // Until it starts there is nothing to read.
     box.hidden = ['waiting', 'queued'].includes(run.status);
@@ -250,7 +250,7 @@ export function runView([id]) {
         outcome.now.length > 0 && h('p', {}, outcome.now.flatMap((text) => [text, ' '])),
         outcome.next && h('p', { class: 'sub' }, outcome.next),
         outcome.problem && h('p', { class: 'note wait-note' }, outcome.problem),
-        run.status === 'cancelled' && isAsking(lastLineOf(textOf(id))) && h('p', { class: 'note wait-note' }, 'It was quiet right where Xcode asks for the keychain. Next time, look at the screen of your Mac: if there is a window, answer it there.'),
+        run.status === 'cancelled' && isAsking(lastLineOf(textOf(id))) && h('p', { class: 'note wait-note' }, 'It was at a point where Xcode sometimes asks for the keychain. Next time, look at the screen of your Mac: if there is a window, answer it there.'),
         h('div', { class: 'buttons' }, back, links, onward && button(onward.label, { icon: 'play', data: { key: 'onward' }, onclick: () => askToRun(app, onward) }), repeat)),
     );
   }
@@ -289,7 +289,7 @@ export function runView([id]) {
     const { explanation } = run;
     const ai = S.ai.label;
     swap(saying, asking?.busy ? [icon('spinner', 'spin'), `${ai} is reading the end of the output. It can take a minute.`]
-      : !known && !explanation && ai && `If you ask it, ${ai} gets the error, the command and the end of the output, already without your secrets, with the account that you have open on your Mac. It answers with a text and touches nothing.`);
+      : !known && !explanation && ai && `If you ask it, ${ai} gets the name of the app, the command, the error and the end of the output, with your passwords and the values of your .env files covered. It uses the account that is open on your Mac, answers with a text and touches nothing.`);
     return [
       explanation && h('div', { class: 'card opinion' }, h('h3', {}, `What ${explanation.writer} thinks`), h('p', { class: 'notes' }, raw(explanation.text)),
         h('p', { class: 'sub' }, 'It only read the end of the output, and it can be wrong: it has done nothing on its own. ', ai && !asking?.busy && button('Ask it again', { kind: 'link', small: true, onclick: () => explain(true), data: { key: 'explain-again' } }))),
@@ -343,7 +343,7 @@ export function runView([id]) {
     const installs = file.kind === 'apk' && /Android/.test(navigator.userAgent);
     const finder = file.state !== 'pruned' && S.agent.platform !== 'linux' && button('Open in Finder', { icon: 'finder', class: 'only-desktop', disabled: !S.agent.online, title: S.agent.online ? `Shows it on ${S.agent.host ?? 'your Mac'}` : 'Your Mac is offline', onclick: (event) => reveal(run, file, event.currentTarget), data: { key: `finder-${file.name}` } });
     const get = ready && button(installs ? 'Install on this phone' : 'Download', { icon: 'download', kind: COMPUTER.matches ? 'quiet' : 'primary', onclick: () => download(run, file), data: { key: `file-${file.name}` } });
-    const about = file.state === 'pruned' ? null : aboutFile(file, run, action, { scan });
+    const about = file.state === 'pruned' ? null : aboutFile(file, run, action, { scan: scan && Boolean(phoneAddress()) });
     return h('article', { class: `card file ${ready ? '' : 'off'}`.trim() },
       h('div', { class: 'file-about' },
         h('h3', {}, file.state === 'pending' && icon('spinner', 'spin'), name ?? raw(file.name)),
@@ -355,7 +355,8 @@ export function runView([id]) {
   }
 
   function drawFiles() {
-    const all = run.artifacts ?? [];
+    // The one that goes on a phone is what people wait for.
+    const all = (run.artifacts ?? []).toSorted((a, b) => (b.kind === 'apk') - (a.kind === 'apk'));
     files.hidden = !all.length;
     if (all.length) swap(files, h('h2', {}, all.length === 1 ? 'File' : 'Files'), all.map(fileCard));
   }

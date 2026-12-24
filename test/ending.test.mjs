@@ -3,7 +3,7 @@
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -54,6 +54,15 @@ const cli = (...args) =>
     execFile(process.execPath, [path.join(ROOT, 'bin/fastlane-gui'), ...args], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1' } }, (error, stdout, stderr) => {
       resolve({ code: error?.code ?? 0, out: stdout + stderr, ...(args.includes('--json') ? { answer: JSON.parse(stdout) } : {}) });
     });
+  });
+/** The same at a terminal, where there is somebody to look at a drawing. */
+const HAS_TERMINAL = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0;
+const atTerminal = (...args) =>
+  new Promise((resolve) => {
+    const child = spawn('script', ['-qec', [process.execPath, path.join(ROOT, 'bin/fastlane-gui'), ...args].map((part) => `'${part}'`).join(' '), '/dev/null'], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1', TERM: 'dumb' } });
+    let out = '';
+    child.stdout.on('data', (data) => (out += data));
+    child.on('close', () => resolve(out));
   });
 /** What the AI answers from now on, and what it was given the last time. */
 const says = (answer) => write(path.join(box, 'says.json'), answer);
@@ -309,7 +318,10 @@ test('the link of a file says how long it lasts, and the command gives it for a 
   assert.equal(answer.name, 'trail-2.3.0.apk', 'the one that a phone can install');
   assert.match(answer.url, /^http:\/\/192\.168\.1\.20:4970\/download\/[\w-]{20,}\/trail-2\.3\.0\.apk$/);
   assert.ok(answer.endsAt - Date.now() > 9 * 60e3);
-  assert.match((await cli('files', run.id, '--qr')).out, /The link lasts 10min/);
+  const { out } = await cli('files', run.id, '--qr');
+  assert.match(out, /The link lasts 10min/);
+  assert.doesNotMatch(out, /[▀▄█]/, 'to a program, a drawing says nothing');
+  if (HAS_TERMINAL) assert.ok((await atTerminal('files', run.id, '--qr')).split('\n').filter((line) => /[▀▄█]{3}/.test(line)).length > 12, 'and to a person it is the code');
   assert.match((await cli('follow', run.id)).out, new RegExp(`To get it on a phone: fastlane-gui files ${run.id} --qr`));
 });
 

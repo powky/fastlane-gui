@@ -80,7 +80,7 @@ function published({ run, app, action, version, ago }) {
   if (action?.recipe === 'testflight') {
     return {
       title: now ? `${one} is on its way to TestFlight` : `${one} went to TestFlight`, soon: now && 'Apple takes a few minutes to process it.',
-      now: now ? ['After that, the groups with automatic distribution get it on their own.'] : [],
+      now: now ? ['Once Apple has processed it, the groups with automatic distribution get it on their own.'] : [],
       next: onward ? 'For other testers, choose this build in App Store Connect. For the App Store, send it to review from here.' : 'For other testers, or for the App Store, choose this build in App Store Connect.',
       onward, links: storeLinks(app, 'ios'),
     };
