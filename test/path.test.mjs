@@ -1,0 +1,244 @@
+// The path of a version through the stores: which places there are, what each one says, what comes next from it, and what
+// is let in of what arrives. All of it without a store and without a page.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { setLanguage, t } from '../shared/i18n.mjs';
+import { buildOf, cleanStores, compareAndroid, compareIos, isEmpty, newsOf, pathOf, peopleHave, sinceWhen, stepFacts, versionName, whatToDo } from '../shared/stores.mjs';
+
+const NOW = new Date(2026, 11, 24, 15, 0).getTime();
+const DAY = 86_400e3;
+const release = (build, status = 'completed', more = {}) => ({ version: { 54: '2.1.0', 55: '2.2.0' }[build] ?? '2.3.0', build, status, ...more });
+const play = (tracks) => cleanStores({ android: { id: 'com.example.app', at: NOW, tracks: Object.entries(tracks).map(([track, releases]) => ({ track, releases })) } }, NOW).android;
+const apple = (testflight = [], versions = [], more = {}) => cleanStores({ ios: { id: 'com.example.app', at: NOW, app: '77', account: true, testflight, versions, ...more } }, NOW).ios;
+/** The path as a few words for each stop: [place, version, what it says, its tone, what comes next]. */
+const seen = (platform, said) => pathOf(platform, said).flatMap((place) => place.stops.map((stop) => [place.name + (place.own ? `: ${place.own}` : '') + (place.device ? ` (${place.device})` : ''), stop.build ?? stop.version, stop.says, stop.tone, stop.next.map((one) => (one.link ? one.label : `${one.label}: ${Object.values(one.given)}`)).join(', ')]));
+const TESTERS = ['Your testers have it', 'here'];
+
+test('a version that is ahead in testing can go to production from there', () => {
+  assert.deepEqual(seen('android', play({ production: [release(55)], internal: [release(57)] })), [
+    ['Internal testing', 57, ...TESTERS, 'Release to production: internal'],
+    ['Production', 55, 'Reaches everyone', 'good', ''],
+  ]);
+  // Google calls it «qa» too.
+  assert.equal(seen('android', play({ qa: [release(57)] }))[0][4], 'Release to production: internal');
+});
+
+test('the places go in their order, and only the ones that somebody uses', () => {
+  const path = seen('android', play({ production: [release(55)], beta: [release(54)], alpha: [release(57)], friends: [release(58)], internal: [release(59)], empty: [] }));
+  assert.deepEqual(path.map(([place, build]) => [place, build]), [['Internal testing', 59], ['Closed testing', 57], ['Closed testing: friends', 58], ['Production', 55]], 'the open one stayed behind: its testers get what is in production');
+  // One that somebody gave a name to is only known by Play Console.
+  assert.deepEqual(path.map((stop) => stop[4]), ['Release to production: internal', 'Release to production: alpha', 'Open Play Console', '']);
+});
+
+test('the same version in two tracks goes to production from where most testers have it', () => {
+  assert.deepEqual(seen('android', play({ internal: [release(57)], beta: [release(57)], production: [release(55)] })).map((stop) => stop[4]), ['', 'Release to production: beta', '']);
+});
+
+test('what is already in production has nothing else to do in testing', () => {
+  assert.deepEqual(seen('android', play({ internal: [release(57)], alpha: [release(54)], production: [release(57)] })), [['Internal testing', 57, 'It is already in production', 'quiet', ''], ['Production', 57, 'Reaches everyone', 'good', '']]);
+  assert.deepEqual(seen('android', play({ internal: [release(54)], production: [release(55)] }))[0], ['Internal testing', 54, 'Older than the one in production', 'quiet', ''], 'without any other, it is the start of the path');
+});
+
+test('a staged release says how far it is, who has the rest, and can be raised or stopped', () => {
+  const at = (fraction, status = 'inProgress') => seen('android', play({ internal: [release(57)], production: [release(55), release(57, status, { fraction })] }));
+  assert.deepEqual(at(0.1).slice(1), [['Production', 57, 'Reaches 10%', 'live', 'Raise it: 25, Stop it: halt'], ['Production', 55, 'The rest have this one', 'here', '']]);
+  assert.equal(at(0.1)[0][2], 'It is already in production', 'however few people have it');
+  assert.deepEqual([0.005, 0.07, 0.2, 0.25, 0.5, 0.999].map((one) => at(one)[1].slice(2)), [
+    ['Reaches 0.5%', 'live', 'Raise it: 10, Stop it: halt'], ['Reaches 7%', 'live', 'Raise it: 10, Stop it: halt'], ['Reaches 20%', 'live', 'Raise it: 25, Stop it: halt'],
+    ['Reaches 25%', 'live', 'Raise it: 50, Stop it: halt'], ['Reaches 50%', 'live', 'Raise it: 100, Stop it: halt'], ['Reaches 99.9%', 'live', 'Raise it: 100, Stop it: halt'],
+  ]);
+  assert.deepEqual(at(0.2, 'halted').slice(1).map((stop) => stop.slice(2)), [['Stopped at 20%', 'wait', 'Resume it: 25'], ['The rest have this one', 'here', '']]);
+  assert.deepEqual(at(null, 'halted')[1].slice(2), ['Stopped: nobody else gets it', 'wait', 'Resume it: 100']);
+  assert.deepEqual(at(null)[1].slice(2), ['Reaches some people', 'live', 'Raise it: 10, Stop it: halt']);
+});
+
+test('drafts and odd states send to where they are solved, and testing can be staged too', () => {
+  const path = seen('android', play({ internal: [release(59, 'draft'), release(58)], beta: [release(57, 'inProgress', { fraction: 0.5 }), release(56)], production: [release(56, 'draft'), release(55)] }));
+  assert.deepEqual(path, [
+    ['Internal testing', 59, 'A draft: it is finished in Play Console', 'wait', 'Open Play Console'], ['Internal testing', 58, ...TESTERS, 'Release to production: internal'],
+    ['Open testing', 57, 'Reaches 50% of your testers', 'live', 'Release to production: beta'], ['Open testing', 56, ...TESTERS, ''],
+    ['Production', 56, 'A draft: it is finished in Play Console', 'wait', 'Open Play Console'], ['Production', 55, 'Reaches everyone', 'good', ''],
+  ]);
+  assert.deepEqual(seen('android', play({ internal: [release(57, 'halted')], production: [release(55, 'strange')] })), [
+    ['Internal testing', 57, 'Stopped: no more testers get it', 'wait', ''], ['Production', 55, "I don't know this state: look at it in Play Console", 'quiet', 'Open Play Console'],
+  ]);
+});
+
+test('the first version, before anybody has it, and one that never went through testing', () => {
+  assert.deepEqual(seen('android', play({ internal: [release(57)] })), [['Internal testing', 57, ...TESTERS, 'Release to production: internal'], ['Production', null, 'Nobody has it yet', 'quiet', '']]);
+  assert.deepEqual(seen('android', play({ production: [release(57)] })), [['Internal testing', null, 'Nothing here yet', 'quiet', ''], ['Production', 57, 'Reaches everyone', 'good', '']]);
+  assert.deepEqual([isEmpty('android', play({})), isEmpty('android', play({ internal: [] })), isEmpty('android', play({ internal: [release(1)] }))], [true, true, false]);
+});
+
+test('a watch has a path of its own', () => {
+  assert.deepEqual(seen('android', play({ internal: [release(57)], production: [release(55)], 'wear:internal': [release(9)], 'wear:production': [release(8)] })).map(([place, build, , , next]) => [place, build, next]), [
+    ['Internal testing', 57, 'Release to production: internal'], ['Production', 55, ''], ['Internal testing (Wear OS)', 9, 'Open Play Console'], ['Production (Wear OS)', 8, ''],
+  ]);
+});
+
+const build = (number, state = 'ready', more = {}) => ({ version: number >= 60 ? '2.3.0' : '2.2.0', build: number, state, ...more });
+const version = (number, state, more = {}) => ({ version: number >= 60 ? '2.3.0' : '2.2.0', build: number, state, ...more });
+
+test('a build of TestFlight can be sent to review when nothing else is on its way', () => {
+  const live = version(58, 'live');
+  assert.deepEqual(seen('ios', apple([build(61), build(58)], [live])), [['TestFlight', 61, 'Ready for your testers', 'here', 'Send to review: '], ['Review', null, 'Nothing in review', 'quiet', ''], ['App Store', 58, 'Reaches everyone', 'good', '']]);
+  const next = (...versions) => seen('ios', apple([build(61)], [live, ...versions]))[0][4];
+  for (const state of ['waiting', 'review', 'export', 'held', 'approved', 'releasing']) assert.equal(next(version(60, state)), '', state);
+  for (const state of ['preparing', 'withdrawn']) assert.equal(next(version(61, state)), 'Send to review: ', state);
+  assert.equal(next(version(61, 'rejected')), '', 'the same one would be rejected again');
+  assert.equal(next(version(60, 'rejected')), 'Send to review: ', 'and a newer one is what comes next');
+  assert.deepEqual(seen('ios', apple([build(58)], [live]))[0], ['TestFlight', 58, 'It is already in the App Store', 'quiet', '']);
+  assert.deepEqual(seen('ios', apple([build(61)], [])).at(-1), ['App Store', null, 'Nobody has it yet', 'quiet', '']);
+});
+
+test('what testers have is still there while a newer build is processed or fails', () => {
+  const path = (state, more) => seen('ios', apple([build(62, state, more), build(61), build(60)], [version(58, 'live')])).filter(([place]) => place === 'TestFlight').map((stop) => stop.slice(1));
+  const before = [61, 'Ready for your testers', 'here', 'Send to review: '];
+  assert.deepEqual(path('processing'), [[62, 'Apple is processing it', 'live', ''], before]);
+  assert.deepEqual(path('failed'), [[62, "Apple couldn't process it: look at why in App Store Connect", 'bad', 'Open App Store Connect'], before]);
+  assert.deepEqual(path('missing-compliance'), [[62, 'Apple asks about its encryption: answer it in App Store Connect', 'wait', 'Open App Store Connect'], before]);
+  assert.deepEqual(path('expired'), [[62, 'Expired: TestFlight keeps each build for 90 days', 'quiet', ''], before]);
+  assert.deepEqual(path('strange')[0].slice(2), ['quiet', 'Open App Store Connect']);
+  assert.deepEqual(path('ready', { outside: 'rejected' }), [[62, 'Ready for your team, but rejected for the rest of your testers: look at why in App Store Connect', 'bad', 'Send to review: , Open App Store Connect']]);
+  assert.deepEqual(path('ready', { outside: 'review' })[0].slice(1, 3), ['Ready for your team. Apple is reviewing it for the rest of your testers', 'live']);
+});
+
+test('each state of a review, and the ones that wait for a person have where to go', () => {
+  const review = (state, more) => seen('ios', apple([], [version(58, 'live'), version(61, state, more)]))[1].slice(2);
+  assert.deepEqual(review('preparing'), ['Not sent to review yet', 'quiet', '']);
+  assert.deepEqual(review('waiting'), ['Waiting for its review', 'live', '']);
+  assert.deepEqual(review('review'), ['In review', 'live', '']);
+  assert.deepEqual(review('export'), ['Apple is reviewing its export documents', 'live', '']);
+  assert.deepEqual(review('held').slice(1), ['wait', 'Open App Store Connect']);
+  assert.deepEqual(review('approved', { release: 'manual' }), ['Approved: it waits for you to release it', 'wait', 'Release it: release']);
+  assert.deepEqual(review('approved', { release: 'scheduled', on: new Date(2027, 0, 5, 9, 0).getTime() }), ['Approved: it goes out on Jan 5, 2027 at 9:00\u00a0AM', 'live', 'Release it now: release']);
+  assert.deepEqual(review('releasing'), ['Approved: on its way to the App Store', 'live', '']);
+  assert.deepEqual(review('rejected'), ['Rejected: look at why in App Store Connect', 'bad', 'Open App Store Connect']);
+  assert.deepEqual(review('invalid').slice(1), ['bad', 'Open App Store Connect']);
+  assert.deepEqual(review('withdrawn'), ['Taken out of its review', 'quiet', '']);
+  assert.deepEqual(review('strange').slice(1), ['quiet', 'Open App Store Connect']);
+  assert.equal(pathOf('ios', apple([], [version(61, 'rejected')]))[1].stops[0].next[0].link, 'https://appstoreconnect.apple.com/apps/77');
+});
+
+test('a release by phases says its day, and can be paused, resumed or given to everyone', () => {
+  const phased = (state, day) => seen('ios', apple([], [version(61, 'live', { release: 'phased', phased: { state, day } })])).at(-1).slice(2);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((day) => phased('active', day)[0]), ['1%', '2%', '5%', '10%', '20%', '50%', '100%'].map((share, i) => `Reaches ${share}, day ${i + 1} of 7`));
+  assert.deepEqual(phased('active', 4).slice(1), ['live', 'Release to everyone: everyone, Pause it: pause']);
+  assert.deepEqual(phased('paused', 4), ['Paused at 10%, day 4 of 7', 'wait', 'Resume it: resume, Release to everyone: everyone']);
+  assert.deepEqual(phased('complete', 7), ['Reaches everyone', 'good', '']);
+  assert.deepEqual(phased('active', null)[0], 'Reaches more people each day');
+});
+
+test('without an account there is only what is for sale, and an app that is only being prepared has no path', () => {
+  assert.deepEqual(seen('ios', apple([], [version(58, 'live')], { account: false })), [['App Store', 58, 'Reaches everyone', 'good', '']]);
+  assert.deepEqual([isEmpty('ios', apple()), isEmpty('ios', apple([], [version(1, 'preparing')])), isEmpty('ios', apple([build(1, 'processing')])), isEmpty('ios', apple([], [version(1, 'review')]))], [true, true, false, false]);
+});
+
+test('what people have is what most of them have, and it is not made up', () => {
+  assert.equal(peopleHave('android', play({ production: [release(57, 'inProgress', { fraction: 0.5 }), release(55), release(54)] })).build, 55);
+  assert.equal(peopleHave('android', play({ internal: [release(57)] })), null, 'nobody has it yet');
+  assert.equal(peopleHave('ios', apple([build(61)], [version(58, 'live'), version(61, 'review')])).build, 58);
+  assert.equal(peopleHave('android', null), undefined);
+  assert.equal(peopleHave('android', { ...play({}), error: 'No' }), undefined, 'a store that said no is not an empty one');
+});
+
+test('from far away, only what matters most right now', () => {
+  const news = (android, ios) => {
+    const one = newsOf({ android, ios });
+    return one && [one.platform, one.version, one.text, one.tone];
+  };
+  const quiet = [play({ internal: [release(57)], production: [release(55)] }), apple([build(61)], [version(58, 'live')])];
+  assert.equal(news(...quiet), null);
+  assert.equal(newsOf(null), null);
+  const staged = play({ production: [release(57, 'inProgress', { fraction: 0.1 }), release(55)] });
+  assert.deepEqual(news(staged, quiet[1]), ['android', '2.3.0', 'Reaches 10%', 'live']);
+  assert.deepEqual(news(staged, apple([], [version(61, 'approved')])), ['ios', '2.3.0', 'Approved: it waits for you', 'wait'], 'what waits for a person goes before what is going');
+  assert.deepEqual(news(play({ production: [release(57, 'halted', { fraction: 0.1 })] }), apple([], [version(61, 'rejected')])), ['ios', '2.3.0', 'Rejected', 'bad']);
+  assert.deepEqual(news(null, apple([], [version(61, 'review')])), ['ios', '2.3.0', 'In review', 'live']);
+});
+
+test('before saying yes, which version it is, where it is and what people have', () => {
+  const stores = {
+    android: play({ internal: [release(57, 'completed', { at: NOW - 3 * DAY })], production: [release(56, 'inProgress', { fraction: 0.1 }), release(55)] }),
+    ios: apple([build(61, 'ready', { at: new Date(2026, 11, 21, 9).getTime() })], [version(60, 'approved'), version(58, 'live')]),
+  };
+  const facts = (recipe, values) => Object.fromEntries(stepFacts(stores, recipe, values));
+  assert.deepEqual(facts('google-play-production', { from: 'internal', rollout: '10' }), { Version: '2.3.0 (57), which is in internal testing since Dec 21', 'Now people have': '2.2.0 (55)', 'The rest': 'They keep 2.2.0 (55) until you raise it' });
+  assert.deepEqual(facts('google-play-production', { from: 'internal', rollout: '100' }), { Version: '2.3.0 (57), which is in internal testing since Dec 21', 'Now people have': '2.2.0 (55)' });
+  assert.equal(facts('google-play-production', { from: 'beta' }).Version, 'There is nothing in open testing', 'it is said before trying');
+  assert.deepEqual(facts('google-play-rollout', { to: 'halt' }), { Version: '2.3.0 (56), going out at 10%', 'Who has it': 'They keep it, and nobody else gets it', 'The rest': 'They keep 2.2.0 (55)' });
+  assert.equal(facts('google-play-rollout', { to: '100' })['The rest'], 'They get it instead of 2.2.0 (55)');
+  assert.deepEqual(facts('app-store-review', { release: 'auto' }), { Version: '2.3.0 (61), which is in TestFlight since Dec 21', 'Now in review': '2.3.0 (60)', 'Now people have': '2.2.0 (58)' });
+  assert.deepEqual(facts('app-store-release', { what: 'release' }), { Version: '2.3.0 (60), already approved', 'Now people have': '2.2.0 (58)' });
+  assert.equal(facts('app-store-release', { what: 'pause' }).Version, 'No version is going out by phases now');
+  stores.ios = apple([], [version(61, 'live', { phased: { state: 'active', day: 4 } })]);
+  assert.deepEqual(Object.keys(facts('app-store-release', { what: 'pause' })), ['Version', 'What stops']);
+  assert.equal(facts('app-store-release', { what: 'pause' }).Version, '2.3.0 (61), going out at 10%');
+  // Nothing in either store, and an action that isn't one of these.
+  assert.deepEqual([stepFacts(null, 'app-store-review'), stepFacts({ android: null, ios: null }, 'google-play-rollout'), stepFacts(stores, 'testflight'), stepFacts(stores, undefined)], [[], [], [], []]);
+  assert.equal(Object.fromEntries(stepFacts({ android: play({ internal: [release(57)] }) }, 'google-play-production', { from: 'internal' }))['Now people have'], 'Nothing: this is the first one');
+  setLanguage('es');
+  assert.deepEqual(stepFacts({ android: play({ internal: [release(57, 'completed', { at: NOW - 3 * DAY })], production: [release(55)] }) }, 'google-play-production', { from: 'internal', rollout: '10' }).map((pair) => pair.map(t)), [
+    ['Versión', '2.3.0 (57), que está en la prueba interna desde el 21 dic'], ['La gente tiene ahora', '2.2.0 (55)'], ['Los demás', 'Siguen con la 2.2.0 (55) hasta que lo aumentes'],
+  ]);
+  setLanguage('en');
+});
+
+test('for how long it has been there, as far as it is known', () => {
+  const at = (day, hour, sent) => sinceWhen({ at: new Date(2026, 11, day, hour).getTime(), sent }, NOW)?.replace(/\u00a0/g, ' ');
+  assert.deepEqual([at(24, 9), at(23, 9), at(21, 9)], ['since today at 9:00 AM', 'since yesterday', 'since Dec 21']);
+  assert.deepEqual([at(24, 9, true), at(23, 17, true), at(21, 9, true)], ['sent today at 9:00 AM', 'sent yesterday at 5:00 PM', 'sent on Dec 21']);
+  assert.equal(sinceWhen({ at: new Date(2025, 11, 21).getTime() }, NOW), 'since Dec 21, 2025');
+  assert.equal(sinceWhen({ at: null }), null);
+  setLanguage('es');
+  assert.deepEqual([t(at(24, 9)), t(at(23, 9)), t(at(23, 17, true))].map((text) => text.replace(/\u00a0/g, ' ')), ['desde hoy a las 9:00 a. m.', 'desde ayer', 'se mandó ayer a las 5:00 p. m.']);
+  setLanguage('en');
+});
+
+test('each store counts in its own way, and a build can have dots', () => {
+  assert.ok(compareAndroid({ version: '2.0.0', build: 100 }, { version: '3.0.0', build: 99 }) > 0, 'Google only looks at the number');
+  assert.ok(compareIos({ version: '3.0.0', build: 1 }, { version: '2.0.0', build: 100 }) > 0, 'Apple starts again in each version');
+  assert.ok(compareIos({ version: '2.0.0', build: '1.10' }, { version: '2.0.0', build: '1.9' }) > 0);
+  assert.deepEqual(['61', '1.2.3', '007', 61, null, 'x', '<b>'].map(buildOf), [61, '1.2.3', '007', 61, null, null, null]);
+  assert.deepEqual([versionName({ version: '2.3.0', build: 57 }), versionName({ version: '2.3.0', build: null }), versionName({ version: null, build: 57 }), versionName({ version: null, build: null })], ['2.3.0 (57)', '2.3.0', 'Build 57', 'No number']);
+});
+
+test('nothing that arrives can break who shows it: it is only what is known, and of a sane size', () => {
+  const huge = 'x'.repeat(1e6);
+  const odd = [undefined, null, 7, 'x', [], { android: 'x', ios: [] }, { android: {}, ios: {} }, { android: { tracks: 'x' }, ios: { testflight: {}, versions: 'x' } }, { android: { tracks: [null, 'x', { track: {}, releases: 'x' }] }, ios: { testflight: [null, []], versions: [{ phased: 'x' }] } }];
+  for (const said of odd) {
+    const clean = cleanStores(said, NOW);
+    assert.deepEqual(Object.keys(clean), ['android', 'ios']);
+    for (const platform of ['android', 'ios']) if (clean[platform]) assert.doesNotThrow(() => [pathOf(platform, clean[platform]), peopleHave(platform, clean[platform]), isEmpty(platform, clean[platform]), whatToDo(platform, clean[platform])], JSON.stringify(said));
+    assert.doesNotThrow(() => [newsOf(clean), ...['google-play-production', 'google-play-rollout', 'app-store-review', 'app-store-release'].map((one) => stepFacts(clean, one, {}))]);
+  }
+  const many = (one) => Array.from({ length: 5000 }, () => one);
+  const { android, ios } = cleanStores({
+    android: { id: huge, at: NOW + DAY, error: `${huge}`, reason: '<script>', extra: huge, tracks: many({ track: huge, releases: many({ version: huge, build: 1e300, status: 'evil', fraction: 7, notes: huge, language: huge, at: 'x', __proto__: { a: 1 } }) }) },
+    ios: { app: '77/../../x', account: 'yes', testflight: many({ version: ['1'], build: {}, state: 'x', outside: 'x', at: Infinity }), versions: many({ version: huge, build: '1; rm', state: 'live', release: 'x', phased: { state: 'x', day: 99 }, on: -1, notes: huge }) },
+  }, NOW);
+  assert.ok(JSON.stringify({ android, ios }).length < 200_000);
+  assert.deepEqual([android.tracks.length, android.tracks[0].releases.length, android.at, android.reason, android.error.length, 'extra' in android], [20, 8, NOW, 'other', 400, false]);
+  assert.deepEqual({ ...android.tracks[0].releases[0], version: null, notes: null, language: null }, { version: null, build: null, status: 'unknown', fraction: null, notes: null, language: null, at: null });
+  assert.deepEqual([ios.app, ios.account, ios.testflight.length, ios.versions.length], [null, false, 10, 8]);
+  assert.deepEqual(ios.testflight[0], { version: null, build: null, state: 'unknown', outside: null, at: null });
+  assert.deepEqual([ios.versions[0].phased, ios.versions[0].build, ios.versions[0].on, ios.versions[0].release], [{ state: 'unknown', day: null }, null, null, null]);
+  // What can't be seen could turn a line around, and the lines of the notes stay.
+  const { tracks: [one] } = play({ 'fri\u202eends\u0007': [release(57, 'completed', { version: '2.3\u200b.0', notes: 'One\u001b[31m\r\n\r\nTwo\u202e' })] });
+  assert.deepEqual([one.track, one.releases[0].version, one.releases[0].notes], ['fri ends', '2.3 .0', 'One[31m\n\nTwo']);
+});
+
+test('when a store says no there is always something to do, in both languages', () => {
+  for (const platform of ['android', 'ios']) {
+    for (const reason of ['permission', 'missing', 'key', 'disabled', 'agreement', 'connection', 'trouble', 'other']) {
+      const { text, link, label } = whatToDo(platform, { reason });
+      assert.ok(text.endsWith('.') && Boolean(link) === Boolean(label), reason);
+      if (link) assert.match(link, /^https:\/\/(play\.google\.com|console\.cloud\.google\.com|appstoreconnect\.apple\.com)\//);
+      setLanguage('es');
+      assert.notEqual(t(text), text, `${platform} ${reason}`);
+      setLanguage('en');
+    }
+  }
+});

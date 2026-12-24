@@ -1,0 +1,391 @@
+// Where each version of an app is in the stores: the shape in which it travels, what is let in of what arrives, and its
+// path, step by step, in the words that the page and the command share.
+//
+//   { android: { id, at, tracks: [{ track, releases: [{ version, build, status, fraction, notes, language, at }] }], error, reason },
+//     ios: { id, at, app, account, testflight: [{ version, build, state, outside, at }],
+//            versions: [{ version, build, state, release, phased: { state, day }, on, notes, at }], error, reason } }
+//
+// A store that nobody can ask is null. One that said no says why in `error`, a sentence, and in `reason`, a word. The `at`
+// of a version is since when it is where it is, or null when nobody knows, and `on` is the day it goes out. The names that
+// each store gives to its states stay in agent/stores.mjs: here there are few, and the ones that wait for a person are apart.
+
+import { locale } from './i18n.mjs';
+
+/** For how long what the stores said is good. */
+export const FRESH = 10 * 60e3;
+
+/** The ready-made actions that take a version one step further in each store. */
+export const STEPS = { android: ['google-play-production', 'google-play-rollout'], ios: ['app-store-review', 'app-store-release'] };
+
+const STATUS = ['completed', 'inProgress', 'halted', 'draft'];
+const BUILD = ['processing', 'ready', 'missing-compliance', 'failed', 'expired'];
+const VERSION = ['preparing', 'waiting', 'review', 'export', 'held', 'approved', 'releasing', 'live', 'rejected', 'invalid', 'withdrawn'];
+const REASONS = ['permission', 'missing', 'key', 'disabled', 'agreement', 'connection', 'trouble', 'other'];
+
+// ── numbers and times ────────────────────────────────────────────────────────
+
+/** -1, 0 or 1: 2.10 goes after 2.9. */
+export function compareVersions(a, b) {
+  const [left, right] = [a, b].map((version) => String(version).split('.').map((part) => parseInt(part, 10) || 0));
+  for (let i = 0; i < Math.max(left.length, right.length); i++) if ((left[i] ?? 0) !== (right[i] ?? 0)) return (left[i] ?? 0) < (right[i] ?? 0) ? -1 : 1;
+  return 0;
+}
+
+/** Which one is newer. Google goes by the number of the build, which never goes back. Apple starts it again in each version. */
+export const compareAndroid = (a, b) => (a.build != null && b.build != null ? compareVersions(a.build, b.build) : compareVersions(a.version ?? 0, b.version ?? 0));
+export const compareIos = (a, b) => compareVersions(a.version ?? 0, b.version ?? 0) || (a.build != null && b.build != null ? compareVersions(a.build, b.build) : 0);
+
+/** A build is a number, except when an iOS one has dots. */
+export function buildOf(value) {
+  const text = String(value ?? '');
+  if (/^(0|[1-9]\d{0,14})$/.test(text)) return Number(text);
+  return /^\d[\w.-]{0,19}$/.test(text) ? text : null;
+}
+
+/** A version as its store shows it: 2.3.0 (57). */
+export const versionName = ({ version, build }) => (version && build != null ? `${version} (${build})` : version ?? (build != null ? `Build ${build}` : 'No number'));
+
+/** 0.1 is 10%, and 0.125 is 12.5%: it isn't rounded. */
+const percent = (fraction) => `${Number((fraction * 100).toFixed(4)).toLocaleString(locale(), { maximumFractionDigits: 4 })}%`;
+
+const dayOf = (at, now) => new Date(at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(new Date(at).getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+const hourOf = (at) => new Date(at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s/g, '\u00a0');
+
+/** For how long something is where it is: «since yesterday», «since Dec 21». For a review, when it was sent. */
+export function sinceWhen({ at, sent = false }, now = Date.now()) {
+  if (!at) return null;
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (new Date(at).toDateString() === new Date(now).toDateString()) return sent ? `sent today at ${hourOf(at)}` : `since today at ${hourOf(at)}`;
+  if (new Date(at).toDateString() === yesterday.toDateString()) return sent ? `sent yesterday at ${hourOf(at)}` : 'since yesterday';
+  return sent ? `sent on ${dayOf(at, now)}` : `since ${dayOf(at, now)}`;
+}
+
+// ── what is let in ───────────────────────────────────────────────────────────
+
+const object = (value) => (value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null);
+const list = (value, most, each) => (Array.isArray(value) ? value.slice(0, most).map(object).filter(Boolean).map(each) : []);
+const among = (value, known) => (known.includes(value) ? value : 'unknown');
+/** Without what can't be seen, which could turn the rest of the line around. The notes keep their lines. */
+const text = (value, max, lines = false) => (typeof value === 'string' ? value.replace(/\r\n?/g, '\n').replace(lines ? /[^\P{C}\n]+/gu : /\p{C}+/gu, lines ? '' : ' ').trim().slice(0, max) || null : null);
+const time = (value) => (Number.isFinite(value) && value > 0 && value < 8.64e15 ? Math.round(value) : null);
+const past = (value, now) => (time(value) === null ? null : Math.min(time(value), now));
+
+/**
+ * What arrived, with only what is known and of a sane size: { android, ios }. It comes from a store, through the Mac, and
+ * it is kept and shown in every page.
+ */
+export function cleanStores(said, now = Date.now()) {
+  const about = (one) => {
+    const error = text(one.error, 400);
+    return { id: text(one.id, 200), at: past(one.at, now) ?? now, error, reason: error && (REASONS.includes(one.reason) ? one.reason : 'other') };
+  };
+  const which = (one) => ({ version: text(one.version, 40), build: ['string', 'number'].includes(typeof one.build) ? buildOf(one.build) : null });
+  const android = object(said?.android);
+  const ios = object(said?.ios);
+  return {
+    android: android && {
+      ...about(android),
+      tracks: list(android.tracks, 20, (one) => ({
+        track: text(one.track, 80) ?? '?',
+        releases: list(one.releases, 8, (release) => ({
+          ...which(release), status: among(release.status, STATUS), fraction: release.fraction > 0 && release.fraction <= 1 ? Number(release.fraction) : null,
+          notes: text(release.notes, 500, true), language: text(release.language, 20), at: past(release.at, now),
+        })),
+      })),
+    },
+    ios: ios && {
+      ...about(ios), app: /^\d{1,20}$/.test(ios.app) ? String(ios.app) : null, account: ios.account === true,
+      testflight: list(ios.testflight, 10, (one) => ({ ...which(one), state: among(one.state, BUILD), outside: ['review', 'rejected', 'ready'].includes(one.outside) ? one.outside : null, at: past(one.at, now) })),
+      versions: list(ios.versions, 8, (one) => ({
+        ...which(one), state: among(one.state, VERSION), release: ['auto', 'manual', 'phased', 'scheduled'].includes(one.release) ? one.release : null,
+        phased: object(one.phased) && { state: among(one.phased.state, ['inactive', 'active', 'paused', 'complete']), day: Number.isInteger(one.phased.day) && one.phased.day >= 1 && one.phased.day <= 7 ? one.phased.day : null },
+        on: time(one.on), notes: text(one.notes, 4000, true), at: past(one.at, now),
+      })),
+    },
+  };
+}
+
+// ── what people have ─────────────────────────────────────────────────────────
+
+const newest = (compare, all) => all.toSorted(compare).at(-1) ?? null;
+
+/** What most people have from a store: a version, null when it has none yet, or undefined when nobody can tell. */
+export function peopleHave(platform, said) {
+  if (!said) return undefined;
+  // One that is only reaching some people is still not what most of them have.
+  const found = platform === 'android'
+    ? newest(compareAndroid, (said.tracks.find((one) => one.track === 'production')?.releases ?? []).filter((one) => one.status === 'completed' && one.build !== null))
+    : newest(compareIos, said.versions.filter((one) => one.state === 'live'));
+  return found ?? (said.error ? undefined : null);
+}
+
+// ── the path ─────────────────────────────────────────────────────────────────
+
+const TRACKS = {
+  internal: { name: 'Internal testing', order: 0, from: 'internal' }, qa: { name: 'Internal testing', order: 0, from: 'internal' }, alpha: { name: 'Closed testing', order: 1, from: 'alpha' },
+  beta: { name: 'Open testing', order: 3, from: 'beta' }, production: { name: 'Production', order: 4, from: null },
+};
+/** What isn't a phone has tracks of its own, called like the others with this before. */
+const DEVICES = { wear: 'Wear OS', automotive: 'Android Automotive OS', tv: 'Android TV', android_xr: 'Android XR', google_play_games_pc: 'Google Play Games on PC' };
+
+/** A track of Google Play: { name, own, device, order, from }. `own` is the name that somebody gave to a closed one. */
+function trackOf(track) {
+  const [, device, name] = /^(\w+):(.+)$/.exec(track) ?? [];
+  const known = DEVICES[device] ? name : track;
+  const one = TRACKS[known] ?? { name: 'Closed testing', order: 2, from: null };
+  return { id: track, ...one, own: TRACKS[known] ? null : known, device: DEVICES[device] ?? null, from: DEVICES[device] ? null : one.from };
+}
+
+const PLAY_CONSOLE = { label: 'Open Play Console', link: 'https://play.google.com/console' };
+const appStoreConnect = (app) => ({ label: 'Open App Store Connect', link: `https://appstoreconnect.apple.com/apps${app ? `/${app}` : ''}` });
+/** How far a rollout can go from here. */
+const SHARES = [10, 25, 50, 100];
+/** What Apple gives a version to each day of a release by phases. */
+const PHASES = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1];
+
+const nothing = (says) => ({ version: null, build: null, at: null, tone: 'quiet', says, next: [] });
+/** The ones that count in a place: up to the first that everybody in there gets. What came before it, nobody gets any more. */
+const counted = (all, settled) => all.slice(0, all.some(settled) ? all.findIndex(settled) + 1 : 3);
+
+/** One release of a testing track. */
+function inTesting(release, place, { ahead, same, promotes }) {
+  const share = release.status !== 'completed' && release.fraction ? percent(release.fraction) : null;
+  const stop = { ...release, next: [] };
+  if (release.status === 'draft') return { ...stop, tone: 'wait', says: 'A draft: it is finished in Play Console', next: [PLAY_CONSOLE] };
+  if (release.status === 'unknown') return { ...stop, tone: 'quiet', says: "I don't know this state: look at it in Play Console", next: [PLAY_CONSOLE] };
+  if (!ahead) return { ...stop, at: null, tone: 'quiet', says: same ? 'It is already in production' : 'Older than the one in production' };
+  const next = !promotes ? [] : place.from ? [{ recipe: STEPS.android[0], label: 'Release to production', given: { from: place.from } }] : [PLAY_CONSOLE];
+  if (release.status === 'halted') return { ...stop, tone: 'wait', says: 'Stopped: no more testers get it' };
+  if (release.status === 'inProgress') return { ...stop, tone: 'live', share: release.fraction, says: share ? `Reaches ${share} of your testers` : 'Reaches some of your testers', next };
+  return { ...stop, tone: 'here', says: 'Your testers have it', next };
+}
+
+/** One release of production. `after` is the one that goes before it to some people. */
+function inProduction(release, after) {
+  const { status, fraction } = release;
+  const stop = { ...release, next: [] };
+  const rollout = (label, to, brake = false) => ({ recipe: STEPS.android[1], label, given: { to: String(to) }, ...(brake ? { brake } : {}) });
+  const reached = fraction ? Number((fraction * 100).toFixed(4)) : null;
+  if (status === 'inProgress') {
+    const more = SHARES.find((one) => one > (reached ?? 0));
+    const says = reached ? `Reaches ${percent(fraction)}` : 'Reaches some people';
+    return { ...stop, tone: 'live', share: fraction, says, short: says, next: [...(more ? [rollout('Raise it', more)] : []), rollout('Stop it', 'halt', true)] };
+  }
+  if (status === 'halted') {
+    const says = reached ? `Stopped at ${percent(fraction)}` : 'Stopped: nobody else gets it';
+    return { ...stop, tone: 'wait', share: fraction, says, short: says, next: [rollout('Resume it', SHARES.find((one) => one >= (reached ?? 100)))] };
+  }
+  if (status === 'draft') return { ...stop, tone: 'wait', says: 'A draft: it is finished in Play Console', next: [PLAY_CONSOLE] };
+  if (status === 'unknown') return { ...stop, tone: 'quiet', says: "I don't know this state: look at it in Play Console", next: [PLAY_CONSOLE] };
+  return after && ['inProgress', 'halted'].includes(after.status) ? { ...stop, tone: 'here', says: 'The rest have this one' } : { ...stop, tone: 'good', says: 'Reaches everyone' };
+}
+
+/** The tracks of a phone, or the ones of one of the other devices. */
+function androidPlaces(tracks) {
+  const production = tracks.find((one) => one.order === TRACKS.production.order) ?? { ...trackOf('production'), device: tracks[0]?.device ?? null, releases: [] };
+  const out = newest(compareAndroid, production.releases.filter((one) => ['completed', 'inProgress', 'halted'].includes(one.status)));
+  const testing = tracks.filter((one) => one !== production).map((one) => {
+    const releases = counted(one.releases, (release) => release.status === 'completed');
+    return { ...one, releases, against: out ? compareAndroid(releases[0], out) : 1 };
+  });
+  // A track that stayed behind is of nobody: its testers get what is in production. Without any other, it is the start.
+  const used = testing.filter((one) => one.against >= 0);
+  const shown = used.length ? used : testing.toSorted((a, b) => compareAndroid(b.releases[0], a.releases[0])).slice(0, 1);
+  const goes = (release, place) => !shown.some((other) => other.order > place.order && other.releases.some((one) => one.build !== null && one.build === release.build && ['completed', 'inProgress'].includes(one.status)));
+  return [
+    ...(shown.length ? shown : [{ ...trackOf('internal'), device: production.device, releases: [] }]).map((place) => ({
+      ...place,
+      stops: place.releases.length ? place.releases.map((release, i) => {
+        const against = out ? compareAndroid(release, out) : 1;
+        // Each version goes to production from where most testers have it, and only the one that they have now.
+        return inTesting(release, place, { ahead: against > 0, same: against === 0, promotes: goes(release, place) && !place.releases.slice(0, i).some((one) => one.status === 'inProgress') });
+      }) : [nothing('Nothing here yet')],
+    })),
+    { ...production, stops: production.releases.length ? counted(production.releases, (one) => one.status === 'completed').map((one, i, all) => inProduction(one, all[i - 1])) : [nothing('Nobody has it yet')] },
+  ];
+}
+
+function androidPath({ tracks }) {
+  const places = tracks.filter((one) => one.releases.length).map((one) => ({ ...trackOf(one.track), releases: one.releases.toSorted((a, b) => compareAndroid(b, a)) })).sort((a, b) => a.order - b.order);
+  const devices = [null, ...Object.values(DEVICES)].map((device) => places.filter((one) => one.device === device));
+  return devices.filter((group, i) => i === 0 || group.length).flatMap(androidPlaces).map(({ id, name, own, device, stops }) => ({ id, name, own, device, stops }));
+}
+
+/** One build of TestFlight. */
+function inTestFlight(build, app, { ahead, same }) {
+  const stop = { ...build, next: [] };
+  if (!ahead) return { ...stop, at: null, tone: 'quiet', says: same ? 'It is already in the App Store' : 'Older than the one in the App Store' };
+  if (build.state === 'ready' && build.outside === 'rejected') return { ...stop, tone: 'bad', says: 'Ready for your team, but rejected for the rest of your testers: look at why in App Store Connect', short: 'Rejected in TestFlight', next: [appStoreConnect(app)] };
+  if (build.state === 'ready' && build.outside === 'review') return { ...stop, tone: 'live', says: 'Ready for your team. Apple is reviewing it for the rest of your testers' };
+  return {
+    ...stop,
+    ...{
+      processing: { tone: 'live', says: 'Apple is processing it', short: 'Apple is processing it' },
+      ready: { tone: 'here', says: 'Ready for your testers' },
+      'missing-compliance': { tone: 'wait', says: 'Apple asks about its encryption: answer it in App Store Connect', short: 'Apple asks about its encryption', next: [appStoreConnect(app)] },
+      failed: { tone: 'bad', says: "Apple couldn't process it: look at why in App Store Connect", short: "Apple couldn't process it", next: [appStoreConnect(app)] },
+      expired: { tone: 'quiet', says: 'Expired: TestFlight keeps each build for 90 days' },
+    }[build.state] ?? { tone: 'quiet', says: "I don't know this state: look at it in App Store Connect", next: [appStoreConnect(app)] },
+  };
+}
+
+/** A version on its way to the App Store. */
+function inReview(one, app) {
+  const stop = { ...one, at: null, next: [] };
+  const release = (label) => ({ recipe: STEPS.ios[1], label, given: { what: 'release' } });
+  const sent = { at: one.at, sent: true };
+  const goesOut = one.on && `Approved: it goes out on ${dayOf(one.on, Date.now())} at ${hourOf(one.on)}`;
+  return {
+    ...stop,
+    ...{
+      preparing: { tone: 'quiet', says: 'Not sent to review yet' },
+      waiting: { ...sent, tone: 'live', says: 'Waiting for its review', short: 'Waiting for its review' },
+      review: { ...sent, tone: 'live', says: 'In review', short: 'In review' },
+      export: { ...sent, tone: 'live', says: 'Apple is reviewing its export documents', short: 'In review' },
+      held: { tone: 'wait', says: 'Accepted, but something else that went with it was not: look at it in App Store Connect', short: 'Held back in its review', next: [appStoreConnect(app)] },
+      approved: one.release === 'scheduled' && goesOut ? { tone: 'live', says: goesOut, short: goesOut, next: [release('Release it now')] } : { tone: 'wait', says: 'Approved: it waits for you to release it', short: 'Approved: it waits for you', next: [release('Release it')] },
+      releasing: { tone: 'live', says: 'Approved: on its way to the App Store', short: 'On its way to the App Store' },
+      rejected: { tone: 'bad', says: 'Rejected: look at why in App Store Connect', short: 'Rejected', next: [appStoreConnect(app)] },
+      invalid: { tone: 'bad', says: "Apple didn't take its build: look at why in App Store Connect", short: "Apple didn't take its build", next: [appStoreConnect(app)] },
+      withdrawn: { tone: 'quiet', says: 'Taken out of its review' },
+    }[one.state] ?? { tone: 'quiet', says: "I don't know this state: look at it in App Store Connect", next: [appStoreConnect(app)] },
+  };
+}
+
+/** The version that is for sale. By phases, it reaches more phones each day. */
+function inAppStore(one) {
+  const stop = { ...one, next: [] };
+  const { state, day } = one.phased ?? {};
+  const step = (label, what, brake = false) => ({ recipe: STEPS.ios[1], label, given: { what }, ...(brake ? { brake } : {}) });
+  const share = PHASES[(day ?? 0) - 1] ?? null;
+  const everyone = step('Release to everyone', 'everyone');
+  if (['active', 'inactive'].includes(state)) return { ...stop, tone: 'live', share, says: share ? `Reaches ${percent(share)}, day ${day} of 7` : 'Reaches more people each day', short: share ? `Reaches ${percent(share)}` : 'Reaches more people each day', next: [everyone, step('Pause it', 'pause', true)] };
+  if (state === 'paused') return { ...stop, tone: 'wait', share, says: share ? `Paused at ${percent(share)}, day ${day} of 7` : 'Paused', short: share ? `Paused at ${percent(share)}` : 'Paused', next: [step('Resume it', 'resume'), everyone] };
+  return { ...stop, tone: 'good', says: 'Reaches everyone' };
+}
+
+/** The ones that Apple has in its hands: until they get out, no other one can be sent. */
+const HELD = ['waiting', 'review', 'export', 'held', 'approved', 'releasing'];
+
+function iosPath({ app, account, testflight, versions }) {
+  const newer = (a, b) => compareIos(b, a);
+  const live = newest(compareIos, versions.filter((one) => one.state === 'live'));
+  const store = { id: 'store', name: 'App Store', stops: [live ? inAppStore(live) : nothing('Nobody has it yet')] };
+  // Without an account it is only what the App Store shows to anybody.
+  if (!account) return [store];
+  const going = versions.filter((one) => one.state !== 'live').sort(newer).slice(0, 2);
+  const builds = counted(testflight.toSorted(newer), (one) => one.state === 'ready');
+  const free = !going.some((one) => HELD.includes(one.state));
+  const refused = (build) => going.some((one) => ['rejected', 'invalid'].includes(one.state) && compareIos(one, build) >= 0);
+  const stops = builds.map((build) => {
+    const against = live ? compareIos(build, live) : 1;
+    const stop = inTestFlight(build, app, { ahead: against > 0, same: against === 0 });
+    return against > 0 && build.state === 'ready' && free && !refused(build) ? { ...stop, next: [{ recipe: STEPS.ios[0], label: 'Send to review', given: {} }, ...stop.next] } : stop;
+  });
+  return [
+    { id: 'testflight', name: 'TestFlight', stops: stops.length ? stops : [nothing('Nothing here yet')] },
+    { id: 'review', name: 'Review', stops: going.length ? going.map((one) => inReview(one, app)) : [nothing('Nothing in review')] },
+    store,
+  ];
+}
+
+/**
+ * The path of the versions of an app through a store, from its testers to everyone: [{ id, name, own, device, stops }]. A
+ * place that nobody uses is left out. A stop is a version in a place: { version, build, at, sent, tone, says, short, share, next }.
+ *
+ * `tone` is what it is for a person: `good` everybody has it, `live` it is going, `wait` it waits for them, `bad` it went
+ * wrong, `here` it is there, and `quiet` when there is nothing to look at. `short` is what is worth saying of it far from
+ * there. `next` is what can be done from it: a ready-made action with its answers ({ recipe, label, given, brake }) or, when
+ * it isn't done from here, where to go ({ label, link }).
+ */
+export function pathOf(platform, said) {
+  const path = platform === 'android' ? androidPath(said) : iosPath(said);
+  return path.map((place) => ({ own: null, device: null, ...place }));
+}
+
+/** Whether a store has anything of an app yet. One that is only being prepared has nothing to draw a path with. */
+export const isEmpty = (platform, said) => (platform === 'android' ? !said.tracks.some((one) => one.releases.length) : !said.testflight.length && said.versions.every((one) => one.state === 'preparing'));
+
+/** What matters most of an app in its stores right now, or null: { platform, version, text, tone }. */
+export function newsOf(stores) {
+  const rank = ['bad', 'wait', 'live'];
+  return ['android', 'ios']
+    .flatMap((platform) => (stores?.[platform] ? pathOf(platform, stores[platform]) : []).flatMap((place) => place.stops).filter((stop) => stop.short).map((stop) => ({ platform, version: stop.version, text: stop.short, tone: stop.tone })))
+    .sort((a, b) => rank.indexOf(a.tone) - rank.indexOf(b.tone))[0] ?? null;
+}
+
+// ── when a store says no, and before doing something ─────────────────────────
+
+/** What comes first in a store that doesn't have the app yet. */
+export const FIRST = {
+  android: 'The first version is uploaded by hand in Play Console. From the second on, it goes out from here.',
+  ios: 'Create it in App Store Connect with that bundle ID, and its first build goes to TestFlight from here.',
+};
+
+/** What a person can do about a store that said no: a sentence, and maybe where to go. */
+export function whatToDo(platform, { reason, app = null }) {
+  const console = platform === 'android' ? PLAY_CONSOLE : appStoreConnect(app);
+  return {
+    permission: { text: platform === 'android' ? 'Invite its email in Play Console → Users and permissions, only to this app.' : 'Its key needs the “App Manager” role, in App Store Connect → Users and Access → Integrations.', ...console },
+    missing: { text: FIRST[platform], ...console },
+    key: { text: 'Make another one, and add it as a new account from “Configure”.' },
+    disabled: { text: 'Enable the “Google Play Android Developer API” in Google Cloud, and ask again in a few minutes.', label: 'Open Google Cloud', link: 'https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com' },
+    agreement: { text: 'The owner of the account has to accept it in App Store Connect → Business.', ...console },
+    connection: { text: 'Look at the connection of your Mac, and ask again.' },
+    trouble: { text: 'Ask again in a while.' },
+  }[reason] ?? { text: 'Ask again and, if it goes on, look at it there.', ...console };
+}
+
+/** Where a version is, inside of a sentence, and since when. */
+const INSIDE = {
+  internal: (since) => (since ? `internal testing ${since}` : 'internal testing'),
+  alpha: (since) => (since ? `closed testing ${since}` : 'closed testing'),
+  beta: (since) => (since ? `open testing ${since}` : 'open testing'),
+  testflight: (since) => (since ? `TestFlight ${since}` : 'TestFlight'),
+};
+
+/**
+ * What the stores say that matters before running one of STEPS with those answers: [[label, text]…]. It is what a person
+ * reads to say yes: which version it is, where it is now, and what people have.
+ */
+export function stepFacts(stores, recipe, values = {}) {
+  const platform = STEPS.android.includes(recipe) ? 'android' : STEPS.ios.includes(recipe) ? 'ios' : null;
+  const said = platform && stores?.[platform];
+  if (!said) return [];
+  const people = peopleHave(platform, said);
+  const now = people === undefined ? [] : [['Now people have', people ? versionName(people) : 'Nothing: this is the first one']];
+  const stops = pathOf(platform, said).filter((place) => !place.device).flatMap((place) => place.stops.map((stop) => ({ ...stop, place: place.id })));
+
+  if (recipe === 'google-play-production') {
+    const from = said.tracks.filter((one) => trackOf(one.track).from === values.from).flatMap((one) => one.releases).filter((one) => ['completed', 'inProgress'].includes(one.status));
+    const one = newest(compareAndroid, from);
+    if (!one) return [['Version', `There is nothing in ${INSIDE[values.from]?.() ?? 'that track'}`], ...now];
+    const part = Number(values.rollout) > 0 && Number(values.rollout) < 100;
+    return [['Version', `${versionName(one)}, which is in ${INSIDE[values.from](sinceWhen(one))}`], ...now, ...(part && people ? [['The rest', `They keep ${versionName(people)} until you raise it`]] : [])];
+  }
+  if (recipe === 'google-play-rollout') {
+    const one = stops.find((stop) => stop.place === 'production' && ['inProgress', 'halted'].includes(stop.status));
+    if (!one) return [['Version', 'No version is reaching only some people now'], ...now];
+    return [
+      ['Version', !one.fraction ? versionName(one) : one.status === 'halted' ? `${versionName(one)}, stopped at ${percent(one.fraction)}` : `${versionName(one)}, going out at ${percent(one.fraction)}`],
+      ...(values.to === 'halt' ? [['Who has it', 'They keep it, and nobody else gets it']] : []),
+      ...(people ? [['The rest', values.to === '100' ? `They get it instead of ${versionName(people)}` : `They keep ${versionName(people)}`]] : []),
+    ];
+  }
+  if (recipe === 'app-store-review') {
+    const one = newest(compareIos, said.testflight.filter((build) => build.state === 'ready'));
+    const busy = stops.find((stop) => stop.place === 'review' && HELD.includes(stop.state));
+    return [
+      ['Version', one ? `${versionName(one)}, which is in ${INSIDE.testflight(sinceWhen(one))}` : 'There is no build ready in TestFlight'],
+      ...(busy ? [['Now in review', versionName(busy)]] : []), ...now,
+    ];
+  }
+  const shown = values.what === 'release' ? stops.find((stop) => stop.place === 'review' && stop.state === 'approved') : stops.find((stop) => stop.place === 'store' && ['active', 'paused'].includes(stop.phased?.state));
+  if (!shown) return [['Version', values.what === 'release' ? 'No version is approved and waiting' : 'No version is going out by phases now'], ...now];
+  if (values.what === 'release') return [['Version', `${versionName(shown)}, already approved`], ...now];
+  return [
+    ['Version', shown.share ? `${versionName(shown)}, going out at ${percent(shown.share)}` : versionName(shown)],
+    ...(values.what === 'pause' ? [['What stops', 'It no longer updates by itself on more phones. Whoever looks for it in the App Store gets it.']] : []),
+  ];
+}

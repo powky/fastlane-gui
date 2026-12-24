@@ -1,14 +1,10 @@
 // What changed for the people who use an app: from the version that they have to the one that goes out now. Builds that
 // only testers got don't count: after five builds of the 2.1, the news of the 2.1 are still everything since the 2.0.
 
+import { compareVersions } from '../shared/stores.mjs';
 import { commitOf, commitsBetween, stepsOf, tagsOf } from './history.mjs';
 
-/** -1, 0 or 1: 2.10 goes after 2.9. */
-export function compareVersions(a, b) {
-  const [left, right] = [a, b].map((version) => String(version).split('.').map((part) => parseInt(part, 10) || 0));
-  for (let i = 0; i < Math.max(left.length, right.length); i++) if ((left[i] ?? 0) !== (right[i] ?? 0)) return (left[i] ?? 0) < (right[i] ?? 0) ? -1 : 1;
-  return 0;
-}
+export { compareVersions };
 
 /**
  * The points to count from, the newest first: { version, build, commit, at, from }. What went out from the panel knows its
