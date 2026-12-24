@@ -154,7 +154,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   function drawButtons() {
     const { keys, tools } = lacksOf(now, action);
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
-    const label = app.system ? 'Install' : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
+    const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
     // Nobody says yes to a list that isn't in front yet, or that has nothing in it.
     go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark);
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);

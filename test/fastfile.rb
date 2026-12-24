@@ -137,6 +137,14 @@ check("with several flavors and none chosen it stops", begin; built("aab"); fals
 @settings = settings.merge("flavor" => "production")
 check("with one chosen it takes that one", File.read(built("aab")) == "productionRelease")
 
+# Why it stops goes to the panel in both languages, whatever the one of this Mac.
+@settings = settings.merge("result" => File.join(BOX, "result.json"))
+begin
+  stop!("It can't be.", "No puede ser.")
+rescue StandardError => e
+  check("why it stops is left for the panel, in both languages", e.message == "It can't be." && JSON.parse(File.read(settings["result"])) == { "problem" => { "en" => "It can't be.", "es" => "No puede ser." } })
+end
+
 ENV["GRADLE_USER_HOME"] = File.join(BOX, "gradle")
 waiting = File.join(BOX, "gradle/init.d/fastlane-gui.gradle")
 with_init_script { check("while Flutter builds, Gradle finds the script that signs", File.read(waiting).include?("FASTLANE_GUI_STORE_FILE")) }

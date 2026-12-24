@@ -125,6 +125,13 @@ const LOCAL = {
     const busy = names.filter((name) => inUse.has(name));
     const size = free.reduce((sum, name) => sum + (Number(spawnSync('du', ['-sk', path.join(folder, name)], { encoding: 'utf8' }).stdout?.split('\t')[0]) || 0) * 1024, 0);
     for (const name of free) for (const one of [name, `${name}.json`]) fs.rmSync(path.join(folder, one), { recursive: true, force: true });
+    // Launched from the page, its answer goes first there, in the language of whoever looks.
+    if (process.env.FASTLANE_GUI_RESULT) {
+      const [now, text] = [language(), free.length ? `${bytes(size)} free again: the copies of ${free.join(', ')} are gone` : 'There were no copies of other branches to delete'];
+      const summary = Object.fromEntries(Object.keys(LANGUAGES).map((id) => (setLanguage(id), [id, t(text)])));
+      setLanguage(now);
+      fs.writeFileSync(process.env.FASTLANE_GUI_RESULT, JSON.stringify({ summary }));
+    }
     answer({ deleted: free, size, busy }, () => [
       ...busy.map((name) => t(`Something is being built in the one of ${name}: it stays`)),
       ...(free.length ? [t(`Deleted: ${free.join(', ')}, ${bytes(size)}`)] : names.length ? [] : [t('There are no copies of other branches')]),
