@@ -68,6 +68,9 @@ Set up
 
 The page
   fastlane-gui open                     open it in the browser, already signed in
+  fastlane-gui phone                    open it from a phone: it opens it to your network, asks for a password, and shows a code
+        phone off                         only this machine gets in again
+        --host <address>                  its address, when it can't be found out: a server with Docker, or a name of yours
   fastlane-gui password                 the password to sign in from other devices; reset-password removes it
   fastlane-gui devices [close <id>|all] who is signed in
 
@@ -148,6 +151,9 @@ Preparar
 
 La página
   fastlane-gui open                     la abre en el navegador, ya con tu sesión
+  fastlane-gui phone                    abrirla desde el teléfono: la abre a tu red, pide una contraseña y enseña un código
+        phone off                         vuelve a entrar solo esta máquina
+        --host <dirección>                su dirección, cuando no se puede saber: un server con Docker, o un nombre tuyo
   fastlane-gui password                 la contraseña para entrar desde otros aparatos; reset-password la quita
   fastlane-gui devices [close <id>|all] quién está dentro
 

@@ -1,4 +1,4 @@
-// The store accounts, and who gets into the panel.
+// The store accounts, and who gets into the panel. What it takes to get in from a phone, all together, is in phone.mjs.
 
 import path from 'node:path';
 
@@ -12,6 +12,22 @@ import { answer, bold, dim, fail, hidden, isPerson, json, MARK, only, parse, say
 /** A password is for people: it isn't written in a command, where the history of the terminal keeps it. */
 function needsPage() {
   if (!link()) fail('Without the page there is nobody to sign in. To have it: ./install.sh --page', 2);
+}
+
+/** Asks for the password twice, and saves it. With `insist`, one that isn't good is asked again instead of leaving. */
+export async function askPassword({ insist = false } = {}) {
+  const { hasPassword } = await client.get('/api/session');
+  for (;;) {
+    const next = await hidden('New password, of at least 10 characters:');
+    try {
+      if (next !== (await hidden('Again:'))) throw Object.assign(new Error("They aren't the same"), { status: 400 });
+      await client.post('/mac/password', { next });
+      return say(`${MARK.ok} ${t(hasPassword ? 'Password saved. Whoever was signed in from another device has to sign in again.' : 'Password saved')}`);
+    } catch (error) {
+      if (!insist || !error.status) throw error;
+      say(`${MARK.failed} ${t(error.message)}`);
+    }
+  }
 }
 
 export const SETUP = {
@@ -57,10 +73,9 @@ export const SETUP = {
   async password() {
     needsPage();
     if (!isPerson()) fail('A person has to write the password, in a terminal: fastlane-gui password', 2);
-    const next = await hidden('New password, of at least 10 characters:');
-    if (next !== (await hidden('Again:'))) fail("They aren't the same", 2);
-    await client.post('/mac/password', { next });
-    say(`${MARK.ok} ${t('Password saved. Whoever was signed in from another device has to sign in again.')}`);
+    await askPassword();
+    const { reach = {} } = await loadState();
+    if (!reach.lan && !reach.addresses?.length) say(dim(t('The panel only answers to your Mac for now. To open it from your phone: fastlane-gui phone')));
   },
 
   async 'reset-password'() {

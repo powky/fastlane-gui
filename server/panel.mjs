@@ -120,7 +120,7 @@ class AgentLink {
 
 /**
  * `hosts` are names of your own for the panel, for when it sits behind a reverse proxy. `reach` says whether it answers to
- * other devices of the network, and at which addresses: { lan, addresses }.
+ * other devices of the network, and at which addresses: { lan, addresses, container }. See reach.mjs.
  */
 export function createPanel({ data, web, shared, hosts = [], reach = () => ({ lan: false, addresses: [] }), now = Date.now, log = (line) => console.error(line) }) {
   const files = path.join(data, 'artifacts');
@@ -353,10 +353,14 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return { ...found, note };
   }
 
+  /** The password, or who is in, changed: Settings says how to get in from a phone, and it has to be true at once. */
+  const tellDoor = () => browsers.send({ type: 'door', hasPassword: store.setting('password') !== null, reach: reach() });
+
   async function setPassword(next) {
     if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
     if (isEasy(next)) throw new HttpError(400, 'That one is among the first that anybody would try. Use another one');
     store.setSetting('password', await hashPassword(next));
+    tellDoor();
   }
 
   // ── files the runs leave ──────────────────────────────────────────────────
@@ -557,7 +561,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (store.setting('password') !== stored) throw new HttpError(401, "That isn't the password");
       if (again) store.setSetting('password', again);
       attempts.succeed(address);
-      return openSession(req);
+      const session = openSession(req);
+      tellDoor();
+      return session;
     }],
     ['POST', '/api/enter', 'anyone', async ({ req }) => {
       const { code } = await readJson(req, 4096);
@@ -676,8 +682,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
     ['POST', '/mac/password', 'mac', async ({ req }) => {
       // Whoever is at the Mac could forget the old one anyway.
+      const first = store.setting('password') === null;
       await setPassword((await readJson(req, 4096)).next);
-      return closeSessions(() => store.dropOtherSessions(null));
+      // Before the first one nobody got in with a password that has to stop working: the page of the Mac stays open.
+      return first ? { ok: true } : closeSessions(() => store.dropOtherSessions(null));
     }],
     ['POST', '/mac/reset-password', 'mac', () => {
       store.db.exec("DELETE FROM settings WHERE key = 'password'");

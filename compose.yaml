@@ -17,6 +17,9 @@ services:
     environment:
       # Names of your own, when it sits behind a reverse proxy: releases.example.com
       FASTLANE_GUI_HOSTS: ${FASTLANE_GUI_HOSTS:-}
+      # The same as in `ports`: from inside it can't be seen, and Settings says how to get in from a phone.
+      FASTLANE_GUI_ADDRESS: ${FASTLANE_GUI_ADDRESS:-127.0.0.1}
+      FASTLANE_GUI_PORT: ${FASTLANE_GUI_PORT:-4970}
     volumes:
       # The database, the files of the builds and the daily backups.
       - ${FASTLANE_GUI_DATA:-./data}:/data
