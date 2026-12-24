@@ -7,6 +7,7 @@ import { askedWith, bytes, duration, isActive, notesOf as textOf, STATUS, versio
 import { t } from '../shared/i18n.mjs';
 import { plain } from '../shared/phases.mjs';
 import { expand, tilde } from '../agent/config.mjs';
+import { listingOf, showChanges } from './listing.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yes } from './text.mjs';
@@ -111,11 +112,18 @@ function showNotes(run) {
   if (text) say(`${dim(`${t("What's new")}:`)}\n${text.split('\n').map((one) => `  ${one}`).join('\n')}`);
 }
 
+/** What it changes in the page of a store, when that is what goes out. */
+async function showListing(run) {
+  const goes = await listingOf(run);
+  if (goes) showChanges(goes.platform, goes.changes);
+}
+
 /** What reaches everyone needs a person's yes. It is asked at the keyboard, so no program gives it by accident. */
 async function permit(run) {
   const about = [inputsOf(run), versionOf(run)].filter(Boolean).join(', ');
   say(`${bold(nameOf(run.app))}: ${t(run.label)}${about ? ` (${about})` : ''}`);
   showNotes(run);
+  await showListing(run);
   if (!(await yes('This reaches everyone. Publish it?', false))) return false;
   ({ run } = await client.post(`/api/runs/${run.id}/approve`, { person: true }));
   return run;
@@ -154,6 +162,7 @@ async function launch(app, action, given, { detach, log, limit }) {
   } else if (!json) {
     say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
     showNotes(run);
+    await showListing(run);
   }
   return followRun(run, { log, limit });
 }

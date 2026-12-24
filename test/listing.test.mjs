@@ -3,6 +3,7 @@
 
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -117,7 +118,7 @@ function fill() {
 
 // ── the panel and the Mac ────────────────────────────────────────────────────────────────────────────────────────────
 
-let panel, server, port, agent, web, folder;
+let panel, server, socket, port, agent, web, folder;
 async function call(method, route, { token = web, json, body } = {}) {
   const answer = await real(`http://127.0.0.1:${port}${route}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : body, duplex: 'half' });
   const type = answer.headers.get('content-type') ?? '';
@@ -165,11 +166,15 @@ if (fs.existsSync(${JSON.stringify(path.join(box, 'fails'))})) { console.error('
   app('trail', { setup: { kind: 'expo', google: 'main', apple: 'main' }, actions: [{ id: 'google-play-listing', recipe: 'google-play-listing' }, { id: 'app-store-listing', recipe: 'app-store-listing' }] });
   app('alone', { actions: [{ id: 'x', label: 'X', group: 'checks', command: ['true'] }] });
 
+  write(path.join(base, 'config.json'), { token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] });
   panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared') });
   panel.store.setToken('mac', sha256(TOKEN));
   server = http.createServer(panel.handle);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   ({ port } = server.address());
+  // The command goes through a file, as in a real installation.
+  socket = http.createServer(panel.handle).on('connection', (connection) => (connection.fromSocket = true));
+  await new Promise((resolve) => socket.listen(path.join(base, 'panel.sock'), resolve));
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, log: () => {} });
   await agent.start();
   await until(() => agent.connected, 'the agent');
@@ -180,8 +185,10 @@ after(async () => {
   globalThis.fetch = real;
   await agent.stop();
   panel.close();
-  server.closeAllConnections();
-  server.close();
+  for (const one of [server, socket]) {
+    one.closeAllConnections();
+    one.close();
+  }
   fs.rmSync(box, { recursive: true, force: true });
 });
 
@@ -502,6 +509,87 @@ test('the pictures that nobody uses any more are deleted', async () => {
   assert.deepEqual(here(), [`${key}.png`]);
   await discard('android');
   assert.deepEqual(here(), []);
+});
+
+// ── the same thing from the command ──────────────────────────────────────────────────────────────────────────────────
+
+/** What it writes and how it ends. With `--json`, also the answer. `text` is what it reads from its input. */
+const cli = (args, text = '') =>
+  new Promise((resolve) => {
+    const child = execFile(process.execPath, [path.join(ROOT, 'bin/fastlane-gui'), ...args], { env: { ...process.env, FASTLANE_GUI_HOME: base, NO_COLOR: '1' } }, (error, stdout, stderr) => {
+      resolve({ code: error?.code ?? 0, out: stdout + stderr, ...(args.includes('--json') ? { answer: JSON.parse(stdout) } : {}) });
+    });
+    child.stdin.end(text);
+  });
+
+test('the command says what each store has, and changes it one field at a time', async () => {
+  await read('android');
+  await read('ios');
+  const { answer: said } = await cli(['listing', 'trail', '--json']);
+  assert.deepEqual([Object.keys(said.stores), said.stores.android.languages['en-US'].texts.title, said.stores.android.languages['en-US'].pictures.phoneScreenshots, said.stores.ios.version.name, said.stores.ios.changes], [['android', 'ios'], 'Trail', 3, '2.4.0', []]);
+  const seen = await cli(['listing', 'trail', '--language', 'es-419']);
+  assert.match(seen.out, /Trail|trail/);
+  assert.match(seen.out, /title +5\/30 +Trail\n/);
+  assert.doesNotMatch(seen.out, /App Store/, 'it is not in that language');
+
+  const changed = await cli(['listing', 'trail', '--language', 'en-US', '--set', 'title=Trail: maps = more', '--set=short_description=Walk', '--json']);
+  assert.deepEqual(changed.answer.stores.android.changes.map(({ field, before: was, after: goes }) => [field, was, goes]), [['title', 'Trail', 'Trail: maps = more'], ['short_description', 'Maps for walking', 'Walk']]);
+  assert.deepEqual(Object.keys(changed.answer.stores), ['android'], 'the field says which store it is of');
+  const long = await cli(['listing', 'trail', '--language', 'es-419', '--set', 'full_description=-'], 'Camina.\n\nLejos.\n');
+  assert.match(long.out, /\+ Lejos\./);
+  assert.match(long.out, /To publish it: fastlane-gui run trail google-play-listing/);
+  const back = await cli(['listing', 'trail', '--language', 'en-US', '--undo', 'title,short_description', '--json']);
+  assert.deepEqual(back.answer.stores.android.changes.map(({ field }) => field), ['full_description']);
+
+  for (const [args, expected] of [[['--set', 'title=x'], /--language en-US\|es-419/], [['--set', 'nope=x', '--language', 'en-US'], /“nope” is unknown/], [['--set', 'title', '--language', 'en-US'], /Say what goes in it/], [['--set', 'title=x', '--set', 'name=x', '--language', 'en-US'], /one store at a time/], [['--set', 'title=x', '--platform', 'ios', '--language', 'en-US'], /is of Google Play/], [['--language', 'fr-FR'], /isn't in “fr-FR”/], [['--set', 'icon=/nowhere.png', '--language', 'en-US'], /Can't find/], [['--import', box], /no metadata/]]) {
+    const { code, out } = await cli(['listing', 'trail', ...args]);
+    assert.deepEqual([code, expected.test(out)], [2, true], `${args.join(' ')}: ${code} ${out}`);
+  }
+  const wrong = await cli(['listing', 'trail', '--language', 'en-US', '--set', `icon=${write(path.join(box, 'shot.png'), shot(1))}`]);
+  assert.deepEqual([wrong.code, /512×512/.test(wrong.out)], [1, true], wrong.out);
+});
+
+test('a listing goes to the folders of fastlane and comes back, and only what changed is a change', async () => {
+  await discard('android');
+  const files = path.join(box, 'files');
+  const { answer: left } = await cli(['listing', 'trail', '--export', files, '--json']);
+  assert.deepEqual([left.texts, left.pictures], [22, 7]);
+  assert.equal(fs.readFileSync(path.join(files, 'metadata/android/es-419/title.txt'), 'utf8'), 'Trail\n');
+  assert.equal(fs.readFileSync(path.join(files, 'metadata/es-MX/privacy_url.txt'), 'utf8'), 'https://example.com/privacy\n');
+  assert.deepEqual(fs.readdirSync(path.join(files, 'metadata/android/en-US/images')).sort(), ['featureGraphic.png', 'icon.png', 'phoneScreenshots']);
+  assert.deepEqual(fs.readdirSync(path.join(files, 'screenshots/en-US')), ['0_APP_IPHONE_67_0.png', '1_APP_IPHONE_67_1.png']);
+  assert.equal((await cli(['listing', 'trail', '--export', files])).code, 2, 'it does not mix with what is there');
+
+  const again = await cli(['listing', 'trail', '--import', files, '--json']);
+  assert.deepEqual(Object.values(again.answer.stores).map((one) => one.changes), [[], []], 'nothing changed');
+
+  write(path.join(files, 'metadata/es-MX/keywords.txt'), 'mapa,caminar\n');
+  write(path.join(files, 'metadata/android/pt-BR/title.txt'), 'Trilha\r\n');
+  write(path.join(files, 'metadata/android/en-US/changelogs/57.txt'), 'x');
+  write(path.join(files, 'metadata/android/en-US/images/phoneScreenshots/2_en-US.png'), shot(9, [1080, 1920]));
+  fs.rmSync(path.join(files, 'metadata/android/en-US/short_description.txt'));
+  write(path.join(files, 'screenshots/es-MX/anything.png'), shot(5, [1206, 2622]));
+  write(path.join(files, 'screenshots/es-MX/strange.png'), shot(5, [500, 500]));
+  const { answer: now, out } = await cli(['listing', 'trail', '--import', files, '--json']);
+  assert.deepEqual(now.stores.android.changes.map(({ language, field, before: was, after: goes }) => [language, field, was.length, goes.length]), [['en-US', 'phoneScreenshots', 3, 3], ['pt-BR', 'title', 0, 6]]);
+  assert.deepEqual(now.stores.ios.changes.map(({ language, field, after: goes }) => [language, field, Array.isArray(goes) ? goes.length : goes]), [['es-MX', 'keywords', 'mapa,caminar'], ['es-MX', 'APP_IPHONE_61', 1]]);
+  assert.equal(out.includes('left out'), false, 'with --json only the answer comes out');
+  assert.match((await cli(['listing', 'trail', '--import', path.join(files, 'metadata/..')])).out, /left out: .*changelogs.*strange\.png/s);
+  await discard('ios');
+  await cli(['listing', 'trail', '--platform', 'android', '--language', 'pt-BR', '--discard']);
+  assert.deepEqual(Object.keys((await call('GET', LISTINGS)).body.stores.android.draft), ['en-US']);
+});
+
+test('asked from the command, it waits for a person and says what changes', async () => {
+  good(await put('android', { language: 'en-US', field: 'title', value: 'Trail: maps' }));
+  const { code, out } = await cli(['run', 'trail', 'google-play-listing']);
+  assert.equal(code, 3, out);
+  assert.match(out, /- Trail\n +\+ Trail: maps/);
+  assert.match(out, /waits for a person's yes/);
+  const [run] = (await call('GET', '/api/state')).body.active;
+  assert.equal((await cli(['approve', run.id])).code, 3, 'and a program does not give it');
+  await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('android');
 });
 
 // ── what the Mac doesn't believe ─────────────────────────────────────────────────────────────────────────────────────
