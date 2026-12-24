@@ -1,5 +1,9 @@
 // The texts that people read, taken out of the code: 'Add an app', `Can't find ${file}` as «Can't find {0}»…
-// It is how the tests know that every one has its Spanish in shared/es.mjs. `node test/texts.mjs` lists what is missing.
+// It is how the tests know that every one has its Spanish in shared/es.mjs.
+//
+//   node test/texts.mjs                   lists what is missing, and what nobody says any more
+//   node test/texts.mjs --add new.json    puts the ones of that file ({ "English": "Spanish" }) in their place, and takes
+//                                         out the ones that nobody says any more
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -150,7 +154,30 @@ export const missing = (texts = textsOf()) =>
 /** What is in es.mjs and nobody says any more. */
 export const leftOver = (texts = textsOf()) => Object.keys(ES).filter((text) => !texts.has(text));
 
-if (process.argv[1] === import.meta.filename) {
+/** Writes es.mjs again with `added`: each text under the first file that says it, in the order in which it does. */
+function add(added) {
+  const texts = textsOf();
+  const gone = new Set(leftOver(texts).filter((text) => !Object.hasOwn(added, text)));
+  const all = Object.entries({ ...ES, ...added }).filter(([text]) => !gone.has(text));
+  const order = ['shared/', 'server/', 'agent/', 'cli/', 'web/'];
+  const place = new Map([...texts.keys()].map((text, i) => [text, i]));
+  const files = Map.groupBy(all, ([text]) => texts.get(text)?.[0] ?? 'nowhere');
+  const rank = (file) => order.findIndex((start) => file.startsWith(start));
+  const quote = (text) => {
+    const clean = text.replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+    return text.includes("'") && !text.includes('"') ? `"${clean}"` : `'${clean.replace(/'/g, "\\'")}'`;
+  };
+  const parts = [...files].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([file, list]) =>
+    `  // ${file}\n${list.sort(([a], [b]) => place.get(a) - place.get(b)).map(([from, to]) => `  ${quote(from)}: ${quote(to)},\n`).join('')}`);
+  const file = path.join(ROOT, 'shared/es.mjs');
+  const [head] = fs.readFileSync(file, 'utf8').split('export const ES = {\n');
+  fs.writeFileSync(file, `${head}export const ES = {\n${parts.join('\n')}};\n`);
+  for (const text of files.get('nowhere') ?? []) console.log(`nobody says: ${JSON.stringify(text[0])}`);
+  console.log(`${all.length} texts`);
+}
+
+if (process.argv[2] === '--add' && process.argv[1] === import.meta.filename) add(JSON.parse(fs.readFileSync(process.argv[3], 'utf8')));
+else if (process.argv[1] === import.meta.filename) {
   for (const [text, files] of missing()) console.log(`${JSON.stringify(text)}  ${files.join(' ')}`);
   for (const text of leftOver()) console.log(`left over in es.mjs: ${JSON.stringify(text)}`);
 }
