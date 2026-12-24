@@ -22,6 +22,9 @@ const NEWER = { android: compareAndroid, ios: compareIos };
 /** The mark of each tone. Its shape says the same as its color, and the words next to it too. */
 const MARKS = { good: 'check', bad: 'cross' };
 
+/** Whether an action takes a version one step further. It has its place in the path, and in the search of the actions. */
+export const isStep = (action) => Object.values(STEPS).flat().includes(action.recipe);
+
 /** What a store says that matters before running `action` with these answers: [[label, text]…]. */
 export const storeFacts = (app, action, values) => stepFacts(app.stores, action.recipe, values);
 
@@ -210,7 +213,7 @@ export function storePath(id) {
   }
 
   /** What publishes in a store goes on top of its path: it is where a version comes from. */
-  const rowsOf = (app, platform) => actions.filter((action) => action.platform === platform && !(STEPS[platform].includes(action.recipe) && app.stores[platform] && !isEmpty(platform, app.stores[platform])));
+  const rowsOf = (app, platform) => actions.filter((action) => action.platform === platform && !(isStep(action) && app.stores[platform] && !isEmpty(platform, app.stores[platform])));
 
   function drawFoot(app) {
     const { askedAt, asking, trouble } = app.stores;

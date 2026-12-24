@@ -7,7 +7,7 @@ import { t } from '../../shared/i18n.mjs';
 import { button, h, icon, raw, remember, remembered, swap } from '../dom.js';
 import { appIcon, historyList, jobList, LONG, segmented } from '../parts.js';
 import { appOf } from '../state.js';
-import { storePath } from '../stores.js';
+import { isStep, storePath } from '../stores.js';
 import { addonsCard, commandRow, factsOf, inviteCard, keysReady, newsSection, noWayOut, releaseRow, toolsCard } from './app.js';
 import { peopleLine } from './connect.js';
 
@@ -177,7 +177,8 @@ function actionsTab(id) {
     swap(tools, toolsCard(app) ?? []);
     tools.hidden = !tools.childNodes.length;
     swap(faster, addonsCard(app) ?? []);
-    find.hidden = rest.reduce((sum, [, actions]) => sum + actions.length, 0) <= LONG;
+    // The steps of a version are only in its path, and only when their moment comes. Here they can always be found.
+    find.hidden = rest.reduce((sum, [, actions]) => sum + actions.length, 0) <= LONG && !every.some(([, actions]) => actions.some(isStep));
     search.placeholder = t(`Search in ${every.reduce((sum, [, actions]) => sum + actions.length, 0)} actions`);
     swap(
       list,
