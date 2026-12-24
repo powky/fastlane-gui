@@ -119,14 +119,18 @@ module Supply
       [Struct.new(:language).new("de-DE")]
     end
 
-    # As Google does: a release takes the place of the one that was going out, and the last one that everyone has stays under it.
+    # As Google does: the releases that come take the place of the ones that there were, and the last one that everyone has
+    # stays under them. What isn't named, like a draft of somebody, goes away.
     def update_track(name, track)
       no(:update)
-      release = track.releases.first
-      raise "Google Api Error: Invalid request - HALTED release must have fraction" if release.status == "halted" && release.user_fraction.nil?
-      raise "Google Api Error: Invalid request - only for staged releases" if release.status == "completed" && release.user_fraction
-      under = @draft.fetch(name, []).select { |one| one.status == "completed" && one.version_codes != release.version_codes }
-      @draft[name] = release.status == "completed" ? [release] : [release, *under]
+      track.releases.each do |release|
+        raise "Google Api Error: Invalid request - HALTED release must have fraction" if release.status == "halted" && release.user_fraction.nil?
+        raise "Google Api Error: Invalid request - only for staged releases" if release.status == "completed" && release.user_fraction
+      end
+      whole, named = track.releases.count { |one| one.status == "completed" }, track.releases.map(&:version_codes)
+      raise "Google Api Error: Invalid request - Only one completed release is allowed." if whole > 1
+      under = @draft.fetch(name, []).select { |one| whole.zero? && one.status == "completed" && !named.include?(one.version_codes) }
+      @draft[name] = [*track.releases, *under]
     end
 
     def commit_current_edit!
@@ -137,7 +141,19 @@ module Supply
       raise "Google Api Error: badRequest - Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true." if PLAY[:rejected] && !by_hand
       PLAY[:tracks] = @draft
       PLAY[:commits] << (by_hand ? :by_hand : :sent)
+      # What it was reviewing comes out of its review, and everything starts again from the end of the line.
+      PLAY[:starts_again] = true if PLAY[:reviewing]
+      # The client of Google sends it again when the first answer gets lost on the way, and the second one is this.
+      raise "Google Api Error: Invalid request - This edit has already been successfully committed, please create a new Edit." if PLAY[:late]
       abort_current_edit
+    end
+
+    # The same without Supply, which has no way to ask for a no instead of taking out what Google is reviewing:
+    # https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit
+    def commit_edit(_, _, changes_in_review_behavior: nil, changes_not_sent_for_review: nil)
+      raise "Google Api Error: FAILED_PRECONDITION - You already have changes in review. Cancel this review or wait for it to complete before you try again." if PLAY[:reviewing] && changes_in_review_behavior == "ERROR_IF_IN_REVIEW"
+      Supply.config = Supply.config.merge(rescue_changes_not_sent_for_review: false, changes_not_sent_for_review: changes_not_sent_for_review)
+      commit_current_edit!
     end
 
     private
@@ -173,13 +189,21 @@ module Spaceship
 
   class InternalServerError < StandardError; end
 
+  # What Spaceship says of anything that goes wrong with a language, whatever Apple answered.
+  class AppStoreLocalizationError < StandardError
+    def initialize(locale, error)
+      super("An exception has occurred for locale: #{locale}.\nError: #{error}")
+    end
+  end
+
   class ConnectAPI
     PreRelease = Struct.new(:version, :platform)
 
     class Build
-      attr_reader :id, :version, :pre_release_version, :processing_state, :uploaded_date, :uses_non_exempt_encryption, :expired
+      attr_reader :id, :version, :pre_release_version, :processing_state, :uploaded_date, :uses_non_exempt_encryption, :expired, :only_team
 
-      def initialize(number, version, state: "VALID", hours: 48, encryption: false, platform: "IOS", expired: false)
+      def initialize(number, version, state: "VALID", hours: 48, encryption: false, platform: "IOS", expired: false, only_team: false)
+        @only_team = only_team
         @id, @version, @processing_state, @uploaded_date, @uses_non_exempt_encryption, @expired = "build-#{number}", number.to_s, state, ago(hours), encryption, expired
         @pre_release_version = PreRelease.new(version, platform)
       end
@@ -192,7 +216,10 @@ module Spaceship
         @locale, @whats_new = locale, whats_new
       end
 
+      # https://github.com/fastlane/fastlane/issues/16988 has what it answers. Pilot takes these out for TestFlight.
       def update(attributes:)
+        odd = attributes.fetch(:whatsNew)[/\p{Emoji_Presentation}/]
+        raise AppStoreLocalizationError.new(locale, "An attribute value has invalid characters. - What's New in This Version can't contain the following character(s): #{odd}.") if odd
         @whats_new = attributes.fetch(:whatsNew)
       end
     end
@@ -254,7 +281,9 @@ module Spaceship
 
       def select_build(build_id:)
         frozen!
-        @build = APPLE[:builds].find { |one| one.id == build_id }
+        chosen = APPLE[:builds].find { |one| one.id == build_id }
+        raise UnexpectedResponse, "The specified pre-release build could not be added." if chosen&.only_team
+        @build = chosen
       end
 
       def fetch_app_store_version_phased_release
@@ -268,6 +297,8 @@ module Spaceship
       def create_app_store_version_release_request
         raise UnexpectedResponse, "it isn't waiting" unless @state == "PENDING_DEVELOPER_RELEASE"
         @state = "PROCESSING_FOR_DISTRIBUTION"
+        # Spaceship asks again after a 500 or a 504, and by then it is already going.
+        raise UnexpectedResponse, "The request cannot be fulfilled because of the state of another resource." if APPLE[:late]
       end
 
       private
@@ -328,7 +359,7 @@ module Spaceship
 
       def get_builds(filter:, includes:, sort:, limit:)
         raise "the newest first, with their version" unless sort == "-uploadedDate" && includes == "preReleaseVersion" && limit <= 200
-        APPLE[:builds].reject { |one| filter[:expired] == false && one.expired }.sort_by(&:uploaded_date).reverse
+        APPLE[:builds].reject { |one| (filter[:expired] == false && one.expired) || (filter[:buildAudienceType] == "APP_STORE_ELIGIBLE" && one.only_team) }.sort_by(&:uploaded_date).reverse
       end
 
       def get_app_store_versions(filter:, includes:)
@@ -389,7 +420,7 @@ module Spaceship
         review = APPLE[:reviews].find { |one| one.items.any? { |item| item.id == id } }
         item = review.items.find { |one| one.id == id }
         if method == :delete
-          review.items.delete(item)
+          item.state = "REMOVED" # Apple goes on answering with it, and with its version.
           item.app_store_version.state = "PREPARE_FOR_SUBMISSION"
           return Answer.new(204, "")
         end
@@ -417,9 +448,10 @@ module Spaceship
 
       def self.submit(id, body)
         review = APPLE[:reviews].find { |one| one.id == id }
-        return Answer.new(409, { "errors" => [{ "title" => "nothing in it is ready" }] }) unless body["attributes"] == { "submitted" => true } && review.items.any? && review.items.all? { |item| item.state == "READY_FOR_REVIEW" }
+        inside = review.items.reject { |item| item.state == "REMOVED" }
+        return Answer.new(409, { "errors" => [{ "title" => "nothing in it is ready" }] }) unless body["attributes"] == { "submitted" => true } && inside.any? && inside.all? { |item| item.state == "READY_FOR_REVIEW" }
         review.state = "WAITING_FOR_REVIEW"
-        review.items.each { |item| item.app_store_version.state = "WAITING_FOR_REVIEW" }
+        inside.each { |item| item.app_store_version.state = "WAITING_FOR_REVIEW" }
         Answer.new(200, {})
       end
     end
@@ -461,6 +493,9 @@ def run(name, options = {}, more = {})
         @result["summary"].fetch(language)
       rescue Stopped => e
         "stopped: #{e.message}"
+      rescue RuntimeError, NoMethodError, Spaceship::AppStoreLocalizationError => e
+        # Nobody explains it: the panel says that it doesn't know why.
+        "it fell: #{e.message}"
       end
     [text, UI::SAID.dup]
   end
@@ -560,6 +595,7 @@ check("also when Google only says it at the end", @last.include?("Release to pro
 play({}, no: { enter: FORBIDDEN })
 produce
 says("without any access it is the invitation that is missing", /doesn't let that account into com\.example\.trail\. Invite its email/, /no deja entrar a com\.example\.trail/)
+check("and the permission is called like in Play Console: support.google.com/googleplay/android-developer/answer/9844686?hl=es-419", @spanish.include?("«Lanzar apps para segmentos de prueba»"))
 play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: "Google Api Error: Invalid request - Only releases with status draft may be created on draft app." })
 produce
 says("an app that is a draft is finished in Play Console", /is still a draft in Google Play/, /todavía es un borrador en Google Play/)
@@ -568,6 +604,31 @@ play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, r
 produce
 says("when Google doesn't send it to review, it doesn't say that it goes out", /is saved in Google Play, and it goes out when you send it to review: Play Console → Publishing overview/, /quedó guardada en Google Play, y sale cuando la mandes a revisión/)
 check("and it is saved", PLAY[:commits] == [:by_hand] && now("production").first == [57, "inProgress", 0.1])
+
+# Without being told otherwise, a commit «will cancel the changes in review and then send all the changes for publishing».
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, reviewing: true)
+produce
+check("what Google is reviewing isn't taken out of its review without a word", !PLAY[:starts_again] || @lines.any? { |line| line.match?(/in review|reviewing/i) })
+
+# What Google really answers about what an app declares, from the issues of fastlane: 29551, 29512 and 19642.
+[
+  "This release includes the com.google.android.gms.permission.AD_ID permission but your declaration on Play Console says your app doesn't use advertising ID. You must update your advertising ID declaration.",
+  "All developers requesting access to the photo and video permissions are required to tell Google Play about the core functionality of their app",
+  "Release artifacts require permissions that are missing from permission declaration."
+].each do |words|
+  play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, no: { commit: "Google Api Error: Invalid request - #{words}" })
+  produce
+  check("a permission of the app isn't one of the account: «#{words[0, 60]}…»", !@last.include?("doesn't let that account") && @last.include?(words[0, 40]))
+end
+
+play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] }, late: true)
+produce
+check("one that did go out isn't told as a failure when its answer gets lost", now("production").first == [57, "inProgress", 0.1] && @last.start_with?("2.3.0 (57) goes out to 10%"))
+
+# https://developers.google.com/android-publisher/tracks calls it like that, and the path takes both.
+play({ "qa" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] })
+produce
+check("internal testing can also be called «qa»", now("production").first == [57, "inProgress", 0.1])
 
 play({ "internal" => [out(57, "2.3.0")], "production" => [out(55, "2.2.0")] })
 [{ from: "production" }, { rollout: "30" }, { notes: "x" * 501 }].each do |wrong|
@@ -606,6 +667,15 @@ stage("25", out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0"))
 check("with managed publishing it also waits for a click there, and it says so", @lines.any? { |line| line.include?("With managed publishing on, it also waits for you") })
 stage("100", out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0"))
 check("except to everyone, which Google lets out right away", @lines.none? { |line| line.include?("managed publishing") })
+play({ "production" => [out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0")] }, reviewing: true)
+@last = run("android google_play_rollout", { to: "50" })
+check("while Google is reviewing, raising it doesn't start that again without a word", !PLAY[:starts_again] || @lines.any? { |line| line.match?(/in review|reviewing/i) })
+# «You can resume a halted release to any percentage of users»: https://support.google.com/googleplay/android-developer/answer/16285429
+stage("10", out(57, "2.3.0", "halted"), out(55, "2.2.0"))
+check("one that everyone had when it was stopped can come back little by little", now("production").first == [57, "inProgress", 0.1])
+# «updateTrack — which replaces the track's releases wholesale»: TrackManager.kt of gradle-play-publisher, that sends them all.
+stage("50", out(58, "2.4.0", "draft"), out(57, "2.3.0", "inProgress", 0.1), out(55, "2.2.0"))
+check("the draft that somebody left ready in production is still there after raising another one", now("production").map(&:first).include?(58))
 stage("50", out(58, "2.3.1"), out(57, "2.3.0", "halted", 0.25))
 says("one that was stopped before a newer one that everyone has is over", /it has 2\.3\.1 \(58\), for everyone/, /tiene la 2\.3\.1 \(58\), para todos/)
 stage("50", out(55, "2.2.0"))
@@ -665,6 +735,10 @@ check("a fastlane of before, with the names of before, does it too", sent&.build
 store(builds: [B.new(70, "2.10.0", hours: 60), B.new(80, "2.9.0", hours: 30), B.new(69, "2.10.0", hours: 90), B.new(90, "3.0.0", platform: "MAC_OS")], versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION")])
 review
 check("the newest version is not the last one that went up, nor the one of another system", sent.build.version == "70")
+# «You can't submit them for external testing or to customers»: TestFlight Internal Only, from Xcode or Xcode Cloud.
+store(builds: [B.new(62, "2.4.0", only_team: true, hours: 1), B.new(61, "2.3.0")])
+review
+check("a build that is only for the team isn't the one that goes", sent&.build&.version == "61")
 store(builds: [B.new(61, "2.3.0", hours: 3000, expired: true)])
 review
 says("the ones that expired don't count", /TestFlight has no build that can be sent\. Upload one with 'TestFlight'/, /TestFlight no tiene ningún build que se pueda mandar/)
@@ -700,12 +774,21 @@ end
   says("with #{live} already for sale it says to raise the version", /The App Store already has #{Regexp.escape(live)}, and 2\.3\.0 \(61\) isn't newer\. Raise the version/, /La App Store ya tiene la #{Regexp.escape(live)}/)
 end
 
+store(versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION"), V.new("2.4.0")])
+review
+check("a newer version that somebody is preparing doesn't become an older one", APPLE[:versions].last.version_string == "2.4.0" && !sent)
+
 store(versions: [V.new("1.0")])
 review(notes: "Hello")
 check("the first version goes without what's new, and says so", sent&.version_string == "2.3.0" && sent.get_app_store_version_localizations.none?(&:whats_new) && @lines.any? { |line| line.include?("takes no 'What's new'") })
 store(versions: [V.new("1.0")])
 review(release: "phased")
 says("and can't go little by little", /The first version of an app goes out to everyone at once/, /La primera versión de una app les llega a todos a la vez/)
+
+store
+review(notes: "Offline trails 🎉")
+check("what the App Store doesn't take in what's new is said, in one line", @last.start_with?("stopped: ") && !@last.include?("\n") && @last.match?(/character|emoji/i))
+check("and before there is a version without its text", APPLE[:versions].length == 1)
 
 store
 review(notes: "")
@@ -766,6 +849,10 @@ half = V.new("2.3.0", "READY_FOR_REVIEW")
 store(versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION"), half], reviews: [R.new("READY_FOR_REVIEW", I.new("item-1", "READY_FOR_REVIEW", half), I.new("item-2", "READY_FOR_REVIEW", nil))])
 review
 check("but nothing goes that nobody asked for", @last.include?("something else in it") && half.state == "READY_FOR_REVIEW")
+# «Check every page of review items, ignore removed items»: https://github.com/fastlane/fastlane/pull/30466
+store(reviews: [R.new("READY_FOR_REVIEW", I.new("item-2", "REMOVED", nil))])
+review
+check("what somebody already took out of a review isn't in it any more", sent&.build&.version == "61")
 store(reviews: [R.new("UNRESOLVED_ISSUES", I.new("item-1", "REJECTED", nil)), R.new("WAITING_FOR_REVIEW", I.new("item-2", "READY_FOR_REVIEW", nil))])
 review
 check("the review of a page or an event goes on its own", sent&.build&.version == "61")
@@ -786,6 +873,10 @@ check("if the listing can't be read, it goes on: Apple reads it anyway", sent &&
   review
   says("#{error} says what to do", english, spanish)
 end
+# As it is written down in spaceship/lib/spaceship/connect_api/api_client.rb.
+store(no: Spaceship::AccessForbiddenError.new("This request is forbidden for security reasons - Team ID: 'AB12CD34EF' is not associated with an active membership. To check your teams membership status, sign in your account on the developer website. https://developer.apple.com/account/"))
+review
+check("a membership that ended isn't a role that is missing", !@last.include?("role") && @last.match?(/membership/i))
 store(bundle: "com.example.other")
 review
 says("an app that isn't there is made there", /App Store Connect has no app with the bundle ID com\.example\.trail/, /App Store Connect no tiene ninguna app con el bundle ID/)
@@ -808,6 +899,10 @@ release("release", V.new("2.3.0", "PENDING_DEVELOPER_RELEASE", phased: ["INACTIV
 says("or little by little, when that was chosen", /\A2\.3\.0 goes out little by little from now on/, /\ALa 2\.3\.0 sale poco a poco desde ahora/)
 release("release", V.new("2.2.0", "READY_FOR_DISTRIBUTION"), V.new("2.3.0", "IN_REVIEW", build: B.new(61, "2.3.0")))
 says("with nothing that waits, it says how it is", "stopped: There is no approved version that waits for you. 2.3.0 (61) is being reviewed by Apple.", "stopped: No hay una versión aprobada que te espere. La 2.3.0 (61) la está revisando Apple.")
+
+store(versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION"), V.new("2.3.0", "PENDING_DEVELOPER_RELEASE", build: B.new(61, "2.3.0"))], late: true)
+@last = run("ios app_store_release", { what: "release" })
+check("one that is already on its way out isn't told as a no of Apple", APPLE[:versions].last.state == "PROCESSING_FOR_DISTRIBUTION" && @last.start_with?("2.3.0 (61) is on its way"))
 
 release("pause", coming("ACTIVE", 3))
 says("one that comes out little by little can be paused", "2.3.0 (61) is paused at 5%: no other phone updates to it by itself", "La 2.3.0 (61) está pausada en el 5%: ningún otro teléfono se actualiza solo a ella")
@@ -884,6 +979,9 @@ end
 
 UPLOADED = []
 def upload_to_play_store(options)
+  # After a rejection Supply answers to Google by itself and says nothing, unless it is told not to: supply/lib/supply/client.rb.
+  raise "Google Api Error: badRequest - Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true." if PLAY[:rejected] && options[:rescue_changes_not_sent_for_review] == false && !options[:changes_not_sent_for_review]
+  PLAY[:starts_again] = true if PLAY[:reviewing] # Supply doesn't know how to ask for anything else.
   UPLOADED << options.merge(notes: Dir[File.join(options[:metadata_path], "**/*.txt")].to_h { |file| [file.delete_prefix("#{options[:metadata_path]}/"), File.read(file)] })
 end
 
@@ -892,6 +990,12 @@ play({})
 says("publishing to testers says it too", "2.3.0 (58) is now in closed testing on Google Play", "La 2.3.0 (58) ya está en la prueba cerrada de Google Play")
 check("next to the number for the next build", @result["android"] == 58 && @result.keys.sort == %w[android summary])
 check("and the notes go in the language of the listing, not in the first one of the alphabet", UPLOADED.last[:notes] == { "es-419/changelogs/58.txt" => "Rutas" })
+play({}, rejected: true)
+@last = run("android google_play", { track: "alpha" }, android: { "root" => "android", "module" => "app" }, folder: BOX)
+check("when Google keeps it until somebody sends it to review, it doesn't say that the testers have it", !@last.include?("is now in closed testing"))
+play({}, reviewing: true)
+@last = run("android google_play", { track: "internal" }, android: { "root" => "android", "module" => "app" }, folder: BOX)
+check("one for the testers doesn't start again the review of the one for everyone without a word", !PLAY[:starts_again] || @lines.any? { |line| line.match?(/in review|reviewing/i) })
 
 def native_folder(*); end
 
