@@ -234,6 +234,13 @@ test('what usually gets a page turned down is said, with the word that does it',
   assert.equal(keywords('hiking,登山,national park'), '');
 });
 
+test('what the App Store turns down in any text is said before anything goes out', () => {
+  // «Description can’t contain the following character(s): 🥾» stops it half way: the languages before that one are already there.
+  for (const field of ['description', 'promotional_text']) assert.match(says(textProblems('ios', field, 'Walk far 🥾')), /emoji/i, field);
+  // The same with an accent that came apart from its letter: https://github.com/fastlane/fastlane/pull/30904
+  assert.equal(tidy(LISTING.ios.texts.description, 'Cami\u0301na'), 'Cam\u00edna');
+});
+
 test('a picture is known by what it has inside, and goes to the device of its size', () => {
   assert.deepEqual(pictureIn(shot(0)), { type: 'png', width: 1290, height: 2796, alpha: false });
   assert.deepEqual(pictureIn(png(600, 900, { alpha: true })).alpha, true);

@@ -216,9 +216,10 @@ module Spaceship
         @locale, @whats_new = locale, whats_new
       end
 
-      # https://github.com/fastlane/fastlane/issues/16988 has what it answers. Pilot takes these out for TestFlight.
+      # The App Store turns down emojis, and accents apart from their letter: 409 ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS,
+      # https://github.com/fastlane/fastlane/issues/16988 and /pull/30904. For TestFlight, pilot takes the emojis out.
       def update(attributes:)
-        odd = attributes.fetch(:whatsNew)[/\p{Emoji_Presentation}/]
+        odd = attributes.fetch(:whatsNew)[/\p{Emoji_Presentation}|\p{Mn}/]
         raise AppStoreLocalizationError.new(locale, "An attribute value has invalid characters. - What's New in This Version can't contain the following character(s): #{odd}.") if odd
         @whats_new = attributes.fetch(:whatsNew)
       end
@@ -789,6 +790,9 @@ store
 review(notes: "Offline trails 🎉")
 check("what the App Store doesn't take in what's new is said, in one line", @last.start_with?("stopped: ") && !@last.include?("\n") && @last.match?(/character|emoji/i))
 check("and before there is a version without its text", APPLE[:versions].length == 1)
+store
+review(notes: "Cami\u0301na sin sen\u0303al")
+check("an accent that came apart from its letter, like the ones of a commit, goes with it", sent&.get_app_store_version_localizations&.map(&:whats_new)&.uniq == ["Cam\u00EDna sin se\u00F1al"])
 
 store
 review(notes: "")

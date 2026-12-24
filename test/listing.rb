@@ -169,6 +169,9 @@ module Spaceship
       def change(attributes)
         raise StandardError, "An exception has occurred for locale: en-US.\nError: This request is forbidden for security reasons - #{APPLE[:closed]}" if APPLE[:closed]
         raise StandardError, "An exception has occurred for locale: #{locale}.\nError: The field '#{attributes.keys.first}' can not be modified in the current state" if APPLE[:locked]&.include?(self)
+        # 409 ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS
+        odd = attributes.values.compact.join[/\p{Emoji_Presentation}/]
+        raise StandardError, "An exception has occurred for locale: #{locale}.\nError: An attribute value has invalid characters. - Description can't contain the following character(s): #{odd}." if odd
         names = { "privacyPolicyUrl" => "privacy_policy_url", "promotionalText" => "promotional_text", "supportUrl" => "support_url", "marketingUrl" => "marketing_url" }
         attributes.each { |name, value| send("#{names.fetch(name, name)}=", value) }
         CALLS << "#{self.class.name.split('::').last.downcase} #{locale}: #{attributes.keys.join(' ')}"
@@ -475,6 +478,10 @@ APPLE[:infos].last.state = "IN_REVIEW"
 APPLE[:locked] = APPLE[:infos].last.names
 trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."], "subtitle" => ["Maps", "Trails"] } })
 check("when the name can't change now, it is known before the first change", !trouble.nil? && page_of("2.4.0", "en-US").description == "Walk." && CALLS.empty?)
+
+apple!
+trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] }, "es-MX" => { "description" => ["Walk.", "Camina \u{1F97E}"] } })
+check("what the App Store doesn't take in a text is said with its language, and not with an error of fastlane", trouble.to_s.include?("es-MX") && !trouble.to_s.include?("An exception has occurred"))
 
 apple!
 page_of("2.4.0", "es-MX").keywords = "other"
