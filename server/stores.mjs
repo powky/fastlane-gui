@@ -3,13 +3,11 @@
 //
 // Google takes one draft of each app at a time, and asking opens one: while something of an app is running, nobody asks.
 
-import { buildOf, cleanStores, FRESH, isMoving, STEPS } from '../shared/stores.mjs';
+import { buildOf, cleanStores, FRESH, isMoving, isOfNow, STEPS } from '../shared/stores.mjs';
 import { HttpError } from './http.mjs';
 
 /** When there is news on the way, or something went wrong that may be over, it is worth asking before that. */
 const RETRY = 60e3;
-/** What was asked a moment ago is still how a store is, for whoever is about to say yes to something. */
-const RECENT = 30e3;
 /** What a store takes to know what was just published in it. */
 const MOMENT = 5000;
 /** The two of them, step by step, with a slow network. */
@@ -72,8 +70,7 @@ export class StoreAnswers {
    * something of the app is running, it is what they said last.
    */
   async fresh(app) {
-    const { askedAt } = this.view(app);
-    if (askedAt !== null && this.now() - askedAt < RECENT && !this.going.has(app.id)) return;
+    if (isOfNow(this.view(app), this.now())) return;
     await Promise.resolve().then(() => this.ask(app)).catch(() => {});
   }
 

@@ -17,7 +17,7 @@ import { isActive } from '../shared/format.mjs';
 import { codeOf, firstOf, stampOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
-import { isStep, seenOf, talksTo, whatGoes } from '../shared/stores.mjs';
+import { isStep, talksTo, versionThatGoes, whatGoes } from '../shared/stores.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
@@ -351,7 +351,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const look = () => {
       const { app, action } = there();
       if (!action) return null;
-      if (step) return seenOf(storeAnswers.view(app), action.recipe, answersOf(app, action, inputs), now());
+      if (step) return versionThatGoes(storeAnswers.view(app), action.recipe, answersOf(app, action, inputs), now());
       return takesCode(app.definition, action) ? stampOf(codeOf(app.facts, inputs)) : null;
     };
     const before = typeof seen === 'string' ? seen : look();

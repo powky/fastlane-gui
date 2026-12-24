@@ -20,6 +20,8 @@ import { explain } from './steps.mjs';
 const DAY = 86_400e3;
 /** For how long what the stores said is good. */
 export const FRESH = 10 * 60e3;
+/** Whether it is of this moment, for whoever is about to say yes to something of a store: which version goes can't be the one of before. */
+export const isOfNow = ({ askedAt, asking, trouble }, now = Date.now()) => Boolean(askedAt) && !asking && !trouble && now - askedAt < 30e3;
 /** Whether it changes in minutes: Apple is processing something. What it has had for days is stuck there. */
 export const isMoving = (said, now = Date.now()) => Boolean(said?.testflight?.some((one) => one.state === 'processing' && now - one.at < DAY));
 
@@ -516,8 +518,11 @@ export function whatGoes(stores, recipe, values = {}, now = Date.now()) {
   return chosenIn(said, recipe, values, now);
 }
 
-/** What tells one answer of a store from another: the version that a step takes. A yes goes with the one that was in front. */
-export const seenOf = (stores, recipe, values, now) => [whatGoes(stores, recipe, values, now)?.one].filter(Boolean).map(versionName).join();
+/** The version that a step takes, with its name: «2.3.0 (57)», or '' when nobody knows. A yes goes with the one that was in front. */
+export function versionThatGoes(stores, recipe, values, now) {
+  const { one = null } = whatGoes(stores, recipe, values, now) ?? {};
+  return one ? versionName(one) : '';
+}
 
 // ── when a store says no, and before doing something ─────────────────────────
 

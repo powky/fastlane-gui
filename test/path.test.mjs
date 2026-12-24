@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { setLanguage, t } from '../shared/i18n.mjs';
-import { buildOf, cleanStores, compareAndroid, compareIos, isEmpty, isMoving, newsOf, onlyVersion, pathOf, peopleHave, seenOf, sinceWhen, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { buildOf, cleanStores, compareAndroid, compareIos, isEmpty, isMoving, isOfNow, newsOf, onlyVersion, pathOf, peopleHave, sinceWhen, stepFacts, versionName, versionThatGoes, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 
 const NOW = new Date(2026, 11, 24, 15, 0).getTime();
 const DAY = 86_400e3;
@@ -249,8 +249,13 @@ test('the version that a job has to take is only a version', () => {
   for (const nothing of [null, undefined, {}, [], 'x', { version: {}, build: [] }, { build: '$(ls)' }]) assert.equal(onlyVersion(nothing), null, JSON.stringify(nothing));
 });
 
+test('for a yes, an answer is only good for a moment, and not when somebody is asking or could not ask', () => {
+  const is = (more) => isOfNow({ askedAt: NOW - 10_000, asking: false, trouble: null, ...more }, NOW);
+  assert.deepEqual([is(), is({ askedAt: NOW - 31_000 }), is({ askedAt: null }), is({ asking: true }), is({ trouble: 'The Mac took too long' })], [true, false, false, false, false]);
+});
+
 test('when nobody knows which version it is, that is what is said, and a person decides', () => {
-  const said = (stores, recipe = 'google-play-production', values = { from: 'internal' }) => [stepFacts(stores, recipe, values, NOW), seenOf(stores, recipe, values, NOW)];
+  const said = (stores, recipe = 'google-play-production', values = { from: 'internal' }) => [stepFacts(stores, recipe, values, NOW), versionThatGoes(stores, recipe, values, NOW)];
   const android = play({ internal: [release(57)], production: [release(55)] });
   assert.deepEqual(said({ android }), [[['Version', '2.3.0 (57)'], ['Now people have', '2.2.0 (55)']], '2.3.0 (57)'], 'the yes goes with this name');
   assert.deepEqual(said(null), [[['Version', "It isn't known: nobody has asked the store yet"]], '']);

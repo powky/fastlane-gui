@@ -3,7 +3,7 @@
 import { t } from '../shared/i18n.mjs';
 import { when } from '../shared/format.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { isEmpty, isStep, pathOf, sinceWhen, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { isEmpty, isOfNow, isStep, pathOf, sinceWhen, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { apps, client, loadState, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, json, MARK, only, parse, say, yellow } from './text.mjs';
 
@@ -47,9 +47,6 @@ function show(app, platform, said, path, email) {
   }
 }
 
-/** What was asked a moment ago is still how a store is. */
-const RECENT = 30_000;
-
 /**
  * What the stores say of a step, for whoever has to say yes to it: [[label, text]…]. They are asked first, and what they
  * answer stays with the app: the yes is to that.
@@ -60,7 +57,7 @@ export async function storeFactsOf(run) {
   if (!isStep(action)) return [];
   const route = `/api/apps/${app.id}/stores`;
   // When nobody can ask them now, the panel still has what they said last, and why not.
-  if (Date.now() - (app.stores.askedAt ?? 0) > RECENT) app.stores = await client.post(route, {}, ASKING).catch(() => client.get(route)).catch(() => app.stores);
+  if (!isOfNow(app.stores)) app.stores = await client.post(route, {}, ASKING).catch(() => client.get(route)).catch(() => app.stores);
   return stepFacts(app.stores, action.recipe, run.inputs);
 }
 

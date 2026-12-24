@@ -7,7 +7,7 @@ import { aheadOf, codeOf, factsBefore, NO_NOTES, sentenceOf, stampOf, takesCode,
 import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
-import { isStep, seenOf, talksTo } from '../shared/stores.mjs';
+import { isStep, talksTo, versionThatGoes } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { devicePicker } from './devices.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
@@ -160,7 +160,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
     const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
     // Nobody says yes to a list that isn't in front yet, or that has nothing in it.
-    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark) || (step && now.stores.asking && !seenOf(now.stores, action.recipe, values));
+    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark) || (step && now.stores.asking && !versionThatGoes(now.stores, action.recipe, values));
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');
     waiting.hidden = !waiting.textContent;
@@ -221,7 +221,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     try {
       if (box && !bare) await box.save(true);
       // For everybody, this button is already the yes: it is to the code, or to the version, that is in front.
-      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, goes ? { seen: goes.mark } : step ? { seen: seenOf(now.stores, action.recipe, values) } : everyone && withCode ? { seen: stampOf(code()) } : {});
+      const { run: one } = await run({ ...values, ...(notes ? { [notes.id]: bare ? '' : box.text } : {}) }, goes ? { seen: goes.mark } : step ? { seen: versionThatGoes(now.stores, action.recipe, values) } : everyone && withCode ? { seen: stampOf(code()) } : {});
       started(one);
     } catch (error) {
       sending = false;
