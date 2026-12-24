@@ -196,8 +196,8 @@ itself, it is respected. Nothing is written in your project except what its own 
 What your testers already tried doesn't have to be built again. The first tab of an app draws the path of its versions in
 each store, and next to each one is what can be done from there: **Release to production**, **Raise it**, **Send to
 review**… If the app doesn't have that action yet, pressing the button adds it. `fastlane-gui stores my-app` says the same
-in the terminal. Google doesn't say since when a version is there, nor whether it is still reviewing it, so the panel only
-knows the dates of what went out from it.
+in the terminal. Google says which ones it is reviewing and which ones it turned down, but not since when a version is
+there, so the panel only knows the dates of what went out from it.
 
 These are the actions behind those buttons. They can also be added from **Configure → Add more actions**, or with
 `fastlane-gui edit my-app --add google-play-production,google-play-rollout`:
@@ -474,9 +474,10 @@ A panel that launches commands on your Mac deserves care. This is how it is made
 - **It starts closed to the network.** It only answers to your Mac until you open it with `fastlane-gui phone`, or install
   it with `--lan`.
 - **What reaches everyone always needs a person.** An action marked for everyone and asked from a command waits for your
-  yes, in the page or at the keyboard. The yes is to the code that you had in front: right before it starts your Mac looks
-  again, and with another commit, or other files without one, it waits for another yes. Only a person takes that mark away
-  from an action. It is a brake against slips, not against whoever already controls your Mac.
+  yes, in the page or at the keyboard. The yes is to the code that you had in front, or to the version of the store: right
+  before it starts your Mac looks again, and with another commit, other files without one, or another version there, it
+  waits for another yes. Only a person takes that mark away from an action. It is a brake against slips, not against
+  whoever already controls your Mac.
 - **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to
   the panel through a file that only you can open.
 - **Sessions** go in a header and not in a cookie, because cookies are shared between all the ports of an address. They

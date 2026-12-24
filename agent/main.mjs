@@ -12,8 +12,8 @@ import { DefinitionError, trimDefinition } from '../shared/definition.mjs';
 import { LANGUAGES, setLanguage, setMachine, t } from '../shared/i18n.mjs';
 import { isStill, runsOf } from '../shared/going.mjs';
 import { NOTES_LIMIT, RECIPES } from '../shared/recipes.mjs';
+import { accountFor, cleanStores, FRESH, isMoving, isOfNow, onlyVersion, peopleHave, takesAnother } from '../shared/stores.mjs';
 import { reachOf } from '../shared/tasks.mjs';
-import { accountFor, cleanStores, FRESH, isMoving, peopleHave } from '../shared/stores.mjs';
 import { Accounts } from './accounts.mjs';
 import { Apps } from './apps.mjs';
 import { changesOf, listOf } from './changes.mjs';
@@ -87,7 +87,7 @@ export class Agent {
     this.system = systemApp(base);
     this.reader = new Reader();
     this.toolbox = null;
-    this.listings = new Listings({ base, apps: this.apps, accounts: this.accounts, busy: (id) => [...this.runs.values()].some((run) => run.info?.app === id && run.info.stage === 'running') });
+    this.listings = new Listings({ base, apps: this.apps, accounts: this.accounts, busy: (id) => this.busy(id), look: (id, work) => this.lookAtPlay(id, work) });
     this.stores = new Map();
     /** The drafts of Google Play that are open now only to look, by the identifier of their app. */
     this.drafts = new Map();
@@ -381,11 +381,14 @@ export class Agent {
       // its server is seen before it starts, and not while it is being built. Without the server, it is what this Mac had.
       const agreed = action.audience === 'everyone' ? asked.asked?.agreed?.git ?? null : null;
       if (action.audience === 'everyone' && asked.asked?.runs && asked.asked.runs !== runsOf(action)) throw new Error('What it runs was changed after it was asked. Ask for it again');
+      // And of what takes a version further in a store, that version.
+      const goes = action.audience === 'everyone' ? onlyVersion(asked.asked?.agreed?.goes) : null;
+      if (goes && (await this.isAnother(app, action, asked.inputs, goes))) return await this.giveBack(asked.id, tracked);
       if (agreed && this.last(app.id).server && asked.inputs?.branch?.startsWith('refs/remotes/origin/')) await fetchBranches(expand(app.folder), asked.inputs.branch).catch(() => {});
       // Checked here again: what runs on this Mac is decided on this Mac.
       const listing = RECIPES[action.recipe]?.listing ? await this.listings.take(this.client, asked.id, app, action.platform, tracked.dir) : null;
       const plan = await planRun({
-        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing, exact: Boolean(agreed),
+        app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing, exact: Boolean(agreed), goes,
       });
       if (!isStill(agreed, plan.git ?? headFromFiles(expand(app.folder)))) return await this.giveBack(asked.id, tracked);
       if (plan.own) this.remember(app.id, { ran: true }, app.folder);
@@ -398,6 +401,15 @@ export class Agent {
       await this.client.post(`/agent/runs/${asked.id}/started`, { startedAt: Date.now(), command: '—', phases: [] });
       await this.client.post(`/agent/runs/${asked.id}/finish`, { status: 'failed', logSize: 0, error: error.message, endedAt: Date.now() });
     }
+  }
+
+  /**
+   * Whether the store has now another version for a step than the one that somebody said yes to. A job can wait for hours in the
+   * queue, and meanwhile anybody gives another one to the testers. Its lane looks at it again, for what comes from here to there.
+   */
+  async isAnother(app, { recipe, platform }, inputs, goes) {
+    const said = await this.inStore(app, platform, { ofNow: true }).catch(() => null);
+    return takesAnother(cleanStores({ [platform]: said }), recipe, inputs, goes);
   }
 
   /** What was going out isn't what somebody said yes to: nothing starts, and it waits for another yes with how it is now. */
@@ -515,17 +527,18 @@ export class Agent {
 
   /**
    * What the store of a platform says of an app, or null when nobody can ask it. It is remembered for a while: where each
-   * version is, and which one people have, come out of the same answer.
+   * version is, and which one people have, come out of the same answer. With `ofNow` it is for the job that is about to start,
+   * and what was asked for its yes a moment ago is still good.
    */
-  async inStore(app, platform, { again = false } = {}) {
+  async inStore(app, platform, { again = false, ofNow = false } = {}) {
     const id = app.packages[platform];
     if (!id) return null;
     const account = accountFor(this.accounts.all(), app.setup, platform);
     const key = [platform, id, account?.id].join(' ');
     const known = this.stores.get(key);
-    if (known && (known.asking || (!again && Date.now() - known.at < known.lasts))) return known.said;
+    if (known && (known.asking || (!again && Date.now() - known.at < known.lasts && (!ofNow || isOfNow({ askedAt: known.at }))))) return known.said;
     // To ask Google Play a draft is opened, and there is one at a time: the one of a release that is going comes first.
-    if (platform === 'android' && this.busy(app.id)) return known?.said ?? null;
+    if (platform === 'android' && !ofNow && this.busy(app.id)) return known?.said ?? null;
     const ask = () => this.askStore(platform, id, account && { ...account, key: expand(account.key) });
     const said = platform === 'android' ? this.lookAtPlay(id, ask) : ask();
     const entry = { said, asking: true, at: Date.now(), lasts: 60_000 };

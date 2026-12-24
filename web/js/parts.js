@@ -2,6 +2,7 @@
 // The question before running something is in ask.js.
 
 import { askedWith, bytes, clock, duration, isActive, nextVersion, PLATFORM, STATUS, versionOf, when } from '../shared/format.mjs';
+import { firstOf } from '../shared/going.mjs';
 import { api } from './api.js';
 import { allowButton, approvalFacts } from './approval.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
@@ -107,8 +108,8 @@ async function cancelRun(run) {
 /** Why a queued run hasn't started. */
 export function waitingFor(run) {
   if (!S.agent.online) return "Starts when your Mac connects, if it's back within 12h";
-  const ahead = S.active.find((r) => r.status === 'running' && r.place === 'mac' && r.id !== run.id);
-  if (run.place === 'mac' && ahead) return `Waiting for “${ahead.label}” in ${appOf(ahead.app)?.name ?? ahead.app} to finish`;
+  const ahead = firstOf({ id: run.id, place: run.place, stores: run.asked?.stores }, S.active.filter((one) => one.status === 'running'));
+  if (ahead) return `Waiting for “${ahead.label}” in ${appOf(ahead.app)?.name ?? ahead.app} to finish`;
   return 'Starting…';
 }
 

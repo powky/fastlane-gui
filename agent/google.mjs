@@ -28,7 +28,8 @@ const drafts = new Map();
  *
  *   await withDraft('com.example.app', '/…/key.json', async ({ get }) => (await get('tracks')).tracks)
  *
- * `get(path, params)` asks for something of the draft, like `tracks`, `listings` or `listings/es-419/phoneScreenshots`.
+ * `get(path, params)` asks for something of the draft, like `tracks`, `listings` or `listings/es-419/phoneScreenshots`, and
+ * `see(path)` for something of the app as it is, which needs none: `tracks/production/releases`.
  */
 export function withDraft(id, keyFile, work) {
   const turn = (drafts.get(id) ?? Promise.resolve()).catch(() => {}).then(() => openDraft(id, keyFile, work));
@@ -41,8 +42,9 @@ async function openDraft(id, keyFile, work) {
   const edits = `${API}/${encodeURIComponent(id)}/edits`;
   const { id: draft } = await ask(edits, { method: 'POST', headers });
   const get = (path, params = {}) => ask(`${edits}/${draft}/${path}${Object.keys(params).length ? `?${new URLSearchParams(params)}` : ''}`, { headers });
+  const see = (path) => ask(`${API}/${encodeURIComponent(id)}/${path}`, { headers });
   try {
-    return await work({ get });
+    return await work({ get, see });
   } finally {
     await ask(`${edits}/${draft}`, { method: 'DELETE', headers }).catch(() => {});
   }

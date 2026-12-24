@@ -3,13 +3,13 @@
 import { t } from '../shared/i18n.mjs';
 import { when } from '../shared/format.mjs';
 import { STORE } from '../shared/notes.mjs';
-import { isEmpty, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { isEmpty, isOfNow, isStep, pathOf, sinceWhen, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { apps, client, loadState, theApp } from './panel.mjs';
 import { answer, bold, dim, fail, json, MARK, only, parse, say, warn, yellow } from './text.mjs';
 
 const PLATFORMS = ['android', 'ios'];
 /** Both of them are asked step by step, and the Mac may have a slow network. */
-const ASKING = { timeout: 125_000 };
+export const ASKING = { timeout: 125_000 };
 const MARKS = { good: MARK.ok, live: MARK.running, wait: MARK.waiting, bad: MARK.failed, here: '●', quiet: MARK.queued };
 
 const nameOf = ({ name, own, device }) => `${t(name)}${own ? `: ${own}` : ''}${device ? ` (${t(device)})` : ''}`;
@@ -47,14 +47,18 @@ function show(app, platform, said, path, email) {
   }
 }
 
-/** What the stores say of a step, for whoever has to say yes to it: [[label, text]…]. What is old is asked again first. */
+/**
+ * What the stores say of a step, for whoever has to say yes to it: [[label, text]…]. They are asked first, and what they
+ * answer stays with the app: the yes is to that.
+ */
 export async function storeFactsOf(run) {
   const app = apps.get(run.app);
-  const recipe = app?.actions.find((one) => one.id === run.action)?.recipe;
-  if (!Object.values(STEPS).flat().includes(recipe)) return [];
-  const old = Date.now() - (app.stores.askedAt ?? 0) > app.stores.lasts;
-  const stores = old ? await client.post(`/api/apps/${app.id}/stores`, {}, ASKING).catch(() => app.stores) : app.stores;
-  return stepFacts(stores, recipe, run.inputs);
+  const action = app?.actions.find((one) => one.id === run.action);
+  if (!isStep(action)) return [];
+  const route = `/api/apps/${app.id}/stores`;
+  // When nobody can ask them now, the panel still has what they said last, and why not.
+  if (!isOfNow(app.stores)) app.stores = await client.post(route, {}, ASKING).catch(() => client.get(route)).catch(() => app.stores);
+  return stepFacts(app.stores, action.recipe, run.inputs);
 }
 
 export const STORES = {

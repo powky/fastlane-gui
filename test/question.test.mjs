@@ -13,12 +13,13 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { checkDefinition, inputsFor } from '../shared/definition.mjs';
-import { aheadOf, approvalOf, factsBefore, lookAgain, movedOf, sentenceOf, stampOf } from '../shared/going.mjs';
+import { aheadOf, approvalOf, factsBefore, firstOf, lookAgain, movedOf, sentenceOf, stampOf } from '../shared/going.mjs';
 import { setLanguage, written } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { writtenElsewhere } from '../shared/notes.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
+import { talksTo } from '../shared/stores.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -394,7 +395,7 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   const { facts, moved, seen } = approvalOf(run, await appNow('trail'));
   assert.deepEqual([facts.map((one) => `${one.id}: ${one.lines.map(written)}`), moved, seen], [[
     'what: The newest version in internal testing goes out on Google Play for 25% of the people who have the app, once Google reviews it: usually in hours, sometimes in days.', 'notes: Trails without signal',
-  ], [], { code: '', runs: 'fastlane android google_play_production' }], 'the version of the folder is not the one that goes out');
+  ], [], { code: '', runs: 'fastlane android google_play_production', version: '' }], 'the version of the folder is not the one that goes out');
   commit('fix: something else');
   const key = path.join(box, 'play.json');
   fs.renameSync(key, `${key}.away`);
@@ -402,6 +403,9 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   assert.equal(early.status, 409);
   assert.match(early.body.error, /“Google Play” is missing/);
   fs.renameSync(`${key}.away`, key);
+  // What is in front is a version of the store, and here nobody can ask for it: a yes to one that isn't there doesn't count.
+  const other = await call('POST', `/api/runs/${run.id}/approve`, { seen: { ...seen, version: '2.3.0 (57)' } });
+  assert.deepEqual([other.status, other.body.changed, /isn't known which version/.test(other.body.error)], [409, true, true]);
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen })).status, 200, 'the commit that came after it is nothing to it');
   await finished(run.id);
 
@@ -421,6 +425,25 @@ test('what goes first on the Mac is said: until then the folder can change', () 
   assert.equal(said({ place: 'mac', takes: true }), '“Slow” in Trail goes first. This starts when it ends, with your folder as it is then.');
   assert.equal(said({ place: 'mac', takes: false }), '“Slow” in Trail goes first. This starts when it ends.');
   assert.deepEqual([said({ place: 'mac-light', takes: true }), said({ id: 'a', place: 'mac', takes: true })], [null, null]);
+});
+
+test('and so is what goes first in a store, whatever it does there', () => {
+  // A build for the testers, that is going, and one that nobody has allowed yet.
+  const [play, connect, other] = ['android com.example.trail', 'ios com.example.trail', 'android com.example.orchard'];
+  const active = [{ id: 'a', app: 'trail', label: 'Closed testing', place: 'mac', status: 'running', asked: { stores: [play] } }, { id: 'b', app: 'trail', label: 'Later', place: 'mac-light', status: 'waiting', asked: { stores: [connect] } }];
+  const first = (stores, id = null) => firstOf({ id, place: 'mac-light', stores }, active)?.id ?? null;
+  assert.deepEqual([first([play]), first([play, connect]), first([connect]), first([other]), first([]), first(undefined), first([play], 'a')], ['a', 'a', null, null, null, null, null]);
+  // One that is still in the queue goes first only if it was there before.
+  const [mine, queued] = [{ id: 'm', app: 'trail', place: 'mac-light', status: 'waiting', asked: { stores: [play] } }, { ...active[0], status: 'queued' }];
+  const before = (list, id = 'm') => firstOf({ id, place: 'mac-light', stores: [play] }, list)?.id ?? null;
+  assert.deepEqual([before([queued, mine]), before([mine, queued]), before([queued], null)], ['a', null, 'a']);
+  assert.equal(written(aheadOf({ place: 'mac-light', stores: [play], takes: false }, active, () => 'Trail')), '“Closed testing” in Trail goes first. This starts when it ends.');
+  // The same app can be twice in the panel, from two folders. Without the ready-made one, a lane that publishes can be for both stores.
+  const talks = (action, app = { id: 'trail', packages: { android: 'com.example.trail', ios: 'com.example.trail' } }) => talksTo(app, action);
+  for (const recipe of ['google-play', 'google-play-listing', 'google-play-status', 'google-play-rollout']) assert.deepEqual(talks({ recipe }), [play], recipe);
+  for (const recipe of ['testflight', 'app-store-release', 'app-store-listing']) assert.deepEqual(talks({ recipe }), [connect], recipe);
+  for (const action of [{ recipe: 'android-build' }, { recipe: 'ios-build' }, { recipe: 'apple-device' }, { group: 'checks' }]) assert.deepEqual(talks(action), [], JSON.stringify(action));
+  assert.deepEqual([talks({ group: 'release' }), talks({ group: 'release', platform: 'ios' }), talks({ group: 'release', platform: 'both' }, { id: 'x', packages: {} })], [[play, connect], [connect], ['android x', 'ios x']]);
 });
 
 test('at the terminal a person reads the same before saying yes, and reads it again if it changes meanwhile', { skip: !HAS_TERMINAL && 'there is no terminal here' }, async () => {

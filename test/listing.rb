@@ -95,13 +95,15 @@ module Supply
       CALLS << "commit #{changes_in_review_behavior} #{changes_not_sent_for_review}".strip
       raise GoogleError.new("FAILED_PRECONDITION", '{"error":{"message":"You already have changes in review. Cancel this review or wait"}}') if GOOGLE["reviewing"]
       raise GoogleError.new("badRequest: Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true") if GOOGLE["by_hand"] && !changes_not_sent_for_review
+      raise GoogleError.new("Invalid request", '{"error":{"message":"This edit has already been successfully committed, please create a new Edit."}}') if GOOGLE.delete("late") && GOOGLE.merge!(JSON.parse(JSON.generate(DRAFT)))
+      raise GoogleError.new("Invalid request", JSON.generate("error" => { "message" => GOOGLE["declares"] })) if GOOGLE["declares"]
       raise "another app: #{app} #{id}" unless app == "com.example.trail"
       GOOGLE.merge!(JSON.parse(JSON.generate(DRAFT)))
     end
   end
 
   class Client
-    attr_reader :current_edit
+    attr_accessor :current_edit, :current_package_name
 
     def self.make_from_config
       new
@@ -119,11 +121,13 @@ module Supply
       raise GoogleError.new("Google Api Error: PERMISSION_DENIED: The caller does not have permission") if GOOGLE["closed"]
       raise "another app" unless package_name == Supply.config[:package_name]
       DRAFT.replace(JSON.parse(JSON.generate(GOOGLE)))
-      @current_edit = Edit.new("draft")
+      @current_edit, @current_package_name = Edit.new("draft"), package_name
     end
 
     def abort_current_edit
+      raise "there is no draft" unless current_edit
       CALLS << "abort"
+      @current_edit = nil
     end
 
     def listing_for_language(language)
@@ -166,7 +170,11 @@ module Spaceship
       end
 
       def change(attributes)
-        raise StandardError, "An exception has occurred for locale: en-US.\nError: This request is forbidden for security reasons - The API key in use does not allow this request" if APPLE[:closed]
+        raise StandardError, "An exception has occurred for locale: en-US.\nError: This request is forbidden for security reasons - #{APPLE[:closed]}" if APPLE[:closed]
+        raise StandardError, "An exception has occurred for locale: #{locale}.\nError: The field '#{attributes.keys.first}' can not be modified in the current state" if APPLE[:locked]&.include?(self)
+        # 409 ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS
+        odd = attributes.values.compact.join[/\p{Emoji_Presentation}/]
+        raise StandardError, "An exception has occurred for locale: #{locale}.\nError: An attribute value has invalid characters. - Description can't contain the following character(s): #{odd}." if odd
         names = { "privacyPolicyUrl" => "privacy_policy_url", "promotionalText" => "promotional_text", "supportUrl" => "support_url", "marketingUrl" => "marketing_url" }
         attributes.each { |name, value| send("#{names.fetch(name, name)}=", value) }
         CALLS << "#{self.class.name.split('::').last.downcase} #{locale}: #{attributes.keys.join(' ')}"
@@ -318,7 +326,7 @@ FileUtils.mkdir_p(File.join(BOX, "listing"))
 
 # Runs a lane with those changes, and returns what it said when it failed. `texts` are { language => { field => [before, after] } } and
 # `pictures` { language => { kind => [before, after, { key => what is in its file }] } }.
-def publish(platform, texts: {}, pictures: {}, version: nil, added: [])
+def publish(platform, texts: {}, pictures: {}, version: nil, added: [], language: "en")
   FileUtils.rm_rf(File.join(BOX, "listing"))
   root = File.join(BOX, "listing", platform == "android" ? "metadata/android" : "metadata")
   languages = (texts.keys | pictures.keys).map do |language|
@@ -340,7 +348,7 @@ def publish(platform, texts: {}, pictures: {}, version: nil, added: [])
   end
   FileUtils.mkdir_p(File.join(BOX, "listing"))
   File.write(File.join(BOX, "listing/changes.json"), JSON.generate("app" => "com.example.trail", "version" => version, "notes" => [], "languages" => languages))
-  @settings = { "language" => "en", "listing" => File.join(BOX, "listing"), "result" => File.join(BOX, "result.json"), "google" => { "key" => File.join(BOX, "key") }, "apple" => { "keyId" => "A", "issuerId" => "B", "key" => File.join(BOX, "key") } }
+  @settings = { "language" => language, "listing" => File.join(BOX, "listing"), "result" => File.join(BOX, "result.json"), "google" => { "key" => File.join(BOX, "key") }, "apple" => { "keyId" => "A", "issuerId" => "B", "key" => File.join(BOX, "key") } }
   @listing_changes = nil
   CALLS.clear
   SAID.clear
@@ -408,6 +416,22 @@ check("when it has to be sent for review by hand, it says it", trouble.nil? && G
 google!("closed" => true)
 check("without the permission, it says which one it needs", publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } }).to_s.include?("Manage store presence"))
 
+google!("closed" => true)
+check("and it is called like in Play Console: support.google.com/googleplay/android-developer/answer/9844686?hl=es-419", publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } }, language: "es").to_s.include?("«Administrar la presencia en Play Store»"))
+
+# https://github.com/fastlane/fastlane/issues/29551
+google!("declares" => "This release includes the com.google.android.gms.permission.AD_ID permission but your declaration on Play Console says your app doesn't use advertising ID. You must update your advertising ID declaration.")
+trouble = publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } })
+check("a permission of the app isn't one of the account", trouble.to_s.include?("advertising ID") && !trouble.to_s.include?("Manage store presence"))
+# «Managed publishing holds back the vast majority of changes», and «Store listing changes» are among its examples:
+# https://support.google.com/googleplay/android-developer/answer/9859654
+google!
+publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } })
+check("it says that Google reviews it before anybody sees it", SAID.last == "Google Play has it, and people see it once it is reviewed: it can take a few hours, or up to 7 days" && SAID.any? { |line| line.include?("With managed publishing on, it also waits for you") })
+google!("late" => true)
+trouble = publish("android", texts: { "en-US" => { "title" => ["Trail", "Trail: maps"] } })
+check("what did go out isn't told as a failure when its answer gets lost", trouble.nil? && GOOGLE["texts"]["en-US"]["title"] == "Trail: maps" && SAID.last.start_with?("Google Play has it"))
+
 KIND = "APP_IPHONE_67".freeze
 W, X, Y = %w[w x y].map { |text| sum_of(text) }
 def apple!(state: "PREPARE_FOR_SUBMISSION")
@@ -446,8 +470,26 @@ trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" 
 check("a version that is no longer open isn't touched", trouble.to_s.include?("Version 2.4.0 of the App Store can no longer be changed") && CALLS.empty?)
 
 apple!
-APPLE[:closed] = true
+APPLE[:closed] = "The API key in use does not allow this request"
 check("without the right role, it says which one the key needs", publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] } }).to_s.include?("App Manager"))
+
+apple!
+APPLE[:closed] = "Team ID: 'AB12CD34EF' is not associated with an active membership. To check your teams membership status, sign in your account on the developer website."
+trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] } })
+check("a membership that ended isn't a role that is missing", trouble.to_s.start_with?("The membership of that team in the Apple Developer Program isn't active") && !trouble.to_s.include?("App Manager"))
+
+# The name is of the whole app, so another system that is being reviewed closes it. Its states are the ones of AppInfo.
+apple!
+APPLE[:infos].last.state = "IN_REVIEW"
+APPLE[:locked] = APPLE[:infos].last.names
+trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."], "subtitle" => ["Maps", "Trails"] } })
+check("when the name can't change now, it is known before the first change", trouble.to_s.include?("none of another system of this app in review. Nothing was published.") && page_of("2.4.0", "en-US").description == "Walk." && CALLS.empty?)
+trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] } })
+check("and what isn't of the name goes out all the same", trouble.nil? && page_of("2.4.0", "en-US").description == "Run.")
+
+apple!
+trouble = publish("ios", version: next_one, texts: { "en-US" => { "description" => ["Walk.", "Run."] }, "es-MX" => { "description" => ["Walk.", "Camina \u{1F97E}"] } })
+check("what the App Store doesn't take in a text is said with its language, and not with an error of fastlane", trouble.to_s.start_with?("App Store Connect didn't take the text in es-MX. It says: An attribute value has invalid characters. ") && trouble.to_s.end_with?("Change it, and launch this again."))
 
 apple!
 page_of("2.4.0", "es-MX").keywords = "other"
@@ -461,13 +503,42 @@ check("the ones of the other language keep their order, whatever they are called
 
 apple!
 trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [[W, X, "id:en-US-2"], [W, sum_of("wrong")], { sum_of("wrong") => "wrong" }] } })
-check("when Apple turns one down, what was there is still there", trouble.to_s.include?("IMAGE_INCORRECT_DIMENSIONS") && prints_of("en-US") == [W, X, "en-US-2"])
+check("when Apple turns one down, what was there is still there", trouble.to_s.include?("IMAGE_INCORRECT_DIMENSIONS. What there was stays as it was.") && prints_of("en-US") == [W, X, "en-US-2"])
 
 apple!
 page_of("2.4.0", "en-US").sets.first.app_screenshots = 10.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
 all = 10.times.map { |i| sum_of("s#{i}") }
 trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [all, [*all.drop(2), Y], { Y => "y" }] } })
 check("with ten of them there is only room for the new one after taking one out", trouble.nil? && prints_of("en-US") == [*all.drop(2), Y] && CALLS == ["delete s0", "upload 8.png", "delete s1"])
+
+apple!
+page_of("2.4.0", "en-US").sets.first.app_screenshots = 10.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
+files = [*9.times.map { |i| "new #{i}" }, "wrong"].to_h { |text| [sum_of(text), text] }
+trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [all, files.keys, files] } })
+check("with ten of them, one that Apple turns down doesn't leave that device without any", trouble.to_s.include?("IMAGE_INCORRECT_DIMENSIONS. There was no room for it next to the ones of before, so one of those is gone, and the rest stay.") && prints_of("en-US") == files.keys.first(9))
+files = ["wrong", *9.times.map { |i| "new #{i}" }].to_h { |text| [sum_of(text), text] }
+apple!
+page_of("2.4.0", "en-US").sets.first.app_screenshots = 10.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
+publish("ios", version: next_one, pictures: { "en-US" => { KIND => [all, files.keys, files] } })
+check("and when it is the first one, only one of before is gone", prints_of("en-US") == all.drop(1))
+
+apple!
+page_of("2.4.0", "en-US").sets.first.app_screenshots = 8.times.map { |i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", sum_of("s#{i}")) }
+eight, four = 8.times.map { |i| sum_of("s#{i}") }, 4.times.map { |i| "new #{i}" }.to_h { |text| [sum_of(text), text] }
+trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [eight, [*four.keys, *eight.drop(4)], four] } })
+check("the ones that fit go up together, and the rest one by one", trouble.nil? && prints_of("en-US") == [*four.keys, *eight.drop(4)] && CALLS == ["upload 0.png", "upload 1.png", "delete s0", "upload 2.png", "delete s1", "upload 3.png", "delete s2", "delete s3", "reorder en-US #{KIND}"])
+
+# deliver leaves some of them there twice, up to filling the ten: https://github.com/fastlane/fastlane/issues/30159
+apple!
+page_of("2.4.0", "en-US").sets.first.app_screenshots = [W, W, X].each_with_index.map { |print, i| Spaceship::ConnectAPI::Shot.new("s#{i}", "s#{i}.png", print) }
+trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [[W, W, X], [W, X], {}] } })
+check("one that is there twice can stay only once", trouble.nil? && prints_of("en-US") == [W, X])
+
+# With another system in the same app, its name can be in a language that this version doesn't have.
+apple!
+APPLE[:infos].last.names << Spaceship::ConnectAPI::Name.new(locale: "fr-FR", name: "Sentier")
+trouble = publish("ios", version: next_one, pictures: { "fr-FR" => { KIND => [[], [Y], { Y => "y" }] } })
+check("a language that only the name has gets its screenshots", trouble.nil? && prints_of("fr-FR") == [Y])
 
 apple!
 trouble = publish("ios", version: next_one, pictures: { "en-US" => { KIND => [[W, X, "id:en-US-2"], [], {}], "APP_IPAD_PRO_3GEN_129" => [[], [Y], { Y => "y" }] } })

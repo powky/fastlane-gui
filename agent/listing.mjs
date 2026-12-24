@@ -52,7 +52,7 @@ const stateOf = (one) => one.attributes.appVersionState ?? one.attributes.state;
 
 /**
  * What the App Store has, of the version that can be edited, or of the one for sale when there is none. The same as
- * readGooglePlay, and its `version` is { name, state, live }.
+ * readGooglePlay, and its `version` is { name, state, live, named }: `named` says whether the name of the app can change now.
  */
 export async function readAppStore(id, account) {
   const store = appStore(account);
@@ -67,6 +67,8 @@ export async function readAppStore(id, account) {
   const shown = open ?? live ?? all[0];
   const isLive = (one) => ['READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_INFO'].includes(stateOf(one));
   const info = infos.find((one) => isLive(one) === (shown === live)) ?? infos[0];
+  // The same ones as in recipes/fastlane/Listing.
+  const named = infos.some((one) => !isLive(one) && !['IN_REVIEW', 'PENDING_RELEASE'].includes(stateOf(one)));
 
   const [ofVersion, ofApp] = await Promise.all([
     shown ? store.all(`/v1/appStoreVersions/${shown.id}/appStoreVersionLocalizations`, { 'fields[appStoreVersionLocalizations]': 'locale,description,keywords,promotionalText,supportUrl,marketingUrl', limit: '200' }) : { data: [] },
@@ -94,7 +96,7 @@ export async function readAppStore(id, account) {
       if (list.length) languages[locale].pictures[set.attributes.screenshotDisplayType] = list;
     }
   });
-  return { language: app.language, version: shown ? { name: shown.attributes.versionString, state: stateOf(shown), live: live?.attributes.versionString ?? null } : null, languages };
+  return { language: app.language, version: shown ? { name: shown.attributes.versionString, state: stateOf(shown), live: live?.attributes.versionString ?? null, named } : null, languages };
 }
 
 /** Where a picture is at that size. The address is the one that the store gave, with the way that each one has to ask for less. */
@@ -135,9 +137,9 @@ function explained(error, platform, id) {
 }
 
 export class Listings {
-  /** `busy` says whether something of an app is going out now. */
-  constructor({ base, apps, accounts, busy }) {
-    Object.assign(this, { folder: path.join(base, 'listings'), apps, accounts, busy });
+  /** `busy` says whether something of an app is going out now, and `look` waits for the turn of a draft of Google Play. */
+  constructor({ base, apps, accounts, busy, look = (id, work) => work() }) {
+    Object.assign(this, { folder: path.join(base, 'listings'), apps, accounts, busy, look });
   }
 
   file(id, platform) {
@@ -165,9 +167,13 @@ export class Listings {
     const name = app.packages[platform];
     const account = accountFor(this.accounts.all(), app.setup, platform);
     if (!name || !account) throw new DefinitionError(`This app has no account of ${STORE[platform]} connected`);
-    // To ask Google Play a draft is opened, and there is one at a time: the one of what is going out comes first.
-    if (platform === 'android' && this.busy(id)) throw new DefinitionError('Something of this app is going out now. Read it again when it ends');
-    const there = await (platform === 'android' ? readGooglePlay(name, expand(account.key)) : readAppStore(name, { ...account, key: expand(account.key) })).catch((error) => {
+    // To ask Google Play a draft is opened, and there is one at a time: the one of what is going out comes first. Something can
+    // have started while this waited for its turn.
+    const inTurn = () => {
+      if (this.busy(id)) throw new DefinitionError('Something of this app is going out now. Read it again when it ends');
+      return readGooglePlay(name, expand(account.key));
+    };
+    const there = await (platform === 'android' ? this.look(name, async () => inTurn()) : readAppStore(name, { ...account, key: expand(account.key) })).catch((error) => {
       throw explained(error, platform, name);
     });
     writeFile(this.file(id, platform), JSON.stringify(there));

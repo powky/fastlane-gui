@@ -21,6 +21,9 @@ const APPLE = {
   APP_IPHONE_61: { ...device('iPhone 6.3″', '18 Pro, 17, 16, 15, 14 Pro', [1206, 2622], [1179, 2556]), help: 'Apple asks for at least one of this size.' },
   APP_IPHONE_67: { ...device('iPhone 6.9″', '18 Pro Max, Air, 16 Plus', [1320, 2868], [1290, 2796], [1260, 2736]), help: SCALED },
   APP_IPAD_PRO_3GEN_129: { ...device('iPad 13″', 'Pro, Air', [2064, 2752], [2048, 2732]), help: 'Apple asks for them when the app runs on iPad.' },
+  // One set for its two screens, as fastlane sends them since 2.241.1: https://github.com/fastlane/fastlane/pull/30444. The
+  // ones from before don't know its name, but their client takes it as it comes.
+  APP_IPHONE_DUO: { ...device('iPhone Duo', 'closed and open', [1398, 2034], [2007, 2853]), help: 'From April 2027, Apple asks for them when the app is built with iOS 27.1 or later.' },
   APP_IPHONE_65: device('iPhone 6.5″', '14 Plus, 13 Pro Max, 11', [1284, 2778], [1242, 2688]),
   APP_IPHONE_58: device('iPhone 6.1″', '17e, 14, 13, 12, X', [1170, 2532], [1125, 2436], [1080, 2340]),
   APP_IPHONE_55: device('iPhone 5.5″', '8 Plus, 7 Plus', [1242, 2208]),
@@ -63,7 +66,8 @@ export const LISTING = {
       tvScreenshots: { label: 'TV', most: 8, sides: [320, 3840], weight: 8 * MB, rare: true },
       tvBanner: { label: 'TV banner', most: 1, exact: [[1280, 720]], fixed: true, rare: true },
     },
-    languages: 'en-US/es-419/es-ES/es-US/pt-BR/pt-PT/fr-FR/fr-CA/de-DE/it-IT/en-GB/en-AU/en-CA/en-IN/en-SG/en-ZA/af/am/ar/az-AZ/be/bg/bn-BD/ca/cs-CZ/da-DK/el-GR/et/eu-ES/fa/fi-FI/fil/gl-ES/hi-IN/hr/hu-HU/hy-AM/id/is-IS/iw-IL/ja-JP/ka-GE/km-KH/kn-IN/ko-KR/ky-KG/lo-LA/lt/lv/mk-MK/ml-IN/mn-MN/mr-IN/ms/ms-MY/my-MM/ne-NP/nl-NL/no-NO/pl-PL/rm/ro/ru-RU/si-LK/sk/sl/sr/sv-SE/sw/ta-IN/te-IN/th/tr-TR/uk/vi/zh-CN/zh-HK/zh-TW/zu'.split('/'),
+    // https://support.google.com/googleplay/android-developer/answer/9844778
+    languages: 'en-US/es-419/es-ES/es-US/pt-BR/pt-PT/fr-FR/fr-CA/de-DE/it-IT/en-GB/en-AU/en-CA/en-IN/en-SG/en-ZA/af/am/ar/az-AZ/be/bg/bn-BD/ca/cs-CZ/da-DK/el-GR/et/eu-ES/fa/fa-AE/fa-AF/fa-IR/fi-FI/fil/gl-ES/gu/hi-IN/hr/hu-HU/hy-AM/id/is-IS/iw-IL/ja-JP/ka-GE/kk/km-KH/kn-IN/ko-KR/ky-KG/lo-LA/lt/lv/mk-MK/ml-IN/mn-MN/mr-IN/ms/ms-MY/my-MM/ne-NP/nl-NL/no-NO/pa/pl-PL/rm/ro/ru-RU/si-LK/sk/sl/sq/sr/sv-SE/sw/ta-IN/te-IN/th/tr-TR/uk/ur/vi/zh-CN/zh-HK/zh-TW/zu'.split('/'),
   },
   ios: {
     action: 'app-store-listing',
@@ -79,7 +83,7 @@ export const LISTING = {
     },
     pictures: {
       ...Object.fromEntries(Object.entries(APPLE).map(([kind, one], i) => [kind, { ...one, rare: i >= MAIN }])),
-      ...Object.fromEntries(Object.entries(APPLE).filter(([kind]) => !kind.includes('WATCH')).map(([kind, one]) => [`IMESSAGE_${kind}`, { ...one, label: `iMessage, ${one.label}`, rare: true }])),
+      ...Object.fromEntries(Object.entries(APPLE).filter(([kind]) => !/WATCH|DUO/.test(kind)).map(([kind, one]) => [`IMESSAGE_${kind}`, { ...one, label: `iMessage, ${one.label}`, rare: true }])),
     },
     languages: 'en-US/es-MX/es-ES/pt-BR/pt-PT/fr-FR/fr-CA/de-DE/it/en-GB/en-AU/en-CA/ar-SA/bn-BD/ca/cs/da/el/fi/gu-IN/he/hi/hr/hu/id/ja/kn-IN/ko/ml-IN/mr-IN/ms/nl-NL/no/or-IN/pa-IN/pl/ro/ru/sk/sl-SI/sv/ta-IN/te-IN/th/tr/uk/ur-PK/vi/zh-Hans/zh-Hant'.split('/'),
   },
@@ -110,9 +114,12 @@ export function languagesSaid(codes) {
   return new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names.length > 4 ? [...names.slice(0, 3), t(`${names.length - 3} more languages`)] : names);
 }
 
-/** A text as it is kept: with the same line breaks everywhere, without what doesn't show, and in one line where the store has only one. */
+/**
+ * A text as it is kept: with the same line breaks everywhere, without what doesn't show, with each accent in its letter, which is
+ * how the App Store takes them, and in one line where the store has only one.
+ */
 export function tidy(field, text) {
-  const clean = String(text ?? '').replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]+/gu, '').trim();
+  const clean = String(text ?? '').replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]+/gu, '').normalize('NFC').trim();
   return field.lines ? clean : clean.replace(/\s*[\n\t]\s*/g, ' ');
 }
 
@@ -141,10 +148,17 @@ const LIVE = ['READY_FOR_DISTRIBUTION', 'PROCESSING_FOR_DISTRIBUTION'];
 /** `all`, `texts`, `always` (it is for sale: only what can always change) or `none` (it is being reviewed, or on its way out). */
 export const openOf = (state) => OPEN[state] ?? (LIVE.includes(state) ? 'always' : 'none');
 
+/**
+ * Whether the name of an app of the App Store, and what goes with it, can't change while the rest can: they are one for all of
+ * its systems, and another of them is in review.
+ */
+export const isNameLocked = (store) => store?.version?.named === false && ['all', 'texts'].includes(store.version.open);
+
 /** Whether a store takes a change of that field now. In the App Store most of them, and a new language, wait for a version that can be edited. */
 export function canGo(platform, store, field, added = false) {
   if (platform === 'android') return true;
   const open = store?.version?.open ?? 'none';
+  if (isNameLocked(store) && (added || LISTING.ios.texts[field]?.of === 'app')) return false;
   if (open === 'texts') return !isPicture(platform, field);
   return open === 'all' || (open === 'always' && !added && LISTING.ios.texts[field]?.always === true);
 }
@@ -217,6 +231,23 @@ export function picturesSaid(before, after) {
 const stop = (text) => ({ stops: true, text });
 const warn = (text) => ({ stops: false, text });
 
+/**
+ * What the App Store doesn't take in any text: «Description can't contain the following character(s): 🥾». With all that goes
+ * with an emoji, like the sign that makes one of a letter.
+ */
+const EMOJI = /[\u{1F000}-\u{1FBFF}\u{E0020}-\u{E007F}\u{FE0F}\u{20E3}]|\p{Emoji_Presentation}/gu;
+/** The emojis of a text that is for the App Store, to say which ones, or null when it has none. */
+export function emojisIn(text) {
+  const found = text.match(EMOJI);
+  // What only goes with one of them can't be seen on its own.
+  return found && [...new Set(found.filter((one) => !/[\u{FE0F}\u{20E3}\u{E0020}-\u{E007F}]/u.test(one)))].join(' ');
+}
+/**
+ * Signs drawn like them, and two that look like an apostrophe. It has turned down →, ★, ✕, ⌥ and ʻ for somebody, and nobody
+ * knows the whole list, so with these it only warns.
+ */
+const SIGN = /[\u02BB\u02BC\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF]/;
+
 const PRICE = /(?:[$€£¥]|\b(?:usd|eur|us\$|rd\$))\s?\d(?:[\d.,]*\d)?|\d(?:[\d.,]*\d)?\s?(?:[$€£¥]|(?:usd|eur|euros?|dollars?|d[oó]lares|pesos)\b)/i;
 const EXAMPLE = /lorem ipsum|\bplaceholder\b|\btext here\b|texto de (?:ejemplo|relleno|prueba)|(?:tu|escribe) (?:texto|descripci[oó]n) aqu[ií]/i;
 /** Notes for oneself. In capitals: in Spanish, «Todo:» is a word like any other. */
@@ -273,6 +304,11 @@ export function textProblems(platform, field, value, texts = {}) {
   const found = [];
   if (text.length > about.max) found.push(stop(`${STORE[platform]} takes up to ${about.max} characters`));
   if (about.min && text.length < about.min) found.push(stop(`${STORE[platform]} asks for at least ${about.min} characters`));
+  if (platform === 'ios') {
+    const emojis = emojisIn(text);
+    if (emojis !== null) found.push(stop(emojis ? `The App Store doesn't take emojis: ${emojis}` : "The App Store doesn't take emojis"));
+    else if (SIGN.test(text)) found.push(warn(`“${SIGN.exec(text)[0]}”: the App Store turns down some signs like this one`));
+  }
   if (field === 'keywords') found.push(...keywordRisks(text, texts));
   for (const [risk, where, say] of [...RISKS[platform], ...BOTH]) {
     // What is over its limit is already wrong, and some of these take longer and longer with it.

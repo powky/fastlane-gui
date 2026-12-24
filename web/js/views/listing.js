@@ -3,7 +3,7 @@
 
 import { when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
-import { BIGGEST, canGo, inStore, isPicture, kindFor, languageName, languagesOf, languageWord, LISTING, LONGEST, pictureIn, pictureProblems, sizesOf } from '../../shared/listing.mjs';
+import { BIGGEST, canGo, inStore, isNameLocked, isPicture, kindFor, languageName, languagesOf, languageWord, LISTING, LONGEST, pictureIn, pictureProblems, sizesOf } from '../../shared/listing.mjs';
 import { changeCount, STORE } from '../../shared/notes.mjs';
 import { ACCOUNT, accountFor } from '../../shared/stores.mjs';
 import { api } from '../api.js';
@@ -35,9 +35,10 @@ function refresh(el, says, make) {
 const problemList = (problems) => problems.map((one) => h('p', { class: one.stops ? 'bad' : 'wait' }, icon(one.stops ? 'cross' : 'hand'), h('span', {}, one.file && [h('b', {}, raw(one.file)), raw(': ')], one.text)));
 
 /** How the version of the App Store is, and what can be published with it: it is said before anybody writes. */
-function versionNote({ version }) {
-  if (!version) return 'The App Store has no version of this app yet. What you write stays here until there is one.';
-  const { name, state, open } = version;
+function versionNote(store) {
+  if (!store.version) return 'The App Store has no version of this app yet. What you write stays here until there is one.';
+  const { name, state, open } = store.version;
+  if (isNameLocked(store)) return `Another system of this app is in review. Until that ends, its name, its subtitle and its privacy policy can't change, and it takes no new language. The rest is saved in version ${name}.`;
   if (open === 'all') return `This is version ${name}, which isn't for sale yet. What you publish is saved in it, and people see it when it goes out.`;
   if (open === 'texts') return `Version ${name} is waiting for its review: its texts can change, and its screenshots can't until it ends.`;
   if (open === 'always') return `Version ${name} is for sale, and there is no other one to edit. Now only the promotional text can be published: the rest that you write stays here, and goes with the next version.`;
@@ -132,7 +133,7 @@ export function listingView([id]) {
         const later = !canGo(platform, store, field, inStore(platform, store, language, field) === null);
         const stops = problems.some((one) => one.stops);
         area.setAttribute('aria-invalid', String(stops));
-        drawMarks(marks, change, later);
+        drawMarks(marks, change, later, store);
         refresh(under, [problems, change?.stale && [change.before, change.after], !change], () => [
           change?.stale ? staleBox(field, change, about.label) : problemList(problems),
           !problems.length && !change && about.help && h('p', { class: 'sub' }, about.help),
@@ -142,7 +143,7 @@ export function listingView([id]) {
     };
   }
 
-  const drawMarks = (el, change, later) => refresh(el, [Boolean(change), later], () => [change && h('span', { class: 'tag' }, 'changed'), later && h('span', { class: 'tag' }, 'with the next version')]);
+  const drawMarks = (el, change, later, store) => refresh(el, [Boolean(change), later, isNameLocked(store)], () => [change && h('span', { class: 'tag' }, 'changed'), later && h('span', { class: 'tag' }, isNameLocked(store) ? 'after that review' : 'with the next version')]);
 
   /** One that has its own scroll, where whoever goes with the keyboard has to be able to get. */
   const isLong = (text) => text.length > 250 || text.split('\n').length > 8;
@@ -258,7 +259,7 @@ export function listingView([id]) {
         files.setAttribute('aria-label', `${t(word.textContent)}: ${t(about.label)}`);
         count.textContent = `${now.length}/${about.most}`;
         count.classList.toggle('bad', now.length > about.most);
-        drawMarks(marks, change, later);
+        drawMarks(marks, change, later, store);
         const wrong = [...(refused.get(kind) ?? []), ...problems];
         refresh(under, [wrong, change?.stale && [change.before, change.after], !change], () => [
           change?.stale ? staleBox(kind, change, about.label) : problemList(wrong),
@@ -544,7 +545,7 @@ export function listingView([id]) {
     const run = S.active.find((one) => one.app === id && one.action === actionNow()?.id);
     bar.hidden = !changes.length && !run;
     if (bar.hidden) return;
-    const waits = wait.length > 0 && (go.length ? `${changeCount(wait.length)} for the next version` : wait.length === 1 ? 'It goes with the next version' : 'They go with the next version');
+    const waits = wait.length > 0 && (isNameLocked(store) ? 'What waits goes after that review' : go.length ? `${changeCount(wait.length)} for the next version` : wait.length === 1 ? 'It goes with the next version' : 'They go with the next version');
     const about = [waits, listing.unsaved ? 'Saving…' : 'Saved'].filter(Boolean);
     refresh(says, [changes.length, Boolean(run), listing.trouble.saving, wrong.map(({ language: code, field }) => [code, field]), about], () => [
       h('span', { class: 'strong' }, run ? 'It is being published' : `${changeCount(changes.length)} to publish`),

@@ -6,6 +6,7 @@
 import { nextVersion, notesOf, uncommitted } from './format.mjs';
 import { SLOTS, t } from './i18n.mjs';
 import { RECIPES } from './recipes.mjs';
+import { isStep, versionName, versionThatGoes } from './stores.mjs';
 
 const [A, B] = SLOTS;
 
@@ -149,25 +150,44 @@ export const runsOf = (action) => [action.command].flat().join(' ');
 /**
  * What is in front of whoever says yes, in parts. It goes back with the yes: a page that was asleep can be showing the one
  * of an hour ago. Each part is compared on its own, so what else a yes has to be tied to goes here as one more, with what
- * to say when it changed.
+ * to say when it changed. The `version` is of what takes one further in a store: '' when nobody knows which one it is.
  */
-export const seenOf = (app, action, inputs, { code = codeOf(app, inputs) } = {}) => ({ code: takesCode(app, action) ? stampOf(code) : '', runs: runsOf(action) });
+export const seenOf = (app, action, inputs, { code = codeOf(app, inputs) } = {}) => ({
+  code: takesCode(app, action) ? stampOf(code) : '', runs: runsOf(action), version: isStep(action) ? versionThatGoes(app.stores, action.recipe, inputs) : '',
+});
 const LOOK_AGAIN = {
   code: 'It is no longer the code that you had in front. Look at what goes out now before you say yes',
   runs: 'What it runs was changed. Look at what goes out now before you say yes',
+  version: 'The store has another version now, and not the one that you had in front. Look at which one goes out before you say yes',
 };
+const NOW_KNOWN = 'Now it is known which version goes out. Look at it before you say yes';
+const NOBODY_KNOWS = "The store can't be asked now, so it isn't known which version goes out. Look at that before you say yes";
 /** Why a yes to what was `seen` isn't good for what there is `now`, or null. A part without words of its own stops it too. */
 export function lookAgain(seen, now) {
   const part = Object.keys(now).find((one) => seen[one] !== now[one]);
+  if (part === 'version' && !(seen.version && now.version)) return now.version ? NOW_KNOWN : NOBODY_KNOWS;
   return part ? LOOK_AGAIN[part] ?? LOOK_AGAIN.code : null;
 }
 
 /**
- * What goes before a job on the Mac, which builds one at a time, or null. What goes out is the folder at the moment that it
- * starts, and until then it can change. `active` are the jobs that there are, and `nameOf` says the name of an app.
+ * The job of `active` that goes before another one, or null: one that is running, or that was in the queue before it. The Mac
+ * builds one at a time. And in a store there is only one of each app at a time, whatever it does there: Google throws away the
+ * draft of whoever was in it, and a version could go to Apple with half of its screenshots. `stores` are the ones that it talks
+ * to: see `talksTo` in stores.mjs.
  */
-export function aheadOf({ id = null, place, takes }, active, nameOf) {
-  const first = place === 'mac' && active.find((one) => one.place === 'mac' && one.status !== 'waiting' && one.id !== id);
+export function firstOf({ id = null, place, stores = [] }, active) {
+  const mine = active.findIndex((one) => one.id === id);
+  const isBefore = (one, i) => one.id !== id && (one.status === 'running' || (one.status === 'queued' && (mine < 0 || i < mine)));
+  const isInTheWay = (one) => (place === 'mac' && one.place === 'mac') || (one.asked?.stores ?? []).some((store) => stores.includes(store));
+  return active.find((one, i) => isBefore(one, i) && isInTheWay(one)) ?? null;
+}
+
+/**
+ * What goes before a job, said, or null. What goes out is the folder at the moment that it starts, and until then it can
+ * change. `active` are the jobs that there are, and `nameOf` says the name of an app.
+ */
+export function aheadOf({ id = null, place, stores = [], takes }, active, nameOf) {
+  const first = firstOf({ id, place, stores }, active);
   if (!first) return null;
   return { text: takes ? `“${A}” in ${B} goes first. This starts when it ends, with your folder as it is then.` : `“${A}” in ${B} goes first. This starts when it ends.`, data: [t(first.label), t(nameOf(first.app))] };
 }
@@ -185,6 +205,7 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
   const ofBranch = Boolean(run.inputs?.branch);
   const takes = takesCode(app, action);
   const code = !takes ? null : (app && codeOf(app, run.inputs)) ?? asked?.git ?? null;
+  const step = isStep(action);
   const versions = (ofBranch ? asked?.versions : app?.versions ?? asked?.versions) ?? null;
   return {
     facts: [
@@ -195,9 +216,9 @@ export function approvalOf(run, app, { active = [], nameOf = String } = {}) {
       ...textFacts(action, run.inputs),
       notesFact(action, run.inputs),
     ].filter(Boolean),
-    moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : [],
+    moved: takes ? movedOf(asked, { git: code, versions: ofBranch ? null : versions }) : step && asked?.goes && versionThatGoes(app.stores, action.recipe, run.inputs) !== versionName(asked.goes) ? [{ text: `The version was ${A}.`, data: [versionName(asked.goes)] }] : [],
     commit: asked?.git && code && !sameCommit(asked.git.commit, code.commit) ? code.commit : null,
-    ahead: aheadOf({ id: run.id, place: run.place, takes: takes && !ofBranch }, active, nameOf),
+    ahead: aheadOf({ id: run.id, place: run.place, stores: asked?.stores, takes: takes && !ofBranch }, active, nameOf),
     seen: action ? seenOf(app, action, run.inputs) : {},
   };
 }

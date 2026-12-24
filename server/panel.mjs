@@ -14,9 +14,10 @@ import { checkDefinition, checkInputs, InputError, inputsFor } from '../shared/d
 import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
 import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
-import { codeOf, lookAgain, runsOf, seenOf, takesCode, versionsOver } from '../shared/going.mjs';
+import { codeOf, firstOf, lookAgain, runsOf, seenOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
+import { isStep, talksTo, whatGoes } from '../shared/stores.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
@@ -266,7 +267,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const { versions = {}, options = {}, git = null } = app.facts;
     let values;
     try {
-      const asks = inputsFor(app.definition, action, options, store.answers(app.id)[action.id]);
+      const asks = asksOf(app, action);
       const given = { ...inputs };
       const platform = action.platform ?? 'both';
       const branch = given.branch && options.branches?.find((one) => [one.value, one.label, one.also].includes(given.branch))?.value;
@@ -292,14 +293,27 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
-      asked: { versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action), ...(plan?.version ? { open: plan.version.open } : {}), ...(action.audience === 'everyone' && !waits ? { agreed: agreedOn(app, action, values) } : {}) },
+      asked: {
+        versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action), stores: talksTo(app.definition, action),
+        ...(plan?.version ? { open: plan.version.open } : {}), ...(action.audience === 'everyone' && !waits ? { agreed: agreedOn(app, action, values) } : {}),
+        // While it waits, the store is asked again: what is old now would only say that it isn't that one any more.
+        ...(waits && isStep(action) ? { goes: storeAnswers.isOld(app) ? null : goesOf(app, action, values) } : {}),
+      },
     });
     if (plan) store.setPlan(run.id, plan);
     announceRun(run);
     // Its answers are the ones that the next one starts from, on any device.
     announceApp(app.id);
     if (!waits) agent.send({ type: 'wake' });
+    // Whoever has to say yes needs to know which version it is, and nobody may have asked that store in days.
+    if (waits && isStep(action)) storeAnswers.look(app);
     return run;
+  }
+
+  /** The version that a step takes now, by what its store said last, for the job to take that one and no other. Null when nobody knows. */
+  function goesOf(app, action, values) {
+    const { one = null } = whatGoes(storeAnswers.view(app), action.recipe, values, now()) ?? {};
+    return one && { version: one.version, build: one.build };
   }
 
   const whatIsThere = (app) => ({ system: app.definition.system, keys: keysIn(app), tools: app.facts.tools ?? [] });
@@ -311,10 +325,15 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   }
 
   /**
-   * The code that was in front of whoever says yes to a job, or null when it takes none. The Mac looks again right before it
-   * starts, and it has to be still this one. `asked` is what was known of it when it was asked.
+   * What was in front of whoever says yes to a job: the code that it takes, or the version that it takes further in a store.
+   * Null when it takes neither. The Mac looks again right before it starts, and it has to be still this one. `asked` is what
+   * was known of it when it was asked.
    */
-  const agreedOn = ({ definition, facts }, action, inputs, asked = null) => (takesCode(definition, action) ? { git: codeOf(facts, inputs) ?? asked?.git ?? null, versions: inputs.branch ? asked?.versions ?? null : facts.versions ?? null } : null);
+  function agreedOn(app, action, inputs, asked = null) {
+    const { definition, facts } = app;
+    if (isStep(action)) return { goes: goesOf(app, action, inputs) };
+    return takesCode(definition, action) ? { git: codeOf(facts, inputs) ?? asked?.git ?? null, versions: inputs.branch ? asked?.versions ?? null : facts.versions ?? null } : null;
+  }
 
   /** A job that was on its way waits for a yes, and says why. It is compared with what somebody said yes to, if they did. */
   function waitAgain(run) {
@@ -322,6 +341,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const note = run.audience === 'everyone' ? 'It changed between the yes and the moment to start, so nothing was done.' : 'Since it was asked, somebody said that it reaches everyone: now it needs a yes.';
     const again = announceRun(store.updateRun(run.id, { status: 'waiting', audience: 'everyone', startedAt: null, note, asked: { ...asked, ...agreed } }));
     askVersions(again).catch(() => {});
+    // Whoever has to say yes again needs to know which version it is now.
+    const app = store.app(again.app);
+    if (isStep(app?.definition.actions.find((a) => a.id === again.action))) storeAnswers.fresh(app);
     return again;
   }
 
@@ -338,21 +360,34 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return announceRun(store.updateRun(run.id, { asked: { ...theRun(run.id).asked, versions: versionsOver(store.app(run.app)?.facts.versions, versions, run.bumps) } }));
   }
 
+  /** Asks the Mac how everything is now: the code, the keys, the branches. Without it, what it said last is what there is. */
+  const macNow = async () => agent.online && agent.ask('sync', {}, FRESH).catch(() => {});
+
   /**
-   * Why a yes isn't good for what goes out now, or null, after asking the Mac again: in the meantime somebody can go on
-   * working in that folder. `seen` is what the page or the terminal of whoever says it was showing, in parts, and without
-   * one of them, what this panel knew.
+   * Why a yes isn't good for what goes out now, or null, after asking again: in the meantime somebody can go on working in
+   * that folder, or give another version to its testers. `seen` is what the page or the terminal of whoever says it was
+   * showing, in parts, and without one of them, what this panel knew.
    */
   async function changedSince({ app: id, action: actionId, inputs }, seen) {
-    const look = () => {
+    const there = () => {
       const app = store.app(id);
-      const action = app?.definition.actions.find((a) => a.id === actionId);
-      return action ? seenOf({ ...app.facts, system: app.definition.system }, action, inputs) : {};
+      return { app, action: app?.definition.actions.find((a) => a.id === actionId) ?? null };
+    };
+    const look = () => {
+      const { app, action } = there();
+      if (!action) return {};
+      // Which version goes depends on the answers, also on the ones that nobody gave.
+      return seenOf({ ...app.facts, system: app.definition.system, stores: storeAnswers.view(app) }, action, isStep(action) ? answersOf(app, action, inputs) : inputs);
     };
     const before = { ...look(), ...seen };
-    if (agent.online) await agent.ask('sync', {}, FRESH).catch(() => {});
+    await Promise.all([macNow(), isStep(there().action) && storeAnswers.fresh(there().app)]);
     return lookAgain(before, look());
   }
+
+  /** What an action asks for, with the answers that it starts from. */
+  const asksOf = ({ id, definition, facts }, action) => inputsFor(definition, action, facts.options ?? {}, store.answers(id)[action.id]);
+  /** The answers of an action with the ones that nobody gave, as a job of it would have them. */
+  const answersOf = (app, action, given) => Object.fromEntries(asksOf(app, action).map((input) => [input.id, given?.[input.id] ?? input.default ?? '']));
 
   /** The next run the Mac should start, already marked as running, or null. */
   function claim() {
@@ -363,6 +398,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       if (run.status !== 'queued') continue;
       if (run.place === 'mac' && running.some((r) => r.place === 'mac')) continue;
       if (run.place !== 'mac' && running.filter((r) => r.place !== 'mac').length >= PARALLEL_LIGHT) continue;
+      if (firstOf({ id: run.id, place: run.place, stores: run.asked?.stores }, running)) continue;
       const app = store.app(run.app);
       if (!app) {
         announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: 'The app is no longer in the panel.' }));
@@ -761,10 +797,11 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       };
       const id = String(body.app ?? '');
       const everyone = store.app(id)?.definition.actions.find((a) => a.id === body.action)?.audience === 'everyone';
-      // A command often comes right after a commit, and it is about that one. In the page, the button of what reaches
-      // everyone is already the yes: it is to what was in front.
-      const changed = who.kind === 'web' && !everyone ? null : await changedSince({ app: id, action: body.action, inputs: body.inputs }, body.seen);
-      if (who.kind === 'web' && changed) throw new HttpError(409, changed, { changed: true });
+      // A command often comes right after a commit, and it is about that one.
+      if (who.kind !== 'web') await macNow();
+      // In the page, the button of what reaches everyone is already the yes: it is to what was in front.
+      const changed = who.kind === 'web' && everyone ? await changedSince({ app: id, action: body.action, inputs: body.inputs }, body.seen) : null;
+      if (changed) throw new HttpError(409, changed, { changed: true });
       try {
         return await request();
       } catch (error) {

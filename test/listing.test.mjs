@@ -238,6 +238,21 @@ test('what usually gets a page turned down is said, with the word that does it',
   assert.equal(keywords('hiking,登山,national park'), '');
 });
 
+test('what the App Store turns down in any text is said before anything goes out', () => {
+  // «Description can’t contain the following character(s): 🥾» stops it half way: the languages before that one are already there.
+  for (const field of ['description', 'promotional_text']) assert.match(says(textProblems('ios', field, 'Walk far 🥾')), /emoji/i, field);
+  const stops = (text) => textProblems('ios', 'description', text).filter((one) => one.stops).map((one) => one.text);
+  assert.deepEqual(stops('Walk 🥾 and 🥾 rest 🏕️'), ["The App Store doesn't take emojis: 🥾 🏕"]);
+  // A flag, a number in its box, and a sign that only what goes after it makes an emoji.
+  for (const text of ['🇩🇴', 'Step 1️⃣', 'Trail ©️']) assert.equal(stops(text).length, 1, text);
+  // Some signs go well and others don't, and nobody knows which: that is said, and it isn't stopped.
+  for (const sign of ['→', '★', '✕', '⌥', 'ʻ']) assert.match(says(textProblems('ios', 'description', `Map ${sign} walk`)), new RegExp(`^warns: “${sign}”: the App Store turns down some signs`));
+  for (const text of ['• Maps — «far», 100% yours™ ©2026', 'Senderos: ¿cuál? ¡Todos!', '登山の地図', 'خرائط']) assert.deepEqual(textProblems('ios', 'description', text), [], text);
+  assert.deepEqual(textProblems('android', 'full_description', 'Walk far 🥾 → home'), [], 'Google takes them');
+  // The same with an accent that came apart from its letter: https://github.com/fastlane/fastlane/pull/30904
+  assert.equal(tidy(LISTING.ios.texts.description, 'Cami\u0301na'), 'Cam\u00edna');
+});
+
 test('a text that is too long is only too long, and nobody waits for it', () => {
   // Apart: if it didn't end, nothing else here could.
   const look = `import { textProblems } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'shared/listing.mjs')).href)}; console.log(textProblems('android', 'title', process.argv[1]).map((one) => one.text).join());`;
@@ -262,6 +277,17 @@ test('a picture is known by what it has inside, and goes to the device of its si
   assert.match(problem('android', 'featureGraphic', { width: 500, height: 1024 }), /^stops: It has to be 1024×500, and it is 500×1024px$/);
   assert.match(problem('android', 'icon', { width: 512, height: 512, type: 'jpeg' }), /^stops: Google Play asks for a PNG/);
   assert.equal(problem('android', 'icon', { width: 512, height: 512, alpha: true }), '');
+});
+
+test('a listing can be in every language that Google Play has', () => {
+  // https://support.google.com/googleplay/android-developer/answer/9844778
+  assert.deepEqual(['sq', 'gu', 'kk', 'fa-AE', 'fa-AF', 'fa-IR', 'pa', 'ur'].filter((code) => !LISTING.android.languages.includes(code)), []);
+});
+
+test('the iPhone Duo is a device of the App Store too', () => {
+  // «Starting in April 2027, screenshots will be required for any app using the iOS 27.1 SDK or later»:
+  // https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
+  for (const [width, height] of [[1398, 2034], [2034, 1398], [2007, 2853], [2853, 2007]]) assert.equal(kindFor({ width, height }), 'APP_IPHONE_DUO', `${width}×${height}`);
 });
 
 test('taking out the transparency leaves the same picture', async () => {
@@ -303,6 +329,12 @@ test('the question says when people get it, which in the App Store depends on it
   for (const open of ['all', 'texts', null]) assert.match(say('app-store-listing', open), /saved in the version that isn't out yet/);
 });
 
+test('and that Google reviews it first, which can take longer than a few hours', () => {
+  // «All app changes need to be processed before they can be published. Processing can take a few hours or up to seven days»:
+  // https://support.google.com/googleplay/android-developer/answer/9859654
+  assert.match(written(sentenceOf({}, { ...RECIPES['google-play-listing'], recipe: 'google-play-listing' }, {})), /review/i);
+});
+
 test('a language that starts with a copy says what nobody has translated yet', () => {
   const copy = { name: change('Trail', null), description: change('Walk.', null), keywords: change('mapa', null), support_url: change('https://example.com', null) };
   const warned = (language, more) => problemsIn('ios', STORE, { [language]: { ...copy, ...more } }).map(({ field, text }) => `${field}: ${text}`);
@@ -339,9 +371,12 @@ test('Google Play is read whole, in a draft that is thrown away', async () => {
 test('the App Store is read from the version that can be edited, or from the one for sale', async () => {
   const account = { keyId: 'ABC123DEFG', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: path.join(box, 'keys/AuthKey.p8') };
   const next = await readAppStore('com.example.trail', account);
-  assert.deepEqual(next.version, { name: '2.4.0', state: 'PREPARE_FOR_SUBMISSION', live: '2.3.0' });
+  assert.deepEqual(next.version, { name: '2.4.0', state: 'PREPARE_FOR_SUBMISSION', live: '2.3.0', named: true });
   assert.deepEqual(next.languages['es-MX'].texts, { name: 'Trail', subtitle: 'Maps', promotional_text: '', description: 'Walk.', keywords: 'map,walk', support_url: 'https://example.com', marketing_url: '', privacy_url: 'https://example.com/privacy' });
   assert.deepEqual(next.languages['en-US'].pictures.APP_IPHONE_67.map(({ key, width }) => [key, width]), apple.versions[1].pictures['en-US'].APP_IPHONE_67.map((key) => [key, 1290]));
+  // The one of the Mac is in review, and the name is one for both.
+  apple.infos[1].state = 'IN_REVIEW';
+  assert.equal((await readAppStore('com.example.trail', account)).version.named, false);
   apple.versions[1].state = 'IN_REVIEW';
   const live = await readAppStore('com.example.trail', account);
   assert.deepEqual([live.version.name, live.languages['en-US'].texts.name, Object.keys(live.languages)], ['2.3.0', 'Old name', ['en-US']]);
@@ -518,10 +553,24 @@ test('an ok to a list is only for that list, and a change that is published goes
   const { run } = good(await ask('app-store-listing', { seen: { listing: mark } }));
   assert.equal((await ended(run.id)).status, 'ok');
   assert.equal(fs.readFileSync(taken('metadata/es-MX/subtitle.txt'), 'utf8'), 'Mapas');
-  assert.deepEqual(JSON.parse(fs.readFileSync(taken('changes.json'), 'utf8')).version, { name: '2.4.0', open: 'all' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(taken('changes.json'), 'utf8')).version, { name: '2.4.0', open: 'all', named: true });
   assert.deepEqual((await call('GET', LISTINGS)).body.stores.ios.draft, {});
   assert.match((await ask('app-store-listing')).body.error, /nothing to publish/);
   fill();
+});
+
+test('while another system of the app is in review, only its name has to wait', async () => {
+  apple.infos[1].state = 'IN_REVIEW';
+  await read('ios');
+  good(await put('ios', { language: 'en-US', field: 'subtitle', value: 'Trails' }));
+  assert.match((await ask('app-store-listing')).body.error, /waits until another system of this app comes out of its review/);
+  good(await put('ios', { language: 'en-US', field: 'description', value: 'Run.' }, ...Object.entries({ name: 'Sentier', description: 'Courir.', keywords: 'carte', support_url: 'https://example.com/fr' }).map(([field, value]) => ({ language: 'fr-FR', field, value }))));
+  const { run } = good(await ask('app-store-listing', {}, TOKEN));
+  assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).changes.map(({ language, field }) => [language, field]), [['en-US', 'description']], 'nor does a language that it would have to be in');
+  await call('POST', `/api/runs/${run.id}/cancel`);
+  await discard('ios');
+  fill();
+  await read('ios');
 });
 
 test('what is said of a job is of the version that it changes, whatever came to the store after it', async () => {
@@ -535,7 +584,7 @@ test('what is said of a job is of the version that it changes, whatever came to 
   // Somebody begins the next version, and the panel reads the store again.
   apple.versions = [live, next];
   await read('ios');
-  assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).version, { name: '2.3.0', open: 'always' });
+  assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).version, { name: '2.3.0', open: 'always', named: true });
   assert.match(await says(), /^The new promotional text goes out on the App Store for everyone/);
   await call('POST', `/api/runs/${run.id}/cancel`);
   await discard('ios');

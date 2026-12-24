@@ -7,6 +7,7 @@ import { aheadOf, codeOf, factsBefore, NO_NOTES, seenOf, sentenceOf, takesCode, 
 import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
+import { isStep, talksTo, versionThatGoes } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { devicePicker } from './devices.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
@@ -18,6 +19,7 @@ import { notesBox } from './notes.js';
 import { appIcon } from './parts.js';
 import { openDialog } from './sheet.js';
 import { appOf, keepRun, listen, S } from './state.js';
+import { askForYes } from './stores.js';
 import { CONNECT } from './views/connect.js';
 
 const [A] = SLOTS;
@@ -54,6 +56,8 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const everyone = action.audience === 'everyone';
   const verb = verbOf(action);
   const withCode = takesCode(app, action);
+  /** Whether it takes a version further in a store. Which one it is, only the store knows. */
+  const step = isStep(action);
   /** What changes in the page of its store, when that is what goes out. */
   const goes = isListing(action) ? goingOut(app, action) : null;
   const run = (inputs, more = {}) => api.post('/api/runs', { app: app.id, action: action.id, inputs, ...more });
@@ -139,7 +143,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   /** What can go wrong, or make it wait. It doesn't stop anybody. */
   function drawRemarks() {
     const { maybe } = lacksOf(now, action);
-    const ahead = aheadOf({ place: action.where, takes: withCode && !values.branch }, S.active, (id) => appOf(id)?.name ?? id);
+    const ahead = aheadOf({ place: action.where, stores: talksTo(app, action), takes: withCode && !values.branch }, S.active, (id) => appOf(id)?.name ?? id);
     const said = (...content) => h('p', { class: 'note' }, ...content);
     swap(remarks,
       action.confirm && !app.system && !USUAL.has(action.confirm) && said(action.confirm),
@@ -156,7 +160,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
     const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
     // Nobody says yes to a list that isn't in front yet, or that has nothing in it.
-    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark);
+    go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark) || (step && now.stores.asking && !versionThatGoes(now.stores, action.recipe, values));
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
     write(waiting, keys.length ? `Missing: ${keys.map((key) => key.label).join(', ')}` : tools.length ? `${reasonOf(tools)}. Without it, this can't start.` : writing ? "What's new is being written. Wait and read it before it goes out, or publish without it." : '');
     waiting.hidden = !waiting.textContent;
@@ -290,6 +294,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   goes?.look().then(draw);
   const from = action.inputs.find((input) => input.type === 'branch');
   if (values.branch) pickBranch(from, values.branch);
-  // It says how the folder is now, and what the Mac said last can be a minute old.
+  // It says how the folder is now, and what the Mac said last can be a minute old. What takes a version further goes by its store.
   if (withCode) api.post('/api/refresh').catch(() => {});
+  if (step) askForYes(app);
 }

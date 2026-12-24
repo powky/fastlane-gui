@@ -10,7 +10,7 @@ import path from 'node:path';
 import { appStore } from '../agent/apple.mjs';
 import { withDraft } from '../agent/google.mjs';
 import { inAppStore, inGooglePlay } from '../agent/stores.mjs';
-import { accountFor } from '../shared/stores.mjs';
+import { accountFor, cleanStores, pathOf, stepFacts, versionName, whatGoes } from '../shared/stores.mjs';
 
 const box = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fg-stores-')));
 const write = (name, text) => {
@@ -24,7 +24,8 @@ async function instead(answers, work) {
   const asked = [];
   globalThis.fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
     asked.push({ method, url: String(url), headers, body: body ? String(body) : '' });
-    const said = answers.find(([address]) => address.test(`${method} ${url}`))?.[1];
+    const answer = answers.find(([address]) => address.test(`${method} ${url}`))?.[1];
+    const said = typeof answer === 'function' ? answer(new URL(url)) : answer;
     if (said instanceof Error) throw said;
     if (method === 'DELETE') return new Response(null, { status: 204 });
     return said?.status ? Response.json(said.body, { status: said.status }) : Response.json(said ?? {});
@@ -80,10 +81,15 @@ const play = write('robot.json', JSON.stringify({ type: 'service_account', clien
 const apple = { keyId: 'ABC123DEFG', issuerId: '57246542-96fe-1a63-e053-0824d011072a', key: write('AuthKey_ABC.p8', ec.export(pem)) };
 const GOOGLE = [[/oauth2/, { access_token: 'pass' }], [/POST .*\/edits$/, { id: 'draft' }]];
 const noShop = [/itunes/, { results: [] }];
-/** What Google would answer if its tracks were these. */
-const inPlay = async (tracks) => {
+/** What Google would answer if its tracks were these. `reviews` is how it has their releases: { production: { 57: 'IN_REVIEW' } }. */
+const inPlay = async (tracks, reviews = null) => {
   let said;
-  const asked = await instead([...GOOGLE, [/\/tracks$/, { tracks }]], async () => (said = await inGooglePlay('com.example.app', play)));
+  const summary = ([code, state]) => ({ releaseName: `${code} (2.3.0)`, activeArtifacts: [{ versionCode: Number(code) }], releaseLifecycleState: `RELEASE_LIFECYCLE_STATE_${state}` });
+  const asked = await instead([
+    ...GOOGLE, [/\/edits\/draft\/tracks$/, { tracks }],
+    // Without anything in a track, Google leaves the list out.
+    [/\/tracks\/[^/]+\/releases$/, reviews ? ({ pathname }) => ({ releases: Object.entries(reviews[decodeURIComponent(/tracks\/([^/]+)\/releases$/.exec(pathname)[1])] ?? {}).map(summary) }) : { status: 404, body: { error: { message: 'Not found' } } }],
+  ], async () => (said = await inGooglePlay('com.example.app', play)));
   return { said, asked };
 };
 
@@ -106,15 +112,73 @@ test('the tracks of Google Play come out of one draft, in few words, the newest 
     internal: [['2.4.0', null, 'draft', null], ['2.3.0', 58, 'completed', null], [null, 3, 'unknown', null]], 'wear:production': [['1.0.0', 9, 'completed', null]],
   });
   assert.deepEqual([said.tracks[0].releases[1].notes, said.tracks[0].releases[1].language], ['Antes', 'es-419']);
-  assert.deepEqual(asked.map(({ method, url }) => `${method} ${url.replace(/^https:\/\/[^/]+/, '')}`), ['POST /token', 'POST /androidpublisher/v3/applications/com.example.app/edits', 'GET /androidpublisher/v3/applications/com.example.app/edits/draft/tracks', 'DELETE /androidpublisher/v3/applications/com.example.app/edits/draft'], 'only one draft, and it only looks');
+  const of = (path) => `/androidpublisher/v3/applications/com.example.app/${path}`;
+  assert.deepEqual(asked.map(({ method, url }) => `${method} ${url.replace(/^https:\/\/[^/]+/, '')}`), [
+    'POST /token', `POST ${of('edits')}`, `GET ${of('edits/draft/tracks')}`, ...['production', 'friends', 'internal', 'wear%3Aproduction'].map((track) => `GET ${of(`tracks/${track}/releases`)}`), `DELETE ${of('edits/draft')}`,
+  ], 'only one draft, and it only looks');
 });
 
 test('an answer of Google that is not the one that was expected does not go for a good one', async () => {
   for (const tracks of [undefined, 'x', { a: 1 }]) assert.deepEqual([(await inPlay(tracks)).said.reason, (await inPlay(tracks)).said.tracks], ['other', []], JSON.stringify(tracks));
   const { said } = await inPlay([null, 'x', { releases: [{}] }, { track: 7 }, { track: 'internal', releases: [null, 'x', { versionCodes: 'x', name: 7, releaseNotes: 'x' }] }, { track: 'beta', releases: 'x' }]);
-  assert.deepEqual(said.tracks, [{ track: 'internal', releases: [{ version: null, build: null, status: 'unknown', fraction: null, notes: null, language: null, at: null }] }]);
+  assert.deepEqual(said.tracks, [{ track: 'internal', releases: [{ version: null, build: null, status: 'unknown', fraction: null, review: null, notes: null, language: null, at: null }] }]);
   const { tracks, error } = (await inPlay([])).said;
   assert.deepEqual([tracks, error], [[], null], 'an app without anything yet is not a mistake');
+});
+
+/** The path of what Google says, as each stop has it: [number, what it says, its steps]. */
+const drawn = async (tracks, reviews) => pathOf('android', cleanStores({ android: (await inPlay(tracks, reviews)).said }).android).at(-1).stops.map((stop) => [stop.build, stop.says, stop.next.map((one) => one.label).join(', ')]);
+const [staged, whole] = [{ name: '57 (2.3.0)', versionCodes: ['57'], status: 'inProgress', userFraction: 0.1 }, { name: '55 (2.2.0)', versionCodes: ['55'], status: 'completed' }];
+
+test('what Google is still reviewing, or turned down, reaches nobody yet', async () => {
+  // Since March 2026 it says how each release is: https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases
+  const first = async (state) => (await drawn([{ track: 'production', releases: [staged, whole] }], { production: { 57: state, 55: 'PUBLISHED' } }))[0].slice(1);
+  assert.deepEqual(await first('PUBLISHED'), ['Reaches 10%', 'Raise it, Stop it']);
+  assert.deepEqual(await first('IN_REVIEW'), ['Google is reviewing it', 'Stop it']);
+  assert.deepEqual(await first('NOT_APPROVED'), ['Google turned it down: look at why in Play Console', 'Open Play Console, Stop it']);
+  assert.deepEqual(await first('NOT_SENT_FOR_REVIEW'), ['Kept until somebody sends it to review: Play Console → Publishing overview', 'Open Play Console, Stop it']);
+  assert.deepEqual(await first('APPROVED_NOT_PUBLISHED'), ['Approved, and kept until somebody publishes it: Play Console → Publishing overview', 'Open Play Console, Stop it']);
+  // One that it doesn't know, or no answer at all, changes nothing of what was said without asking.
+  for (const reviews of [{ production: { 57: 'SOMETHING_NEW' } }, {}, null]) assert.deepEqual((await drawn([{ track: 'production', releases: [staged, whole] }], reviews))[0].slice(1), ['Reaches 10%', 'Raise it, Stop it'], JSON.stringify(reviews));
+});
+
+test('until the new one is out, people have the one of before, which the draft no longer shows', async () => {
+  const next = { name: '58 (2.4.0)', versionCodes: ['58'], status: 'completed' };
+  const reviews = (more) => ({ production: { 58: 'IN_REVIEW', ...more } });
+  assert.deepEqual(await drawn([{ track: 'production', releases: [next] }], reviews({ 55: 'PUBLISHED' })), [[58, 'Google is reviewing it', ''], [55, 'Reaches everyone', '']]);
+  const facts = async (more) => Object.fromEntries(stepFacts(cleanStores({ android: (await inPlay([{ track: 'internal', releases: [{ name: '59 (2.5.0)', versionCodes: ['59'], status: 'completed' }] }, { track: 'production', releases: [next] }], reviews(more))).said }), 'google-play-production', { from: 'internal', rollout: '10' }))['Now people have'];
+  assert.equal(await facts({ 55: 'PUBLISHED' }), '2.3.0 (55)');
+  assert.equal(await facts({}), 'Nothing: this is the first one', 'Google says how it has all of them, and there is no other');
+  // With one that some people had and another one that the rest did, it doesn't say which is which.
+  assert.deepEqual(await drawn([{ track: 'production', releases: [next] }], reviews({ 57: 'PUBLISHED', 55: 'PUBLISHED' })), [[58, 'Google is reviewing it', ''], [57, 'Some people still have this one', ''], [55, 'Some people still have this one', '']]);
+  assert.equal(await facts({ 57: 'PUBLISHED', 55: 'PUBLISHED' }), undefined, 'so nobody makes up what most of them have');
+});
+
+test('what the page offers is what the lanes take, case by case', async () => {
+  const { google, apple: ofApple } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'steps.json'), 'utf8'));
+  const hours = (count) => new Date(Date.now() - count * 3600e3).toISOString();
+  const check = (step, stores, name) => {
+    const { one, no } = whatGoes(stores, step.step, step.given);
+    assert.equal(no ? null : name(one), step.goes, step.case);
+    // In the path, that step is next to that version and to no other. To how many people it goes is chosen afterwards.
+    const isIt = ({ recipe, given }) => recipe === step.step && Object.entries(given).every(([id, value]) => (id === 'to' ? (value === 'halt') === (step.given.to === 'halt') : step.given[id] === value));
+    const offered = Object.entries(stores).filter(([, said]) => said).flatMap(([platform, said]) => pathOf(platform, said)).flatMap((place) => place.stops).filter((stop) => stop.next.some(isIt)).map(name);
+    if (!no) assert.deepEqual(offered, [step.goes], `${step.case}: where it is offered`);
+    // With another answer it would go.
+    else if (!['Who gets it', 'When it comes out'].includes(no[0])) assert.deepEqual(offered, [], `${step.case}: it isn't offered`);
+  };
+  for (const step of google) {
+    const tracks = Object.entries(step.tracks).map(([track, releases]) => ({ track, releases: releases.map((one) => [one].flat()).map(([codes, status = 'completed', userFraction]) => ({ name: `${codes.split(',').at(-1)} (2.3.0)`, versionCodes: codes.split(','), status, ...(userFraction ? { userFraction } : {}) })) }));
+    check(step, cleanStores({ android: (await inPlay(tracks, step.reviews ?? null)).said }), (one) => one.build);
+  }
+  for (const step of ofApple) {
+    const { said } = await inStore({
+      builds: step.builds.map(([version, build, { hours: ago = 48, processing = 'VALID', internal = 'IN_BETA_TESTING', external, expired = false, team = false } = {}]) => [version, build, { uploadedDate: hours(ago), processingState: processing, expired, buildAudienceType: team ? 'INTERNAL_ONLY' : 'APP_STORE_ELIGIBLE' }, internal, external]),
+      uploads: (step.uploads ?? []).map(([version, build, state, ago]) => [version, build, state, hours(ago)]),
+      versions: step.versions.map(([version, state, build, phased]) => [version, state, {}, build, phased && { phasedReleaseState: phased[0], currentDayNumber: phased[1] }]), shop: [{ version: '2.2.0' }],
+    });
+    check(step, cleanStores({ ios: said }), versionName);
+  }
 });
 
 const offline = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
@@ -156,10 +220,11 @@ const connect = ({ builds = [], uploads = [], versions = [], sent = [], shop = [
     ...more,
     [/itunes/, { results: shop }],
     [/\/v1\/apps\?/, { data: [{ id: '77', attributes: { bundleId: 'com.example.app', name: 'App', primaryLocale: 'en-US' } }] }],
-    [/\/v1\/builds\?/, {
-      data: builds.map(([, build, attributes], i) => ({ type: 'builds', id: `b${i}`, attributes: { version: build, uploadedDate: '2026-12-20T10:00:00-07:00', expired: false, processingState: 'VALID', ...attributes }, relationships: { preReleaseVersion: link('preReleaseVersions', `p${i}`), buildBetaDetail: link('buildBetaDetails', `d${i}`) } })),
+    // The last ones that were uploaded, and no more than the ones that somebody asks for.
+    [/\/v1\/builds\?/, ({ searchParams }) => ({
+      data: builds.slice(0, Number(searchParams.get('limit')) || 50).map(([, build, attributes], i) => ({ type: 'builds', id: `b${i}`, attributes: { version: build, uploadedDate: '2026-12-20T10:00:00-07:00', expired: false, processingState: 'VALID', ...attributes }, relationships: { preReleaseVersion: link('preReleaseVersions', `p${i}`), buildBetaDetail: link('buildBetaDetails', `d${i}`) } })),
       included: builds.flatMap(([version, , , internal, external], i) => [{ type: 'preReleaseVersions', id: `p${i}`, attributes: { version } }, { type: 'buildBetaDetails', id: `d${i}`, attributes: { internalBuildState: internal, externalBuildState: external } }]),
-    }],
+    })],
     [/\/v1\/apps\/77\/buildUploads\?/, { data: uploads.map(([version, build, state, uploadedDate, ...errors]) => ({ type: 'buildUploads', attributes: { cfBundleShortVersionString: version, cfBundleVersion: build, uploadedDate, state: { state, errors: errors.map((description) => ({ code: '90683', description })), warnings: [], infos: [] } } })) }],
     [/\/v1\/apps\/77\/appStoreVersions\?/, {
       data: versions.map(([version, state, attributes, , phased], i) => ({ type: 'appStoreVersions', id: `v${i}`, attributes: { versionString: version, appVersionState: state, releaseType: 'AFTER_APPROVAL', ...attributes }, relationships: { build: link('builds', `vb${i}`), appStoreVersionPhasedRelease: phased ? link('appStoreVersionPhasedReleases', `f${i}`) : { data: null } } })),
@@ -176,7 +241,7 @@ const inStore = async (what, account = apple) => {
 
 test('each state of a build of TestFlight, in few words', async () => {
   const states = [
-    [{ processingState: 'PROCESSING' }, 'PROCESSING', 'PROCESSING', 'processing', null], [{}, 'PROCESSING', 'PROCESSING', 'processing', null], [{}, 'IN_EXPORT_COMPLIANCE_REVIEW', undefined, 'processing', null],
+    [{ processingState: 'PROCESSING' }, 'PROCESSING', 'PROCESSING', 'processing', null], [{}, 'PROCESSING', 'PROCESSING', 'processing', null], [{}, 'IN_EXPORT_COMPLIANCE_REVIEW', undefined, 'export', null],
     [{ processingState: 'FAILED' }, undefined, undefined, 'failed', null], [{ processingState: 'INVALID' }, undefined, undefined, 'failed', null], [{}, 'PROCESSING_EXCEPTION', undefined, 'failed', null],
     [{}, 'MISSING_EXPORT_COMPLIANCE', 'MISSING_EXPORT_COMPLIANCE', 'missing-compliance', null], [{}, 'READY_FOR_BETA_TESTING', 'READY_FOR_BETA_SUBMISSION', 'ready', null], [{}, 'IN_BETA_TESTING', 'IN_BETA_TESTING', 'ready', 'ready'],
     [{}, 'IN_BETA_TESTING', 'WAITING_FOR_BETA_REVIEW', 'ready', 'review'], [{}, 'IN_BETA_TESTING', 'IN_BETA_REVIEW', 'ready', 'review'], [{}, 'IN_BETA_TESTING', 'BETA_REJECTED', 'ready', 'rejected'], [{}, 'IN_BETA_TESTING', 'BETA_APPROVED', 'ready', 'ready'],
@@ -232,10 +297,45 @@ test('what Apple says comes together: builds, versions, when each one was sent, 
   assert.deepEqual(said.testflight.map((one) => [one.version, one.build]), [['2.10.0', '1.2.3'], ['2.4.0', 9], ['2.3.0', 62]], 'the newest version first, and each one once');
   assert.equal(said.testflight[0].at, Date.parse('2026-12-20T17:00:00Z'));
   assert.deepEqual(said.versions, [
-    { version: '2.5.0', build: 10, state: 'approved', release: 'scheduled', phased: null, on: Date.parse('2027-01-05T09:00:00Z'), notes: null, at: null },
-    { version: '2.4.0', build: 9, state: 'review', release: 'manual', phased: null, on: null, notes: null, at: Date.parse('2026-12-23T17:20:00Z') },
-    { version: '2.2.0', build: 58, state: 'live', release: 'phased', phased: { state: 'active', day: 4 }, on: null, notes: 'Trails', at: Date.parse('2026-11-29T08:00:00Z') },
+    { version: '2.5.0', build: 10, state: 'approved', release: 'scheduled', phased: null, shown: true, on: Date.parse('2027-01-05T09:00:00Z'), notes: null, at: null },
+    { version: '2.4.0', build: 9, state: 'review', release: 'manual', phased: null, shown: true, on: null, notes: null, at: Date.parse('2026-12-23T17:20:00Z') },
+    { version: '2.2.0', build: 58, state: 'live', release: 'phased', phased: { state: 'active', day: 4 }, shown: true, on: null, notes: 'Trails', at: Date.parse('2026-11-29T08:00:00Z') },
   ]);
+});
+
+/** The builds that the path offers to send to review. */
+const canGo = async (what) => {
+  const { said } = await inStore(what);
+  return pathOf('ios', cleanStores({ ios: said }).ios).flatMap((place) => place.stops).filter((stop) => stop.next.some((one) => one.recipe === 'app-store-review')).map((stop) => `${stop.version} (${stop.build})`);
+};
+const LIVE = ['2.2.0', 'READY_FOR_DISTRIBUTION', {}, '58'];
+
+test('the one that can be sent to review is the newest version, however many came after it', async () => {
+  // The lane takes the newest build of the newest version, among all the ones that did not expire. These ones are of a fix.
+  const fixes = Array.from({ length: 10 }, (_, i) => ['2.2.1', `${80 - i}`, { uploadedDate: `2026-12-22T${20 - i}:00:00-07:00` }, 'IN_BETA_TESTING']);
+  assert.deepEqual(await canGo({ builds: [...fixes, ['2.3.0', '61', {}, 'IN_BETA_TESTING']], versions: [LIVE] }), ['2.3.0 (61)']);
+});
+
+test('a version that was turned down for its listing can go again with the same build', async () => {
+  // «Edit the metadata to resolve the issue, and reply to the message from App Review»: https://developer.apple.com/help/app-store-connect/reference/app-information/app-and-submission-statuses
+  assert.deepEqual(await canGo({ builds: [['2.3.0', '61', {}, 'IN_BETA_TESTING']], versions: [['2.3.0', 'METADATA_REJECTED', {}, '61'], LIVE] }), ['2.3.0 (61)']);
+});
+
+test('a version that no store shows does not reach everyone', async () => {
+  // «Accepted and is ready for distribution» is how it stays when the app is not for sale. Where it is, only the shop says.
+  const { said } = await inStore({ versions: [LIVE], shop: [] });
+  const [stop] = pathOf('ios', cleanStores({ ios: said }).ios).at(-1).stops;
+  assert.deepEqual([stop.says, stop.tone, stop.next.map((one) => one.label)], ["It is out, but the App Store doesn't show it", 'wait', ['Open App Store Connect']]);
+  // One of before is still there for a while, and without an answer of the shop nothing is made up.
+  for (const more of [{ shop: [{ version: '2.1.0' }] }, { more: [[/itunes/, offline]] }]) {
+    const { said: other } = await inStore({ versions: [LIVE], ...more });
+    assert.equal(pathOf('ios', cleanStores({ ios: other }).ios).at(-1).stops[0].says, 'Reaches everyone', JSON.stringify(more).slice(0, 40));
+  }
+});
+
+test('a build that is only for the team is not offered to send to review', async () => {
+  // «You can’t submit them for external testing or to customers»: https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers
+  assert.deepEqual(await canGo({ builds: [['2.3.0', '61', { buildAudienceType: 'INTERNAL_ONLY' }, 'IN_BETA_TESTING']], versions: [LIVE] }), []);
 });
 
 test('without knowing when it was sent, or with the shop closed, everything else is still there', async () => {

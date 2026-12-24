@@ -7,7 +7,7 @@ import { STATUS, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { STORE } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
-import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, newsOf, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
+import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, isOfNow, newsOf, pathOf, sinceWhen, STEPS, stepFacts, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { askToRun } from './ask.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
@@ -36,6 +36,11 @@ const isOld = (app) => Date.now() + (S.skew ?? 0) - (app?.stores?.askedAt ?? 0) 
 
 /** The panel asks by itself what is old. It only has to know that somebody is looking at that app. */
 const lookAt = (id) => api.get(`/api/apps/${id}/stores`).catch(() => {});
+
+/** Somebody is about to say yes to what takes a version further: which one it is has to be the one of now. */
+export function askForYes(app) {
+  if (S.agent.online && !app.stores.asking && !isOfNow(app.stores, Date.now() + (S.skew ?? 0))) api.post(`/api/apps/${app.id}/stores`).catch(() => {});
+}
 
 /** What matters most right now of an app in its stores, when there is something like that: «2.4.0 · In review». */
 export function storeNews(app) {

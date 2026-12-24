@@ -193,8 +193,8 @@ respeta. No se escribe nada en él, salvo lo que deja su propia compilación.
 Lo que tus testers ya probaron no hay que compilarlo otra vez. La primera pestaña de una app dibuja el camino de sus
 versiones en cada tienda, y al lado de cada una está lo que se puede hacer desde ahí: **Lanzar a producción**,
 **Aumentar**, **Mandar a revisión**… Si la app todavía no tiene esa acción, al presionar el botón se agrega.
-`fastlane-gui stores mi-app` dice lo mismo en la terminal. Google no dice desde cuándo está ahí una versión, ni si todavía
-la está revisando, así que el panel solo sabe las fechas de lo que salió de él.
+`fastlane-gui stores mi-app` dice lo mismo en la terminal. Google dice cuáles está revisando y cuáles rechazó, pero no
+desde cuándo está ahí una versión, así que el panel solo sabe las fechas de lo que salió de él.
 
 Estas son las acciones detrás de esos botones. También se agregan en **Configurar → Agregar más acciones**, o con
 `fastlane-gui edit mi-app --add google-play-production,google-play-rollout`:
@@ -329,9 +329,9 @@ y `fastlane-gui accounts check mi-app`.
    ejemplo en `~/llaves/`, con `chmod 600`.
 4. En [Play Console](https://play.google.com/console), **Usuarios y permisos → Invitar a usuarios nuevos**, con el correo
    de la cuenta de servicio, que el panel te enseña con un botón para copiarlo. Dale solo las apps que va a publicar, y
-   solo el permiso **Lanzar apps a los segmentos de pruebas**: con ese no puede publicar en producción. Para llevar
+   solo el permiso **Lanzar apps para segmentos de prueba**: con ese no puede publicar en producción. Para llevar
    versiones ahí desde el panel, también necesita **Lanzar a producción, excluir dispositivos y usar la firma de apps de
-   Play**, y para cambiar su ficha en la tienda, **Gestionar la presencia en Play Store**.
+   Play**, y para cambiar su ficha en la tienda, **Administrar la presencia en Play Store**.
 5. **La primera versión de una app nueva se sube a mano** en Play Console. Hasta entonces la API no la conoce.
 
 Para comprobarlo, corre **Qué hay en Google Play** en la app: no cambia nada.
@@ -474,9 +474,9 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
 - **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo abras con `fastlane-gui phone` o lo instales con
   `--lan`.
 - **Lo que llega a todo el mundo siempre necesita a una persona.** Una acción marcada para todos que se pida con un comando
-  espera tu sí, en la página o en el teclado. El sí es al código que tenías delante: justo antes de empezar, tu Mac vuelve
-  a mirar, y con otro commit, u otros archivos sin commit, espera otro sí. Solo una persona le quita esa marca a una
-  acción. Es un freno contra descuidos, no contra quien ya controle tu Mac.
+  espera tu sí, en la página o en el teclado. El sí es al código que tenías delante, o a la versión de la tienda: justo
+  antes de empezar, tu Mac vuelve a mirar, y con otro commit, otros archivos sin commit u otra versión allí, espera otro
+  sí. Solo una persona le quita esa marca a una acción. Es un freno contra descuidos, no contra quien ya controle tu Mac.
 - **La Mac se conecta de adentro hacia afuera**, por ssh, y no abre ningún puerto a la red. El agente y el comando hablan
   con el panel por un archivo que solo tú puedes abrir.
 - **Las sesiones** van en un encabezado y no en una cookie, porque las cookies se comparten entre todos los puertos de una
