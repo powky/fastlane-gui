@@ -43,15 +43,18 @@ const parts = (...all) => all.map((n) => ({ value: String(n), label: `${n}%`, he
 const partOf = (value) => (value === '100' ? 'everyone' : `${value}% of the people who have the app`);
 const ROLLOUT = {
   id: 'rollout', type: 'choice', label: 'Who gets it', default: '10', options: [...parts(5, 10, 25, 50), { value: '100', label: 'Everyone', help: 'All of them at once.' }],
-  help: 'With a percentage, the rest wait until you give it to more: if something is wrong with it, few people have it. When the version before is still going out like that, this one takes its place.',
+  help: 'With a percentage, the rest wait until you give it to more: if something is wrong with it, few people have it.',
 };
 const ROLLOUT_TO = {
-  id: 'to', type: 'choice', label: 'Who gets it', default: '50', help: 'It can only grow: whoever already has it keeps it, and the rest wait. One that was stopped goes on from here too.',
+  id: 'to', type: 'choice', label: 'Who gets it', default: '50', help: 'It can only grow: whoever already has it keeps it, and the rest wait.',
   options: [
     ...parts(10, 25, 50), { value: '100', label: 'Everyone', help: 'It ends here: all the people who have the app get it.' },
-    { value: 'halt', label: 'Nobody else', help: 'It stops. Whoever has it keeps it, nobody else gets it, and you can go on with it another day.' },
+    { value: 'halt', label: 'Stop it', help: 'Whoever has it keeps it, nobody else gets it, and you can go on with it another day.' },
   ],
 };
+/** The inputs that say how many people get a version. Their answers go in a row, and a button never settles them. */
+export const HOW_MANY = ['rollout', 'to'];
+const EVERYONE = 'Release it to everyone';
 const COMES_OUT = {
   id: 'release', type: 'choice', label: 'When it comes out', default: 'auto', options: [
     { value: 'auto', label: 'When Apple approves it', help: 'By itself and for everyone, as soon as they do.' },
@@ -68,7 +71,7 @@ const WHAT = {
     { value: 'release', label: 'Release it', help: 'The version that Apple approved and that waits for you goes out: for everyone or little by little, as you chose when you sent it.' },
     { value: 'pause', label: 'Pause it', help: 'For one that comes out little by little: no other phone updates to it, for up to 30 days in all. Whoever looks for it in the App Store still gets it.' },
     { value: 'resume', label: 'Resume it', help: 'It goes on from the day when it was paused.' },
-    { value: 'everyone', label: 'Release to everyone', help: 'The rest of the phones get it now, without waiting for the 7 days.' },
+    { value: 'everyone', label: EVERYONE, help: 'The rest of the phones get it now, without waiting for the 7 days.' },
   ],
 };
 const DEVICE = [
@@ -84,7 +87,8 @@ const listingPhases = (upload) => [['Getting ready', 'Driving the lane\\b'], ['L
 /**
  * `asks` are the questions that depend on the project: its flavors, its schemes… They only show up when it has more
  * than one answer. `inside: false` is an action that doesn't touch the project, so it has no branch to choose. `verb` is
- * what its button says, when it isn't «Publish», «Build» or «Run», and `verbs` what it says once it has one of these answers.
+ * what its button says, when it isn't «Publish», «Build» or «Run», and `verbs` what an answer makes it say, by its input:
+ * who gets it is read where it is pressed. `brake` is the answer that stops something instead of letting it out.
  * `later` is one that makes no sense until testers have a version: an app that is being added doesn't start with it. And
  * the answers to a `fresh` one are of that moment: the next time it doesn't start from them. What goes with one that has
  * `emojis: false` can't have any: the App Store turns them down. With
@@ -144,18 +148,20 @@ export const RECIPES = {
   },
   // The rest of the way, for a version that testers already have. They only talk to the stores: nothing is built.
   'google-play-production': {
-    lane: ['android', 'google_play_production'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Release it', label: 'Google Play production',
+    lane: ['android', 'google_play_production'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Release it', label: 'Release to production', fresh: true,
+    verbs: { rollout: (part) => (part === '100' ? EVERYONE : `Release it to ${part}%`) },
     description: 'Takes a version from your testers to everyone, or to a part of the people first, without building it again. Google reviews it before it goes out: it usually takes hours, and sometimes days.', needs: ['google'], bumps: [], phases: 'google-production', files: [],
     inputs: [PRODUCTION_FROM, ROLLOUT, { id: 'notes', type: 'text', label: "What's new", help: 'Leave it empty and it goes out with what it already says to your testers.', max: NOTES_LIMIT.android }], asks: [], inside: false, later: true,
     says: ({ from, rollout }) => `The newest version in ${{ internal: 'internal testing', alpha: 'closed testing', beta: 'open testing' }[from]} goes out on Google Play for ${partOf(rollout)}, once Google reviews it: usually in hours, sometimes in days.`,
   },
   'google-play-rollout': {
-    lane: ['android', 'google_play_rollout'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Change', verbs: { 10: 'Raise it', 25: 'Raise it', 50: 'Raise it', 100: 'Release to everyone', halt: 'Stop it' }, label: 'Staged release on Google Play',
+    lane: ['android', 'google_play_rollout'], platform: 'android', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Change', label: 'Staged release on Google Play', brake: { to: 'halt' },
+    verbs: { to: (part, { stopped }) => (part === 'halt' ? 'Stop it' : part === '100' ? EVERYONE : stopped ? `Resume it at ${part}%` : `Raise it to ${part}%`) },
     description: 'Changes how many people get the version that is going out little by little: more of them, everyone, or nobody else.', needs: ['google'], bumps: [], phases: 'google-rollout', files: [], inputs: [ROLLOUT_TO], asks: [], inside: false, later: true, fresh: true,
     says: ({ to }) => (to === 'halt' ? 'The version that is going out little by little on Google Play stops: nobody else gets it.' : `The version that is going out little by little on Google Play is now for ${partOf(to)}.`),
   },
   'app-store-review': {
-    lane: ['ios', 'app_store_review'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Send to review', label: 'App Store review',
+    lane: ['ios', 'app_store_review'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Send to review', label: 'Send to review',
     description: 'Sends the newest build of TestFlight to Apple, which looks at every version before it goes to the App Store. It usually takes less than a day.', needs: ['apple'], bumps: [], phases: 'app-store-review', files: [], inputs: [COMES_OUT, REVIEW_NOTES],
     asks: [], inside: false, later: true, emojis: false,
     says: ({ release }) => ({
@@ -165,7 +171,8 @@ export const RECIPES = {
     })[release],
   },
   'app-store-release': {
-    lane: ['ios', 'app_store_release'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Do it', verbs: { release: 'Release it', pause: 'Pause it', resume: 'Resume it', everyone: 'Release to everyone' }, label: 'App Store release',
+    lane: ['ios', 'app_store_release'], platform: 'ios', group: 'release', where: 'mac-light', audience: 'everyone', verb: 'Do it', label: 'App Store release', brake: { what: 'pause' },
+    verbs: { what: (what) => WHAT.options.find(({ value }) => value === what)?.label },
     description: 'Releases a version that Apple approved and that waits for you. With one that already comes out little by little, it pauses it, resumes it, or gives it to everyone.', needs: ['apple'], bumps: [], phases: 'app-store-release', files: [], inputs: [WHAT],
     asks: [], inside: false, later: true, fresh: true,
     says: ({ what }) => ({
@@ -181,6 +188,17 @@ export const RECIPES = {
     asks: [], inside: false, later: true,
   },
 };
+
+/**
+ * What the button of an action says with these answers: «Release it to 10%», «Stop it». Null when it has no words of its
+ * own. What goes out little by little and is `stopped` doesn't go up from where it is: it goes on.
+ */
+export function verbWith({ recipe }, values = {}, { stopped = false } = {}) {
+  const { verb = null, verbs = {} } = RECIPES[recipe] ?? {};
+  return Object.entries(verbs).map(([input, say]) => values[input] && say(values[input], { stopped })).find(Boolean) ?? verb;
+}
+/** Whether with these answers it stops something: nobody else gets it. */
+export const isBrake = ({ recipe }, values = {}) => Object.entries(RECIPES[recipe]?.brake ?? {}).some(([input, value]) => values[input] === value);
 
 /** What a recipe needs, by name. How to get each one is in steps.mjs. */
 export const NEEDS = {

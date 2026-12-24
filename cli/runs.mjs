@@ -11,12 +11,14 @@ import { writtenElsewhere } from '../shared/notes.mjs';
 import { forYourAi, outcomeOf } from '../shared/outcome.mjs';
 import { plain, relevantPart } from '../shared/phases.mjs';
 import { qrText } from '../shared/qr.mjs';
+import { verbWith } from '../shared/recipes.mjs';
+import { isStopped, optionsNow, refusalsOf } from '../shared/stores.mjs';
 import { failureOf, waysOf } from '../shared/troubles.mjs';
 import { expand, tilde } from '../agent/config.mjs';
 import { listingOf, showChanges } from './listing.mjs';
 import { notesOf, versionOfBranch } from './notes.mjs';
 import { apps, client, config, link, loadState, nameOf, theApp, theRun } from './panel.mjs';
-import { ASKING, storeFactsOf } from './stores.mjs';
+import { ASKING, sayRefusal, storeFactsOf } from './stores.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, warn, yellow, yes } from './text.mjs';
 
 /** How it ends when it is still going and the time that was given is over. */
@@ -93,6 +95,11 @@ async function followRun(run, { log = false, limit = Infinity } = {}) {
   return report(run);
 }
 
+/** The command of what comes after a job. A step that the app doesn't have yet is added first. */
+const commandOf = (app, { recipe, action, inputs = {}, command }) => command ?? [
+  ...(action ? [] : [`fastlane-gui edit ${app.id} --add ${recipe} &&`]), `fastlane-gui run ${app.id} ${action ?? recipe}`, ...Object.entries(inputs).map(([name, value]) => `--${name} ${value}`),
+].join(' ');
+
 /** What came out of it, or why it failed and what to do about it, in the language of this machine. The page says the same. */
 async function ending(run) {
   // How things are now: it may have installed something.
@@ -105,7 +112,8 @@ async function ending(run) {
     return { failure: { known, id, ...(own ? { own } : {}), what: said(what), todo: todo && said(todo), detail, passes, ways } };
   }
   const outcome = outcomeOf(run, { app, mac });
-  return outcome ? { outcome: { title: outcome.own ? outcome.title : t(outcome.title), now: outcome.now.map((one) => t(one)), next: outcome.next && t(outcome.next), ...(outcome.onward ? { command: `fastlane-gui run ${app.id} ${outcome.onward.action}` } : {}), problem: outcome.problem && t(outcome.problem), links: outcome.links.map(({ label, url }) => ({ label: t(label), url })) } } : {};
+  const command = outcome?.onward && commandOf(app, outcome.onward);
+  return outcome ? { outcome: { title: outcome.own ? outcome.title : t(outcome.title), now: outcome.now.map((one) => t(one)), next: outcome.next && t(outcome.next), ...(command ? { command } : {}), problem: outcome.problem && t(outcome.problem), links: outcome.links.map(({ label, url }) => ({ label: t(label), url })) } } : {};
 }
 
 /** Why it failed and what to do about it, in lines: the words of the tool, the sentence, and each command or address. */
@@ -178,14 +186,22 @@ function showFacts(facts) {
   }
 }
 
-/** What a person has to know to say yes to a run, as the page shows it: { facts, moved, ahead, seen, online }. */
+const actionOf = (run) => apps.get(run.app)?.actions.find((one) => one.id === run.action) ?? null;
+
+/**
+ * What a person has to know to say yes to a run, as the page shows it: { facts, refusals, moved, ahead, seen, online, verb }.
+ * `verb` is what the yes does, when it isn't publishing it.
+ */
 async function approvalNow(run) {
   // The folder can have changed a moment ago, and what goes out is how it is now.
   await client.post('/api/refresh').catch(() => {});
   const { agent, active } = await loadState();
-  const ofStore = (await storeFactsOf(run)).map(([label, text], i) => ({ id: `store-${i}`, label, lines: [{ text }] }));
+  const { facts, stores } = await storeFactsOf(run);
+  // The yes goes with what they just answered.
   const about = approvalOf(run, apps.get(run.app), { active, nameOf });
-  return { ...about, facts: [...about.facts, ...ofStore], online: agent.online };
+  const action = actionOf(run);
+  const ofStore = facts.map(([label, text], i) => ({ id: `store-${i}`, label, lines: [{ text }] }));
+  return { ...about, facts: [...about.facts, ...ofStore], refusals: action ? refusalsOf(stores, action) : [], online: agent.online, verb: action && verbWith(action, run.inputs, { stopped: isStopped(stores) }) };
 }
 
 /** In what the code is no longer the one that was asked for, with the commits that came and the ones that are gone. */
@@ -207,15 +223,16 @@ async function showListing(run) {
 /** What reaches everyone needs a person's yes. It is asked at the keyboard, so no program gives it by accident. */
 async function permit(run) {
   for (;;) {
-    const { facts, moved, ahead, seen, online } = await approvalNow(run);
+    const { facts, refusals, moved, ahead, seen, online, verb } = await approvalNow(run);
     say(`${bold(nameOf(run.app))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(`${run.id}, ${t(when(run.requestedAt))}`)}`);
     if (run.note) say(yellow(`! ${t(run.note)}`));
     showFacts(facts);
+    for (const one of refusals) sayRefusal(one, actionOf(run));
     await showListing(run).catch((error) => fail(`What it changes couldn't be brought, so nobody can say yes to it yet: ${t(error.message)}`));
     await showMoved(run, moved);
     if (!online) say(yellow(`! ${t('Your Mac is offline: this is what it said last.')}`));
     else if (ahead) say(dim(written(ahead)));
-    if (!(await yes('This reaches everyone. Publish it?', false))) return false;
+    if (!(await yes(verb ? `This reaches everyone. ${verb}?` : 'This reaches everyone. Publish it?', false))) return false;
     try {
       return (await client.post(`/api/runs/${run.id}/approve`, { person: true, seen }, ASKING)).run;
     } catch (error) {
@@ -252,7 +269,7 @@ function explain(error, app, action) {
   }
   const input = action.inputs.find((one) => one.id === id);
   if (error.status === 400 && input?.type === 'choice') {
-    const options = input.options.map(({ value, help }) => ({ value: value || 'none', help: help ? t(help) : null }));
+    const options = optionsNow(input).map(({ value, help }) => ({ value: value || 'none', help: help ? t(help) : null }));
     if (json) fail(error.message, 2, { input: id, options });
     warn(t(error.message));
     for (const { value, help } of options) warn(`  --${id} ${value}${help ? `  ${dim(help)}` : ''}`);
@@ -266,6 +283,8 @@ async function launch(app, action, given, { detach, log, limit }) {
   const inputs = await withNotes(app, action, given);
   const { maybe } = lacksOf(app, action);
   if (maybe.length && !json) console.error(yellow(`! ${t(`${reasonOf(maybe)}, and this may need it`)}${installOf(maybe) ? `: ${installOf(maybe)}` : ''}`));
+  // Whoever says yes to it at the keyboard reads it with everything else.
+  if (!json && !(action.audience === 'everyone' && isPerson())) for (const one of refusalsOf(app.stores, action)) sayRefusal(one, action, warn);
   let run;
   try {
     ({ run } = await client.post('/api/runs', { app: app.id, action: action.id, inputs }));
@@ -348,8 +367,8 @@ export const RUNS = {
     if (run.status !== 'waiting') fail('It no longer waits for permission');
     if (!isPerson()) {
       // Whoever can't say yes can still tell the person what it is about.
-      const { facts, moved } = await approvalNow(run);
-      fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting, { run: run.id, ...(run.note ? { note: t(run.note) } : {}), facts: facts.map(({ id, label, lines }) => ({ id, label: t(label), text: lines.map(written).join('\n') })), moved: moved.map(written) });
+      const { facts, refusals, moved } = await approvalNow(run);
+      fail(`A person has to allow this, in a terminal: fastlane-gui approve ${run.id}`, EXIT.waiting, { run: run.id, ...(run.note ? { note: t(run.note) } : {}), facts: facts.map(({ id, label, lines }) => ({ id, label: t(label), text: lines.map(written).join('\n') })), moved: moved.map(written), ...(refusals.length ? { refused: refusals.map(({ title }) => t(title)) } : {}) });
     }
     const allowed = await permit(run);
     if (!allowed) return say(t(`It goes on waiting. To take it out: fastlane-gui cancel ${run.id}`));

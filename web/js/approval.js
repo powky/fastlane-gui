@@ -1,18 +1,19 @@
 // What a person needs in front to say yes to something that reaches everyone: what goes out, and in what it is no longer
-// what was asked for. The card of a job and its page show the same.
+// what was asked for. It is only in the page of its job, with the button that says it.
 
 import { approvalOf } from '../shared/going.mjs';
-import { isStep } from '../shared/stores.mjs';
+import { isBrake, verbWith } from '../shared/recipes.mjs';
+import { isStep, isStopped, refusalsOf } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
 import { factList, factsOfStore, phrase } from './facts.js';
 import { isInFront } from './listing.js';
 import { appOf, S } from './state.js';
-import { askForYes } from './stores.js';
+import { askForYes, refusalNote } from './stores.js';
 
 /** What happened in the code of each job since it was asked, for the code that it has now: it is asked to the Mac once. */
 const looked = new Map();
-/** The ones that somebody opened. The card is drawn again with each news, and stays as they left it. */
+/** The ones that somebody opened. The page is drawn again with each news, and stays as they left it. */
 const open = new Set();
 /** The ones whose store was asked for whoever has to say yes, which is done once: the panel asks again when it is said. */
 const asked = new Set();
@@ -54,6 +55,7 @@ export function approvalFacts(run) {
   }
   const { facts, moved, commit, ahead } = approvalOf(run, app, { active: S.active, nameOf });
   return h('div', { class: 'approval' },
+    action && refusalsOf(app.stores, action).map((one) => refusalNote(app, action, one)),
     factList([...facts, ...(action ? factsOfStore(app, action, run.inputs) : [])]),
     !S.agent.online ? h('p', { class: 'sub' }, 'Your Mac is offline: this is what it said last.') : ahead && h('p', { class: 'sub' }, phrase(ahead)),
     moved.length > 0 && h('div', { class: 'moved', role: 'status' },
@@ -66,17 +68,19 @@ export function approvalFacts(run) {
 const saying = new Set();
 
 /**
- * The button that says yes, to the code or to the version that is in front with it. The Mac is asked first whether it is still
- * that one: it takes a moment, and when it isn't, the facts change and the yes has to be said again.
+ * The button that says yes, to the code or to the version that is in front with it. The Mac is asked first whether it is still that one: it
+ * takes a moment, and when it isn't, the facts change and the yes has to be said again. It says what it does, as the one of
+ * the question, and what stops something doesn't look like what lets it out.
  */
 export function allowButton(run) {
   const app = appOf(run.app);
   const { seen } = approvalOf(run, app);
+  const action = app?.actions.find((one) => one.id === run.action) ?? {};
   // Nobody says yes to a version that isn't in front yet, while somebody is asking which one it is.
-  const early = !seen.version && app?.stores.asking && isStep(app.actions.find((one) => one.id === run.action));
+  const early = isStep(action) && !seen.version && app?.stores.asking;
   const key = `allow-${run.id}`;
   const stop = (on) => document.querySelectorAll(`[data-key="${key}"]`).forEach((one) => (one.disabled = on));
-  return button('Allow and publish', { kind: 'danger', data: { key }, disabled: saying.has(run.id) || early || !isInFront(run), onclick: async () => {
+  return button(verbWith(action, run.inputs, { stopped: isStopped(app?.stores) }) ?? 'Allow and publish', { kind: isBrake(action, run.inputs) ? 'primary' : 'yes', data: { key }, disabled: saying.has(run.id) || early || !isInFront(run), onclick: async () => {
     saying.add(run.id);
     stop(true);
     await api.post(`/api/runs/${run.id}/approve`, { seen }).catch((error) => toast(error.message));

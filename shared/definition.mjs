@@ -316,11 +316,14 @@ function compact(value) {
   );
 }
 
-/** The questions that depend on the project: where its answers come from, and which one is the usual. */
+/**
+ * The questions that depend on the project: where its answers come from, and which one is the usual. The ones of a `variant`
+ * are different apps, or go to different servers: what somebody gets never starts at the first one that there is.
+ */
 const ASK = {
-  flavor: { label: 'Flavor', from: 'flavors', help: 'A variant of your app, with its own name, package or server. Your project is the one that defines them.' },
+  flavor: { label: 'Flavor', from: 'flavors', variant: true, help: 'A variant of your app, with its own name, package or server. Your project is the one that defines them.' },
   buildType: { label: 'Build type', from: 'buildTypes', usual: 'release', help: 'release is the one that goes to people. The rest are for developing, or for trying something.' },
-  scheme: { label: 'Scheme', from: 'schemes', help: 'What Xcode builds. When there are several, each one is usually a variant of the app.' },
+  scheme: { label: 'Scheme', from: 'schemes', variant: true, help: 'What Xcode builds. When there are several, each one is usually a variant of the app.' },
   configuration: { label: 'Configuration', from: 'configurations', usual: 'Release', help: 'Release is the one that goes to people. Debug is for developing.' },
   // Without one, the app is built without its variables, and nobody finds out until it talks to nowhere: there is no usual.
   profile: { label: 'Profile', from: 'profiles', none: 'It is built without any of those variables.', help: 'The variables of a build profile of eas.json, like the server that the app talks to.' },
@@ -341,11 +344,13 @@ export function inputsFor(app, action, options = {}, last = {}) {
     return { ...input, default: said ?? input.default, usual: input.default, open: said === undefined && !sure };
   };
   const asks = (recipe?.asks ?? []).flatMap((id) => {
-    const { label, from: list, usual, none, help } = ASK[id];
+    const { label, from: list, usual, none, variant, help } = ASK[id];
     const values = options[list] ?? [];
     if (values.length < (none ? 1 : 2)) return [];
     const input = { id, type: 'choice', label, help, options: [...values.map((value) => ({ value, label: value })), ...(none ? [{ value: '', label: 'None', help: none }] : [])] };
-    return [from({ ...input, default: values.includes(usual) ? usual : none ? null : values[0] }, [answers[id], app.setup?.[id]], values.includes(usual))];
+    // A build that nobody gets can be of the first one. What is published says which one it is.
+    const first = none || (variant && recipe.group === 'release') ? null : values[0];
+    return [from({ ...input, default: values.includes(usual) ? usual : first }, [answers[id], app.setup?.[id]], values.includes(usual))];
   });
   // What each answer of a ready-made one means is known, and so is the usual one. Of a lane, only its project knows.
   const own = action.inputs.map((input) => (input.type === 'choice' ? from(input, [answers[input.id]], Boolean(recipe)) : input));
@@ -382,7 +387,8 @@ export function checkInputs(action, given = {}, inputs = action.inputs) {
       const none = value === 'none' && !input.options.some((o) => o.value === 'none');
       out[input.id] = none ? '' : value ?? input.default;
       if (!input.options.some((o) => o.value === out[input.id])) {
-        throw new InputError(`${input.label}: choose one of ${input.options.map((o) => o.value || 'none').join(', ')}`, input.id);
+        // One that is impossible right now isn't offered, and whoever says it gets through: its store may have changed.
+        throw new InputError(`${input.label}: choose one of ${input.options.filter((o) => o.now !== false).map((o) => o.value || 'none').join(', ')}`, input.id);
       }
       continue;
     }

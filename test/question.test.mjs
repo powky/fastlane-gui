@@ -243,6 +243,30 @@ test('the profile is chosen the first time, and «none» is one of the answers',
   assert.equal(inputOf(await actionNow('trail', 'android-build'), 'profile').default, '', 'this time somebody did choose it');
 });
 
+test('the variant that goes out is chosen the first time, and what nobody gets can be of the first one', async () => {
+  const options = { flavors: ['staging', 'production'], schemes: ['Shop Dev', 'Shop'] };
+  const starts = (recipe, id, setup = {}, last = {}) => {
+    const input = inputsFor({ setup }, { recipe, inputs: [] }, options, last).find((one) => one.id === id);
+    return [input.default, input.open];
+  };
+  assert.deepEqual([starts('google-play', 'flavor'), starts('testflight', 'scheme')], [[null, true], [null, true]]);
+  assert.deepEqual([starts('android-build', 'flavor'), starts('ios-build', 'scheme')], [['staging', true], ['Shop Dev', true]], 'and it says that nobody chose it');
+  assert.deepEqual([starts('google-play', 'flavor', { flavor: 'production' }), starts('google-play', 'flavor', {}, { flavor: 'production' }), starts('google-play', 'flavor', { flavor: 'gone' })], [['production', false], ['production', false], [null, true]]);
+
+  // The whole way, with a project that has two of them.
+  const kiosk = path.join(box, 'dev/kiosk');
+  write(path.join(kiosk, 'settings.gradle'), 'include ":app"');
+  write(path.join(kiosk, 'app/build.gradle'), 'plugins { id "com.android.application" }\nandroid {\n defaultConfig { applicationId "com.example.kiosk"\n versionName "1.0.0" }\n flavorDimensions "where"\n productFlavors {\n  staging { dimension "where"\n applicationIdSuffix ".staging" }\n  production { dimension "where" }\n }\n}');
+  write(path.join(programs, 'bin/java'), '#!/bin/sh\necho \'openjdk version "17.0.1"\' >&2\n', 0o755);
+  agent.apps.save({ id: 'kiosk', name: 'Kiosk', folder: kiosk, packages: { android: 'com.example.kiosk', ios: null }, setup: { kind: 'android', google: 'play', signing: path.join(box, 'key.properties') }, versions: {}, links: [], keys: [], actions: [{ id: 'google-play', recipe: 'google-play' }] });
+  await agent.look();
+  const flavor = await until(async () => inputOf((await appNow('kiosk'))?.actions[0] ?? { inputs: [] }, 'flavor'), 'its flavors');
+  assert.deepEqual([flavor.default, flavor.open], [null, true]);
+  const { code, answer } = await cli('run', 'kiosk', 'google-play', '--json');
+  assert.deepEqual([code, answer.input, answer.options?.map((one) => one.value)], [2, 'flavor', ['staging', 'production']], JSON.stringify(answer));
+  assert.match((await cli('run', 'kiosk', 'google-play')).out, /Flavor: choose one of staging, production\n {2}--flavor staging\n {2}--flavor production/);
+});
+
 test('the last answers are the ones of the panel: the phone, the computer and the command start from them', async () => {
   const first = await ask('trail', 'google-play', { profile: 'production', track: 'alpha', branch: 'refs/heads/feat/watch' }, phone);
   assert.equal(first.status, 200, first.body.error);
@@ -324,7 +348,7 @@ test('what waits for a yes keeps what was known when it was asked, and says when
 
   const lines = ({ facts }) => facts.flatMap((one) => one.lines.map(written));
   const now = async () => approvalOf((await call('GET', `/api/runs/${run.id}`)).body.run, await appNow('trail'));
-  assert.deepEqual(lines(await now()), ['2.3.0', 'It is for the apps with runtime 2.2.0', `main · ${start}`, 'feat: trails saved for offline', '2 uncommitted changes go out too', 'app.json, half done.txt']);
+  assert.deepEqual(lines(await now()), ['An update over the air (OTA) changes what the app shows, without going through the stores.', '2.3.0', 'It only gets to the apps that were built with its same native part, which is runtime 2.2.0.', `main · ${start}`, 'feat: trails saved for offline', '2 uncommitted changes go out too', 'app.json, half done.txt']);
   assert.deepEqual((await now()).moved, []);
 
   // Somebody goes on working in that folder.
@@ -347,7 +371,7 @@ test('what waits for a yes keeps what was known when it was asked, and says when
 
   // Whoever can't say yes can still tell the person what it is about.
   const { code, answer } = await cli('approve', run.id, '--json');
-  assert.deepEqual([code, answer.run, answer.facts.map((one) => one.id)], [3, run.id, ['version', 'code', 'loose']]);
+  assert.deepEqual([code, answer.run, answer.facts.map((one) => one.id)], [3, run.id, ['what', 'version', 'code', 'loose']]);
   assert.match(answer.moved[0], /^The code was /);
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`, {})).status, 200, 'now they have seen it');
   const done = await finished(run.id);
@@ -409,8 +433,8 @@ test('what takes no code does not depend on the folder, and nobody says yes to w
   assert.equal((await call('POST', `/api/runs/${run.id}/approve`, { seen })).status, 200, 'the commit that came after it is nothing to it');
   await finished(run.id);
 
-  // The next one starts from there, but for what is only about how the store is at that moment.
-  assert.equal(inputOf(await actionNow('trail', 'google-play-production'), 'rollout').default, '25');
+  // The next one doesn't start from there: how many people get it is decided each time.
+  assert.equal(inputOf(await actionNow('trail', 'google-play-production'), 'rollout').default, '10');
   const stop = (await ask('trail', 'google-play-rollout', { to: 'halt' }, TOKEN)).body.run;
   assert.equal(inputOf(await actionNow('trail', 'google-play-rollout'), 'to').default, '50');
   await call('POST', `/api/runs/${stop.id}/cancel`, {});
@@ -521,7 +545,7 @@ test('of a branch, its commit and its version are known too, and a branch that i
   const { run } = (await ask('trail', 'ota', { branch: 'feat/watch' }, TOKEN)).body;
   assert.deepEqual([run.asked.git.branch, run.asked.git.changes, run.asked.versions.version], ['feat/watch', 0, '2.3.0']);
   const { facts, moved } = approvalOf(run, await appNow('trail'));
-  assert.deepEqual([facts.map((one) => one.id), moved], [['version', 'code'], []], 'what is not committed stays in the folder');
+  assert.deepEqual([facts.map((one) => one.id), moved], [['what', 'version', 'code'], []], 'what is not committed stays in the folder');
   await call('POST', `/api/runs/${run.id}/cancel`, {});
 });
 

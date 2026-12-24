@@ -3,6 +3,7 @@
 
 import { GROUPS } from '../../shared/definition.mjs';
 import { KINDS, RECIPES, recipesFor } from '../../shared/recipes.mjs';
+import { t } from '../../shared/i18n.mjs';
 import { choiceOf, reachOf } from '../../shared/tasks.mjs';
 import { button, h, icon, swap, raw } from '../dom.js';
 import { platformTag, segmented } from '../parts.js';
@@ -93,7 +94,7 @@ export function placeFields(choice, onChange = () => {}) {
   const drawReach = () => swap(reach, ['release', 'ota'].includes(choice.group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented(reachOptions, choice.audience ?? '', (value) => {
     choice.audience = value || null;
     onChange();
-  }, 'Who it reaches')]);
+  }, [t('Who it reaches'), choice.label].filter(Boolean).join(': '))]);
   drawReach();
   return [
     field('Section', select(GROUPS.map(({ id, label }) => [id, label]), choice.group, (value) => {

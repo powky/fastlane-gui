@@ -16,6 +16,11 @@
 .guide { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .guide > .sub { max-width: 70ch; }
 
+/* The ones that are done in one go need no more than their number. */
+.few-steps { display: flex; flex-direction: column; gap: 6px; max-width: 68ch; padding-left: 1.5em; }
+.few-steps li::marker { font-weight: 600; font-variant-numeric: tabular-nums; }
+.few-steps .copy-line { width: fit-content; margin: 6px 0 2px; }
+
 /* The ones to get in from a phone are always in the open: there are three, and the page checks them. */
 .ways-in > li { display: flex; gap: 14px; padding: 16px 18px; }
 .ways-in .step { flex: 1; min-width: 0; padding: 0; }
@@ -79,6 +84,8 @@
 .need > .field { width: 100%; }
 .need > p { max-width: 68ch; }
 .need > .btn.link { min-height: 0; }
+/* Its area is bigger than its letters, and doesn't go over the button that is above. */
+.need > .gate + .btn.link { margin-top: 6px; }
 
 /* Under what an app builds, how it gets to other people: a line, and not another box. */
 .people { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 0 18px; color: var(--ink-2); }

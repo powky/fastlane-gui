@@ -74,7 +74,7 @@ export function settingsView([place] = []) {
     const row = (tool) => h('div', { class: 'row tool' },
       h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, tool.label), tool.version && h('span', { class: 'num sub' }, raw(tool.version)), !tool.ok && needed.has(tool.id) && h('span', { class: 'tag wait' }, 'missing')), !tool.ok && h('span', { class: 'sub' }, tool.what, tool.how && [' · ', tool.how])),
       tool.ok && h('code', { class: 'mono' }, raw(tool.path)),
-      !tool.ok && (install(tool) ? button('Install', { kind: needed.has(tool.id) ? 'quiet' : 'ghost', small: true, 'aria-label': `Install ${tool.label}`, onclick: () => askToRun(S.mac, install(tool)) }) : tool.link && h('a', { class: 'btn ghost small', href: tool.link, target: '_blank', rel: 'noreferrer' }, 'Open its page')));
+      !tool.ok && (install(tool) ? button('Install', { small: true, 'aria-label': `Install ${tool.label}`, onclick: () => askToRun(S.mac, install(tool)) }) : tool.link && h('a', { class: 'btn ghost small', href: tool.link, target: '_blank', rel: 'noreferrer' }, 'Open its page')));
     const [missing, ready, others] = [all.filter((tool) => !tool.ok && needed.has(tool.id)), all.filter((tool) => tool.ok), all.filter((tool) => !tool.ok && !needed.has(tool.id))];
     const more = (label, list) => list.length > 0 && h('details', { class: 'how' }, h('summary', {}, label, icon('down', 'chevron')), h('div', { class: 'card list' }, list.map(row)));
     const look = button('Look again', { kind: 'link', small: true, onclick: async () => {
@@ -131,7 +131,7 @@ export function settingsView([place] = []) {
       S.accounts.length > 0 && h('div', { class: 'card list' }, S.accounts.map((account) =>
         h('div', { class: 'row' },
           h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, raw(account.name)), h('span', { class: 'tag' }, account.type === 'google' ? 'Google Play' : 'App Store')), h('span', { class: account.ok ? 'sub' : 'wait' }, account.ok ? (account.email ? raw(account.email) : `Team ${account.team}`) : `Can't find ${account.missing.join(', ')}`)),
-          button('Remove', { kind: 'ghost', small: true, 'aria-label': `Remove ${account.name}`, onclick: () => askToForget(account) })))),
+          button('Remove', { kind: 'stop', small: true, 'aria-label': `Remove ${account.name}`, onclick: () => askToForget(account) })))),
       adding ? h('div', { class: 'card form' }, h('h3', {}, adding === 'google' ? 'Google Play' : 'App Store Connect'), accountGuide(adding, stop, stop)) : h('div', { class: 'with-note' }, add('google', 'Google Play'), add('apple', 'App Store Connect'), h('small', {}, 'For the ready-made actions. All your apps can use them.')),
     );
   }

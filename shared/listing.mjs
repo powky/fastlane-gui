@@ -6,7 +6,7 @@
 // Play and an MD5 in the App Store. So the same file is the same picture, wherever it comes from.
 
 import { locale, t } from './i18n.mjs';
-import { STORE } from './notes.mjs';
+import { storeName } from './notes.mjs';
 
 const MB = 1024 * 1024;
 /** No picture is bigger than this, whatever its store says. */
@@ -299,11 +299,11 @@ const isAddress = (text) => {
 export function textProblems(platform, field, value, texts = {}) {
   const about = LISTING[platform].texts[field];
   const text = tidy(about, value);
-  if (!text) return about.required ? [stop(`${STORE[platform]} doesn't take it empty`)] : about.asked ? [warn('The App Store asks for it before it reviews a version')] : [];
+  if (!text) return about.required ? [stop(`${storeName(platform, { first: true })} doesn't take it empty`)] : about.asked ? [warn('The App Store asks for it before it reviews a version')] : [];
   if (about.address) return isAddress(text) ? [] : [stop('It has to be a whole address, like https://example.com/help')];
   const found = [];
-  if (text.length > about.max) found.push(stop(`${STORE[platform]} takes up to ${about.max} characters`));
-  if (about.min && text.length < about.min) found.push(stop(`${STORE[platform]} asks for at least ${about.min} characters`));
+  if (text.length > about.max) found.push(stop(`${storeName(platform, { first: true })} takes up to ${about.max} characters`));
+  if (about.min && text.length < about.min) found.push(stop(`${storeName(platform, { first: true })} asks for at least ${about.min} characters`));
   if (platform === 'ios') {
     const emojis = emojisIn(text);
     if (emojis !== null) found.push(stop(emojis ? `The App Store doesn't take emojis: ${emojis}` : "The App Store doesn't take emojis"));
@@ -329,9 +329,8 @@ export function pictureProblems(platform, kind, picture) {
   const about = LISTING[platform].pictures[kind];
   const { type, width, height, size, alpha } = picture;
   const [short, long] = [Math.min(width, height), Math.max(width, height)];
-  const store = STORE[platform];
   const found = [];
-  if (about.types && !about.types.includes(type)) found.push(stop(`${store} asks for a PNG here`));
+  if (about.types && !about.types.includes(type)) found.push(stop(`${storeName(platform, { first: true })} asks for a PNG here`));
   if (about.exact && !fits(about, picture)) {
     const other = platform === 'ios' && kindFor(picture);
     found.push(stop(other ? `It is of another device, ${APPLE[other].label}. Here it has to be ${sizesOf(about)}, and it is ${sizeOf(picture)}` : `It has to be ${sizesOf(about)}, and it is ${sizeOf(picture)}`));
@@ -339,7 +338,7 @@ export function pictureProblems(platform, kind, picture) {
   if (about.sides && (short < about.sides[0] || long > about.sides[1])) found.push(stop(`Each side has to be between ${about.sides[0]}px and ${about.sides[1]}px, and it is ${sizeOf(picture)}`));
   else if (about.ratio && long > short * about.ratio) found.push(stop(`The long side can be up to ${about.ratio} times the short one, and it is ${sizeOf(picture)}`));
   else if (about.tablet && (short < 1080 || Math.abs(long / short - 16 / 9) > 0.01)) found.push(warn(`For a tablet Google Play asks for 16:9 or 9:16, from 1080px, and it is ${sizeOf(picture)}`));
-  if (size > (about.weight ?? BIGGEST)) found.push(stop(`It weighs too much: ${store} takes up to ${(about.weight ?? BIGGEST) / MB}MB`));
+  if (size > (about.weight ?? BIGGEST)) found.push(stop(`It weighs too much: ${storeName(platform)} takes up to ${(about.weight ?? BIGGEST) / MB}MB`));
   if (alpha && !about.alpha) found.push(platform === 'ios' ? stop("It has transparency, and the App Store doesn't take it. Save it as a JPEG") : warn('It has transparency, and Google Play asks for pictures without it'));
   return found;
 }
@@ -354,7 +353,7 @@ export const sizesOf = ({ exact, sides }) => (exact ? exact.map(([a, b]) => `${a
 function listProblems(platform, kind, count, { total = count, usual = false } = {}) {
   const about = LISTING[platform].pictures[kind];
   if (count > about.most) return [stop(about.most === 1 ? 'Only one goes here' : `Up to ${about.most} go here`)];
-  if (about.required && !count && usual) return [stop(`${STORE[platform]} doesn't take it empty`)];
+  if (about.required && !count && usual) return [stop(`${storeName(platform, { first: true })} doesn't take it empty`)];
   if (platform === 'android' && !about.fixed && usual && total < 2) return [stop('Google Play asks for at least two screenshots')];
   if (about.tablet && count > 0 && count < 4) return [warn('For a tablet Google Play asks for at least four')];
   return [];
@@ -385,7 +384,7 @@ export function problemsIn(platform, store, draft, files = {}) {
   // A language that the store doesn't have goes with everything that it asks for, or it doesn't go.
   for (const language of new Set(changes.filter((change) => change.added).map((change) => change.language))) {
     for (const [field, { required }] of Object.entries(LISTING[platform].texts)) {
-      if (required && !valueOf(language, field) && !found.some((one) => one.language === language && one.field === field)) found.push({ language, field, ...stop(`${STORE[platform]} asks for it in a new language`) });
+      if (required && !valueOf(language, field) && !found.some((one) => one.language === language && one.field === field)) found.push({ language, field, ...stop(`${storeName(platform, { first: true })} asks for it in a new language`) });
     }
   }
   return found;

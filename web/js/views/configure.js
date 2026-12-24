@@ -9,6 +9,7 @@ import { button, h, icon, raw, swap, toast, write } from '../dom.js';
 import { appIcon, groupLine, LONG, platformTag, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { appOf, arrives, S } from '../state.js';
+import { lookAt } from '../stores.js';
 import { appTop, inTabs } from './app-tabs.js';
 import { halfWay, platformsOf, setHalfWay, storesLeft, TO_TESTERS } from './connect.js';
 import { busy, commandList, field, foundCard, input, KINDS, recipePicker, taskPicker } from './form.js';
@@ -56,13 +57,12 @@ export function configureView([id, place]) {
     : h('section', { class: 'section steps' }, h('h2', {}, label), ...content));
 
   const connect = h('div', { class: 'card row connect' });
-  const needs = needRows(draft, touched, { keep });
+  // While a store is being connected, its account goes in with everything else.
+  const needs = needRows(draft, touched, { keep, asks: () => !store });
   const needsSection = part("What it's published with", 'The accounts of the stores and its signature.', connect, needs.el);
   const drawNeeds = () => {
     needs.update(new Set([...app.actions.filter((action) => action.recipe && !removed.has(action.id)).map((action) => action.recipe), ...recipes]));
     needsSection.hidden = needs.empty && connect.hidden;
-    // What was chosen by itself can be saved, and nobody loses anything by leaving it.
-    if (needs.guessed && !store) bar.hidden = false;
   };
 
   /** The store that is being connected, and the one that just was. */
@@ -132,7 +132,7 @@ export function configureView([id, place]) {
     /** What a ready-made action says of itself is ours, so it is in the language of the page. */
     const own = (text) => (action.recipe && text ? t(text) : text);
     let { group } = action;
-    const drawReach = () => swap(reach, !action.recipe && ['release', 'ota'].includes(group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented([{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }], action.audience ?? '', (value) => change(action, 'audience', value || null), 'Who it reaches')]);
+    const drawReach = () => swap(reach, !action.recipe && ['release', 'ota'].includes(group) && [h('span', { class: 'label' }, 'Who it reaches'), segmented([{ value: '', label: 'Nobody' }, { value: 'testers', label: 'Testers' }, { value: 'everyone', label: 'Everybody' }], action.audience ?? '', (value) => change(action, 'audience', value || null), of('Who it reaches')['aria-label'])]);
     drawReach();
     const item = h(
       'details',
@@ -252,6 +252,17 @@ export function configureView([id, place]) {
     swap(facts, foundCard(draft, { onName: touched }), h('p', { class: 'sub' }, 'This comes from its folder, so it is changed there. ', again));
   }
 
+  /** The ones that it uses are in the open, and the ones that it could use are behind a line, with their names. */
+  function addonList() {
+    const row = ({ id: one, on, missing }) => h('div', { class: 'row task' }, h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked: on, onchange: (event) => {
+      addons[one] = event.target.checked;
+      touched();
+    } }), h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, ADDONS[one].label), missing && h('span', { class: 'tag' }, 'not installed')), h('span', { class: 'sub' }, ADDONS[one].description, ' ', !on && ADDONS[one].gain))));
+    const [used, others] = [app.addons.filter((one) => one.on), app.addons.filter((one) => !one.on)];
+    return h('div', { class: 'card list' }, used.map(row),
+      others.length > 0 && h('details', { class: 'group' }, h('summary', { data: { key: 'more-addons' } }, groupLine('Not in use', others.map((one) => ADDONS[one.id].label))), h('div', { class: 'list' }, others.map(row))));
+  }
+
   const askToRemove = () => {
     const dialog = openDialog(
       h('div', { class: 'ask' }, h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, `Remove ${app.name} from the panel?`), h('p', { class: 'sub' }, 'Its folder is not touched and its history stays. You can add it again whenever you want.'))),
@@ -284,11 +295,7 @@ export function configureView([id, place]) {
     ...(known ? [] : [what]),
     needsSection,
     part(tabs ? 'Change its actions' : 'Actions', 'What each one is called, where it goes and who gets it.', list, more),
-    ...(app.addons.length ? [part('Build faster', 'It changes how it builds, never your project.', h('div', { class: 'card list' }, app.addons.map(({ id: one, on, missing }) =>
-      h('div', { class: 'row task' }, h('label', { class: 'pick' }, h('input', { type: 'checkbox', checked: on, onchange: (event) => {
-        addons[one] = event.target.checked;
-        touched();
-      } }), h('span', { class: 'main' }, h('span', { class: 'line' }, h('span', { class: 'strong' }, ADDONS[one].label), missing && h('span', { class: 'tag' }, 'not installed')), h('span', { class: 'sub' }, ADDONS[one].description))))))) ] : []),
+    ...(app.addons.length ? [part('Build faster', 'The ways that fit this app and your Mac. They change how it builds, never your project.', addonList())] : []),
     ...(known ? [what] : []),
     tabs ? part(null, null, leave) : h('section', { class: 'section' }, leave),
     bar,
@@ -304,6 +311,8 @@ export function configureView([id, place]) {
   const need = wanted ? { 'google-play': 'google', testflight: 'apple' }[place] : place;
   const line = !store && ['google', 'apple', 'signing', 'first'].includes(need) ? needs.show(need) : place && needsSection;
   if (line && !needsSection.hidden) requestAnimationFrame(() => line.scrollIntoView({ block: 'nearest' }));
+  // When the file of its first version is built, its page has to know that the store doesn't have the app yet.
+  if (need === 'first') lookAt(id);
 
   return {
     el, title: `Configure ${app.name}`, app: id,

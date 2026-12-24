@@ -67,7 +67,7 @@ if (command === 'token') {
     });
     server.listen(where, () => {
       if (where.path) fs.chmodSync(where.path, 0o600);
-      console.log(`Release panel at ${name}`);
+      console.log(`fastlane-gui at ${name}`);
     });
     servers.push(server);
   };

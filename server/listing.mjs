@@ -9,7 +9,7 @@ import path from 'node:path';
 import {
   BIGGEST, changesOf, fieldOf, inStore, isLanguage, isNameLocked, isPicture, isPlatform, kindFor, languagesOf, LISTING, LONGEST, openOf, pictureIn, pictureProblems, problemsIn, same, tidy,
 } from '../shared/listing.mjs';
-import { STORE } from '../shared/notes.mjs';
+import { storeName } from '../shared/notes.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { accountFor } from '../shared/stores.mjs';
 import { HttpError, readBytes, readJson, send } from './http.mjs';
@@ -140,7 +140,7 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
   /** Asks the Mac what the store has now. Two that ask at once wait for the same answer. */
   function read(app, platform) {
     const id = at(app.id, platform);
-    if (!accountOf(app, platform)?.ok) throw new HttpError(409, `This app has no account of ${STORE[platform]} connected`);
+    if (!accountOf(app, platform)?.ok) throw new HttpError(409, `This app has no account of ${storeName(platform)} connected`);
     if (!reading.has(id)) {
       reading.set(id, (async () => {
         const there = readStore(platform, await agent.ask('listing', { app: app.id, platform }, PATIENCE));
@@ -154,9 +154,9 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
 
   /** One change: a text, a list of pictures by their keys, or null to go back to what the store has. */
   function write(app, platform, there, draft, { language, field, value, keep }) {
-    if (!isLanguage(language) || !(there.languages[language] || LISTING[platform].languages.includes(language))) throw new HttpError(400, `${STORE[platform]} doesn't have the language “${String(language).slice(0, 20)}”`);
+    if (!isLanguage(language) || !(there.languages[language] || LISTING[platform].languages.includes(language))) throw new HttpError(400, `${storeName(platform, { first: true })} doesn't have the language “${String(language).slice(0, 20)}”`);
     const about = typeof field === 'string' ? fieldOf(platform, field) : null;
-    if (!about) throw new HttpError(400, `${STORE[platform]} doesn't have “${String(field).slice(0, 40)}”`);
+    if (!about) throw new HttpError(400, `${storeName(platform, { first: true })} doesn't have “${String(field).slice(0, 40)}”`);
     const present = inStore(platform, there, language, field);
     const old = draft[language]?.[field] ?? null;
     if (value === null) return store.dropDraft(app.id, platform, language, field);
@@ -187,7 +187,7 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
   function change(app, platform, changes) {
     if (!Array.isArray(changes) || !changes.length || changes.length > 3000) throw new HttpError(400, 'Say what to change');
     const known = store.listing(app.id, platform);
-    if (!known) throw new HttpError(409, `Nobody has read ${STORE[platform]} yet, and what changes is over what it has`);
+    if (!known) throw new HttpError(409, `Nobody has read ${storeName(platform)} yet, and what changes is over what it has`);
     // All of them or none: half a folder would be worse than nothing.
     store.transaction(() => {
       const draft = store.draft(app.id, platform);
@@ -207,7 +207,7 @@ export function createListings({ store, data, agent, accounts, announce, now, lo
     if (!found) throw new HttpError(415, 'It has to be a PNG or a JPEG');
     const kind = wanted ?? (platform === 'ios' ? kindFor(found) : null);
     if (!kind && platform === 'ios') throw new HttpError(422, `It isn't of the size of any device of the App Store: it is ${found.width}×${found.height}px`);
-    if (!isPicture(platform, kind)) throw new HttpError(400, `${STORE[platform]} doesn't have “${String(kind).slice(0, 40)}”`);
+    if (!isPicture(platform, kind)) throw new HttpError(400, `${storeName(platform, { first: true })} doesn't have “${String(kind).slice(0, 40)}”`);
     const wrongIn = (picture) => pictureProblems(platform, kind, picture).find((one) => one.stops);
     const early = wrongIn({ ...found, size: bytes.length, alpha: false });
     if (early) throw new HttpError(422, early.text);

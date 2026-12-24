@@ -7,6 +7,7 @@ import { duration, PLATFORM, STATUS, when } from '../../shared/format.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../../shared/lacks.mjs';
 import { STORE, storesOf } from '../../shared/notes.mjs';
+import { refusalOf, refusalsOf } from '../../shared/stores.mjs';
 import { api } from '../api.js';
 import { asksFirst, askToRun, verbOf } from '../ask.js';
 import { button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
@@ -50,14 +51,17 @@ function runButton(app, action, kind) {
   const need = Object.keys(CONNECT).find((one) => missing.some((key) => key.need === one));
   if (need) return h('a', { class: `btn ${kind}`, href: `#/app/${app.id}/configure/${need}`, 'aria-label': `${t(CONNECT[need])}: ${t(action.label)}`, data: { key: `go-${action.id}` } }, CONNECT[need]);
   if (tools.length && !missing.length && !app.problem) return lackButton(tools, askToRun, { kind, of: action.label });
-  return button(label, { icon: label === 'Publish' && kind === 'primary' ? 'up' : 'play', kind, disabled: Boolean(missing.length || app.problem), onclick: () => askToRun(app, action), 'aria-label': `${t(label)}: ${t(action.label)}`, data: { key: `go-${action.id}` } });
+  // When its store said the last time that it doesn't let it in, the main button is the one that solves it, next to what it
+  // said. That can be old news, so this one is still there.
+  const refused = kind === 'primary' && refusalsOf(app.stores, action).length > 0;
+  return button(label, { icon: label === 'Publish' && kind === 'primary' ? 'up' : 'play', kind: refused ? 'quiet' : kind, disabled: Boolean(missing.length || app.problem), onclick: () => askToRun(app, action), 'aria-label': `${t(label)}: ${t(action.label)}`, data: { key: `go-${action.id}` } });
 }
 
 export function releaseRow(app, action) {
   const version = nextVersion(app, action);
   const details = [
     version && h('span', { class: 'num' }, 'Next is ', h('b', {}, raw(version))),
-    action.audience && h('span', { class: action.audience === 'everyone' ? 'bad' : '' }, AUDIENCE[action.audience]),
+    action.audience && h('span', { class: action.audience === 'everyone' ? 'wait' : '' }, AUDIENCE[action.audience]),
     action.estimateMs && h('span', { class: 'num only-wide' }, `~${duration(action.estimateMs)}`),
     lastLineOf(action),
   ].filter(Boolean);
@@ -85,7 +89,7 @@ export function commandRow(app, action, { tidy = false } = {}) {
     h(
       'div',
       { class: 'main' },
-      h('div', { class: 'line' }, h('span', { class: 'strong' }, action.label), platformTag(action.platform), action.audience === 'everyone' && h('span', { class: 'tag bad' }, 'reaches everyone')),
+      h('div', { class: 'line' }, h('span', { class: 'strong' }, action.label), platformTag(action.platform), action.audience === 'everyone' && h('span', { class: 'tag wait' }, 'reaches everyone')),
       // Its command only speaks for it when nobody described it.
       action.description ? h('p', { class: 'sub' }, action.description) : !action.recipe && h('code', { class: 'mono' }, raw(action.command)),
       missingLine(app, action),
@@ -221,8 +225,22 @@ export function factsOf(app) {
   ];
 }
 
-/** When everything is there it is said once. What is missing says it each action that needs it. */
-export const keysReady = (app) => app.keys.length > 0 && app.keys.every((key) => key.ok) && h('span', { class: 'key ready', title: app.keys.map((key) => t(key.label)).join(', ') }, icon('check'), 'Accounts and signing ready');
+/** The store that each account gets into. */
+const ACCOUNTS = { google: 'android', apple: 'ios' };
+
+/**
+ * When everything is there it is said once. What is missing says it each action that needs it. Whether an account gets in,
+ * only its store knows: until it says so, all that is known is that the files are there, and with a «no» there is no tick.
+ */
+export function keysReady(app) {
+  if (!app.keys.length || !app.keys.every((key) => key.ok)) return null;
+  const needs = new Set(app.keys.map((key) => key.need));
+  const said = Object.keys(ACCOUNTS).filter((need) => needs.has(need)).map((need) => ({ no: refusalOf(app.stores, ACCOUNTS[need]), answer: app.stores[ACCOUNTS[need]] }));
+  if (said.some(({ no, answer }) => no || answer?.reason === 'other')) return null;
+  const heard = !needs.has(null) && said.every(({ answer }) => answer && !answer.error && answer.whole !== false);
+  const label = !heard ? 'Its keys are on your Mac' : !said.length ? 'Signing ready' : needs.has('signing') ? 'Accounts and signing ready' : 'Accounts ready';
+  return h('span', { class: 'key ready', title: app.keys.map((key) => t(key.label)).join(', ') }, icon('check'), label);
+}
 
 /** What its store still lacks, or a way to know, until something went well there once. */
 export const inviteCard = gateOf;

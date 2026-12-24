@@ -13,8 +13,10 @@ const ADD = {
   apple: 'fastlane-gui accounts add apple --name "…" --team <id> --key-id <id> --issuer-id <id> --key <file.p8>',
 };
 
-const words = ({ title, text, note, link, more, lines, does }, command = DOES[does]) => ({
-  title: t(title), text: t(text), ...(note ? { note: t(note) } : {}), ...(command || lines ? { run: command ?? lines.join('\n') } : {}), ...(link ? { link: link.url } : {}), ...(more ? { more: more.url } : {}),
+/** What there is to read of one. When it is more than one thing, they go one under the other, with their numbers. */
+const textOf = ({ text, steps }) => (steps ? steps.map((step, i) => `${i + 1}. ${t(step)}`).join('\n') : t(text));
+const words = ({ title, text, steps, note, link, more, lines, does }, command = DOES[does]) => ({
+  title: t(title), text: textOf({ text, steps }), ...(note ? { note: t(note) } : {}), ...(command || lines ? { run: command ?? lines.join('\n') } : {}), ...(link ? { link: link.url } : {}), ...(more ? { more: more.url } : {}),
 });
 
 /** The steps of a store by parts: [{ title, steps }]. */
@@ -40,7 +42,7 @@ export function showSteps(type) {
     say(`${bold(title)}\n`);
     for (const [i, { title: name, text, note, run, link, more }] of steps.entries()) {
       say(`  ${i + 1}. ${bold(name)}`);
-      for (const line of [text, note].filter(Boolean)) say(`     ${line}`);
+      for (const line of [text, note].filter(Boolean)) say(`     ${line.replaceAll('\n', '\n     ')}`);
       for (const line of [run, link, more].filter(Boolean)) say(dim(`     ${line.replaceAll('\n', '\n     ')}`));
       say();
     }
@@ -68,6 +70,6 @@ export async function checkApp(id, options) {
   if (json) return answer(found);
   for (const one of found) {
     say(`${one.ok ? MARK.ok : MARK.failed} ${bold(one.title)}`);
-    for (const line of [one.text, one.email, one.note, one.said, one.run, one.link, one.more].filter(Boolean)) say(`    ${line}`);
+    for (const line of [one.text, one.email, one.note, one.said, one.run, one.link, one.more].filter(Boolean)) say(`    ${line.replaceAll('\n', '\n    ')}`);
   }
 }

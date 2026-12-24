@@ -23,11 +23,15 @@ const ROUTES = [
   // «edit» is what it was called before.
   [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)(?:\/([a-z-]+))?$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
   [/^\/app\/([a-z0-9-]+)\/listing$/, listingView, (id) => `#/app/${id}`],
-  [/^\/run\/([\w-]+)$/, runView, (id) => (!view?.app ? '#/' : appOf(view.app)?.system ? launchedFrom.get(id)?.href ?? view.up ?? '#/settings' : cameFrom.get(view.app) ?? `#/app/${view.app}`)],
+  [/^\/run\/([\w-]+)$/, runView, (id) => (!view?.app ? '#/' : appOf(view.app)?.system ? launchedFrom.get(id)?.href ?? view.up ?? '#/settings' : stepOf(id) ?? cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
   [/^\/settings(?:\/(phone|accounts))?$/, settingsView, () => '#/'],
 ];
+
+const NAME = 'fastlane-gui';
+/** A job that was launched from a page with something half way, like the steps of a store, goes back to it and not to a tab. */
+const stepOf = (id) => [launchedFrom.get(id)?.href].find((href) => /^#\/app\/[^/]+\/(configure|listing)/.test(href)) ?? null;
 
 let view = null;
 let back = null;
@@ -47,17 +51,19 @@ addEventListener('scroll', () => here !== null && places.set(here, scrollY), { p
 function drawShell() {
   const here = view?.app ?? null;
   const path = location.hash.slice(1) || '/';
-  const running = (id) => S.active.find((r) => r.app === id);
+  /** What is going in an app, and what waits for a person in it: one of them doesn't hide the other. */
+  const statesIn = (id) => {
+    const mine = new Set(S.active.filter((run) => run.app === id).map((run) => run.status));
+    return [['running', 'queued'].find((status) => mine.has(status)), mine.has('waiting') && 'waiting'].filter(Boolean);
+  };
   const { state, text, title } = macLine();
   const item = (href, current, ...content) => h('a', { href, class: 'item', 'aria-current': current ? 'page' : null, data: { key: `side-${href}` } }, ...content);
   swap(
     side,
-    h('a', { class: 'home', href: '#/', data: { key: 'side-home' } }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), 'Releases'),
+    h('a', { class: 'home', href: '#/', data: { key: 'side-home' } }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), NAME),
     item('#/', path === '/', icon('grid'), 'Your apps'),
-    h('div', { class: 'apps' }, S.apps.map((app) => {
-      const run = running(app.id);
-      return item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, raw(app.name)), run && h('span', { class: `pulse ${run.status}`, title: STATUS[run.status] }, h('span', { class: 'sr' }, STATUS[run.status])));
-    })),
+    h('div', { class: 'apps' }, S.apps.map((app) =>
+      item(`#/app/${app.id}`, here === app.id, appIcon(app, 24), h('span', { class: 'name' }, raw(app.name)), statesIn(app.id).map((status) => h('span', { class: `pulse ${status}`, title: STATUS[status] }, h('span', { class: 'sr' }, STATUS[status])))))),
     item('#/add', path === '/add' || path.startsWith('/new/'), icon('plus'), 'Add an app'),
     h('div', { class: 'foot' }, h('p', { class: `mac ${state}`, title }, h('i'), text), item('#/settings', path.startsWith('/settings'), icon('gear'), 'Settings'), h('a', { href: guide(), class: 'item', target: '_blank', rel: 'noreferrer', data: { key: 'side-help' } }, icon('help'), 'Help')),
   );
@@ -65,13 +71,12 @@ function drawShell() {
   swap(
     bar,
     up ? h('a', { class: 'icon-btn', href: up, 'aria-label': 'Back', data: { key: 'back' } }, icon('back')) : h('img', { src: '/icon.svg', alt: '', width: 28, height: 28 }),
-    h('span', { class: up ? 'strong name' : 'strong' }, up ? (here ? appOf(here)?.name ?? '' : view?.title ?? '') : 'Releases'),
+    h('span', { class: up ? 'strong name' : 'strong' }, up ? (here ? appOf(here)?.name ?? '' : view?.title ?? '') : NAME),
     // All right is a dot. What isn't says so, also where there is little room.
     h('span', { class: `mac ${state}`, title: text }, h('i'), state === 'on' ? h('span', { class: 'sr' }, text) : S.online ? 'Mac offline' : 'No connection'),
     h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': 'Settings', data: { key: 'settings' } }, icon('gear')),
   );
-  const name = t('Releases');
-  document.title = view?.title && view.title !== 'Releases' ? `${t(view.title)} · ${name}` : S.active.some((r) => r.status === 'running') ? `● ${name}` : name;
+  document.title = view?.title ? `${t(view.title)} · ${NAME}` : S.active.some((r) => r.status === 'running') ? `● ${NAME}` : NAME;
 }
 
 /** They said yes to losing what they had half written. */
@@ -168,7 +173,7 @@ async function door(message) {
 setLanguage(remembered('language', null) ?? document.documentElement.dataset.language ?? pickLanguage(navigator.languages));
 setMachine(document.documentElement.dataset.machine);
 document.documentElement.lang = language();
-document.title = t('Releases');
+document.title = NAME;
 applyTheme();
 whenSignedOut(() => door('Your session ended. Sign in again.'));
 setInterval(() => {

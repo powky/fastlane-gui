@@ -4,12 +4,13 @@
 import { t } from '../../shared/i18n.mjs';
 import { NEEDS, RECIPES } from '../../shared/recipes.mjs';
 import { ACCOUNT_STEPS, explain, FIRST_STEPS, OLD_KEYS, signingWay, TESTFLIGHT_TESTERS } from '../../shared/steps.mjs';
+import { refusalOf } from '../../shared/stores.mjs';
 import { api } from '../api.js';
 import { askToRun } from '../ask.js';
-import { button, copyText, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
+import { button, copyButton, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
 import { hasWindow, isMac } from '../here.js';
 import { appOf, arrives, S } from '../state.js';
-import { copyLine, forget, linkTo, placeOf as walkPlace, walk } from '../walk.js';
+import { copyLine, forget, linkTo, placeOf as walkPlace, stepList, walk } from '../walk.js';
 import { busy, field, input, select } from './form.js';
 
 let fields = 0;
@@ -125,7 +126,8 @@ export function gate(asked, { email = null, now = false, onAnswer = () => {}, st
     if (pressed && document.activeElement === document.body) shown.el.querySelector('[data-key^="gate-"]')?.focus({ preventScroll: true });
     onAnswer(answer);
   }
-  const again = (label) => button(label, { kind: 'ghost', small: true, onclick: ask, data: { key: `gate-${key}` } });
+  // There can be one for each store, and one for the signature: read aloud, each one says which it is of.
+  const again = (label) => button(label, { kind: 'ghost', small: true, 'aria-label': `${t(label)}: ${t(NEEDS[type].label)}`, onclick: ask, data: { key: `gate-${key}` } });
 
   function draw() {
     const answer = answers.get(key);
@@ -135,11 +137,10 @@ export function gate(asked, { email = null, now = false, onAnswer = () => {}, st
     const said = answer.failed ? { title: answer.failed } : explain(type, answer, app);
     // What it takes to somewhere else as it is, right under what says to take it.
     const carry = { email, package: app, bundle: app }[said.does];
+    const taken = carry && copyLine(carry, said.does === 'email' ? 'Email copied' : 'Copied');
     swap(el,
       h('p', { class: 'said', role: 'status' }, icon(said.ok ? 'check' : 'hand'), h('span', { class: 'strong' }, said.title)),
-      said.text && h('p', {}, said.text),
-      said.said && h('p', { class: 'mono' }, raw(said.said)),
-      carry && copyLine(carry, said.does === 'email' ? 'Email copied' : 'Copied'),
+      said.steps ? stepList(said.steps, taken) : [said.text && h('p', {}, said.text), said.said && h('p', { class: 'mono' }, raw(said.said)), taken],
       said.note && h('p', { class: 'sub' }, said.note),
       said.ok && type === 'apple' && h('details', { class: 'how' }, h('summary', {}, TESTFLIGHT_TESTERS.title, icon('down', 'chevron')), h('p', {}, TESTFLIGHT_TESTERS.text), linkTo(TESTFLIGHT_TESTERS.link, 'ghost')),
       h('div', { class: 'buttons' }, said.does === 'first' && steps ? steps() : !said.ok && said.link && linkTo(said.link), !said.ok && said.more && linkTo(said.more, 'ghost'), again('Check it again')));
@@ -178,10 +179,11 @@ export function twoWays(name, legend, options, value, onChange) {
  * already in the panel, and it is `out` when something of it went to Google Play from here.
  *
  * `keep` saves what is solved with a press, so nobody comes back the next day to find out that it wasn't. `onDraw` runs
- * when something in it changed, also when there is nothing to save. The line that is open is the first one with something
- * missing, until somebody touches them.
+ * when something in it changed, also when there is nothing to save. `asks` says whether the only account that there is still
+ * waits for a person to say that it is the one: where something else saves it all, it doesn't. The line that is open is the
+ * first one with something missing, until somebody touches them.
  */
-export function needRows(app, onChange = () => {}, { later = null, keep = async () => {}, onDraw = () => {} } = {}) {
+export function needRows(app, onChange = () => {}, { later = null, keep = async () => {}, onDraw = () => {}, asks = () => false } = {}) {
   const el = h('div', { class: 'card list needs' });
   /** The lines that somebody opened or closed. */
   const open = new Map();
@@ -191,7 +193,8 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
   let adding = null;
   let fresh = null;
   let replacing = false;
-  let guessed = false;
+  /** The accounts that nobody chose: they are the only ones there are. */
+  const guessed = new Set();
   /** What somebody came to solve, from an action that lacks it. */
   let sent = null;
   /** A path that is being written: until it is saved, the question stays where it is. */
@@ -221,6 +224,7 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
   /** Something that a press solved: it is saved on its own, and if it can't be, it waits with the rest. */
   const solve = async (setup) => {
     Object.assign(app.setup, setup);
+    for (const need of Object.keys(setup)) guessed.delete(need);
     if (setup.signing) [replacing, written] = [false, null];
     draw();
     await keep(setup).then(draw, (error) => {
@@ -309,7 +313,7 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
     }),
     h('div', { class: 'olds' }, OLD_KEYS.filter(({ only }) => !only || only === app.kind).map(({ title, text, lines: list, link }) =>
       h('details', { class: 'how' }, h('summary', {}, title, icon('down', 'chevron')), h('p', {}, text),
-        list && h('div', { class: 'lines' }, h('pre', { class: 'mono' }, raw(list.join('\n'))), button('Copy', { icon: 'copy', small: true, onclick: () => copyText(list.join('\n')) })), link && linkTo(link, 'ghost')))),
+        list && h('div', { class: 'lines' }, h('pre', { class: 'mono' }, raw(list.join('\n'))), copyButton(list.join('\n'), { of: t(title) })), link && linkTo(link, 'ghost')))),
   ];
   // ── the first version, which Google only takes by hand ──
 
@@ -354,7 +358,7 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
   function buildBundle() {
     if (!app.id || !app.setup.signing) return h('span', { class: 'sub' }, 'First, its key.');
     const made = lastBundle();
-    const build = button(made ? 'Build another one' : 'Build the AAB', { icon: 'play', kind: made ? 'ghost' : 'quiet', small: true, data: { key: 'build-aab' }, onclick: async () => {
+    const build = button(made ? 'Build another one' : 'Build the AAB', { icon: 'play', kind: made ? 'ghost' : 'primary', small: true, data: { key: 'build-aab' }, onclick: async () => {
       const action = () => appOf(app.id).actions.find((one) => one.recipe === 'android-build');
       try {
         if (!action()) await busy(build, 'Adding it', () => keep({}, ['android-build']));
@@ -372,9 +376,11 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
     const options = S.accounts.filter((one) => one.type === need);
     if (!options.some((one) => one.id === app.setup[need])) {
       app.setup[need] = options.find((one) => one.id === app.found?.[need])?.id ?? (options.length === 1 ? options[0].id : null);
-      guessed ||= Boolean(app.setup[need]);
+      if (app.setup[need]) guessed.add(need);
     }
     const chosen = accountOf(need);
+    /** Nothing changed yet: it is here to say yes to it, with a press that saves it. */
+    const offered = guessed.has(need) && chosen?.ok && asks();
     const id = app.packages[need === 'google' ? 'android' : 'ios'];
     const text = chosen ? raw([chosen.name, chosen.email ?? chosen.team].filter(Boolean).join(' · ')) : options.length ? 'Choose one of your accounts.' : later ?? (need === 'google' ? 'With it, each version goes out from here.' : 'With it, each version goes up to TestFlight from here.');
     if (adding === need || (!options.length && !later)) {
@@ -389,9 +395,10 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
       } : null, need === 'google' ? {} : { team: app.found?.team ?? '', keys: app.found?.appleKeys ?? [] }));
     }
     if (!options.length) return row(need, { ready: false, tag: 'later', text }, h('p', {}, 'After adding the app come the steps to connect it, one by one.'));
-    return row(need, { ready: chosen?.ok, text },
+    return row(need, { ready: chosen?.ok && !offered, text },
       h('div', { class: 'fields' },
         field('Account', select([...(chosen ? [] : [['', 'Choose one']]), ...options.map((one) => [one.id, one.name]), ['+', 'Another account…']], app.setup[need] ?? '', (value) => {
+          guessed.delete(need);
           if (value === '+') adding = need;
           else app.setup[need] = value || null;
           open.set(need, true);
@@ -399,11 +406,20 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
           else changed();
         })),
         chosen && !chosen.ok && h('p', { class: 'wait wide' }, `Can't find its file: ${chosen.missing.join(', ')}`)),
-      chosen?.ok && id && gate({ type: need, id: chosen.id, app: id }, {
+      offered && button('Use this account', { kind: 'primary', small: true, data: { key: `use-${need}` }, onclick: async () => {
+        fresh = need;
+        open.set(need, true);
+        await solve({ [need]: chosen.id });
+        fresh = null;
+      } }),
+      chosen?.ok && !offered && id && gate({ type: need, id: chosen.id, app: id }, {
         email: chosen.email, now: fresh === need,
         steps: need === 'google' && (() => button('See the steps', { small: true, onclick: () => goByHand().querySelector('summary').focus() })),
-        // What Google already knows doesn't need its first version by hand any more.
         onAnswer: ({ ok }) => {
+          // It is newer than what the store said of this app the last time, which is what its page goes by.
+          const platform = need === 'google' ? 'android' : 'ios';
+          if (app.id && Boolean(refusalOf(appOf(app.id)?.stores, platform)) === Boolean(ok)) api.post(`/api/apps/${app.id}/stores`).catch(() => {});
+          // What Google already knows doesn't need its first version by hand any more.
           if (need !== 'google' || !ok || isUp()) return;
           remember(`up:${mine}`, 'yes');
           draw();
@@ -436,12 +452,14 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
     draw,
     /** The keyboard goes on from the line that is next. */
     focus: () => focus(inTurn() ?? lines()[0]),
-    /** Opens one of the lines, which is where somebody was sent. */
+    /** Opens one of the lines, which is where somebody was sent. With its account there, what they want is to know why it doesn't get in. */
     show(need) {
       if (need === 'first') return goByHand();
       sent = need;
+      if (accountOf(need)?.ok) fresh = need;
       open.set(need, true);
       draw();
+      fresh = null;
       return lineOf(need);
     },
     get empty() {
@@ -454,10 +472,6 @@ export function needRows(app, onChange = () => {}, { later = null, keep = async 
     /** What the key depends on, when nobody said it yet: 'ask', 'new', 'same' or 'chosen'. */
     get way() {
       return needs.includes('signing') ? signingWay({ path: app.setup.signing ?? written, onPlay: onPlay() }) : 'chosen';
-    },
-    /** Whether it chose an account by itself, which nobody has saved yet. */
-    get guessed() {
-      return guessed;
     },
     /** The setup to send: only what applies. What was left empty goes as null, or the old one would stay. */
     get value() {

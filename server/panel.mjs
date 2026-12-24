@@ -15,9 +15,9 @@ import { LONGEST_REASON, summaryFrom } from '../shared/outcome.mjs';
 import { phasesOf, PRESETS, relevantPart } from '../shared/phases.mjs';
 import { isActive } from '../shared/format.mjs';
 import { codeOf, firstOf, lookAgain, runsOf, seenOf, takesCode, versionsOver } from '../shared/going.mjs';
-import { LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
+import { LANGUAGES } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
-import { isStep, talksTo, versionThatGoes, whatGoes } from '../shared/stores.mjs';
+import { inputsNow, isStep, talksTo, whatGoes } from '../shared/stores.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
@@ -148,7 +148,6 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   const agent = new AgentLink(() => browsers.send({ type: 'agent', agent: agent.view() }));
   const lastSeen = store.setting('agent');
   if (lastSeen) Object.assign(agent, JSON.parse(lastSeen));
-  setLanguage(store.setting('language'));
   agent.platform = store.setting('platform') ?? 'darwin';
   const storeAnswers = new StoreAnswers({ store, agent, accounts: () => accounts(), announce: (id) => announceApp(id), now, moment });
 
@@ -167,6 +166,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const { definition: d, facts } = app;
     const last = store.lastByAction(app.id);
     const answers = store.answers(app.id);
+    const stores = storeAnswers.view(app);
     return {
       id: app.id,
       name: d.name,
@@ -185,12 +185,12 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       addons: facts.addons ?? [],
       notes: store.notes(app.id, facts.versions?.version),
       olderNotes: store.olderNotes(app.id, facts.versions?.version),
-      stores: storeAnswers.view(app),
+      stores,
       listing: listings.summary(app),
       writing: writing.get(app.id) ?? [],
       keys: keysIn(app),
       actions: d.actions.map((a) => ({
-        id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsFor(d, a, facts.options ?? {}, answers[a.id]), audience: a.audience,
+        id: a.id, recipe: a.recipe, group: a.group, label: a.label, description: a.description, platform: a.platform, where: a.where, command: a.command.join(' '), inputs: inputsNow(stores, a, inputsFor(d, a, facts.options ?? {}, answers[a.id])), audience: a.audience,
         confirm: a.confirm, bumps: a.bumps, keys: a.keys, files: a.artifacts.map((f) => f.kind), hidden: a.hidden, phases: phasesOf({ ...d, kind: facts.kind }, a).map(([label]) => label),
         estimateMs: store.estimate(app.id, a.id), last: last[a.id] ?? null,
       })),
@@ -267,7 +267,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const { versions = {}, options = {}, git = null } = app.facts;
     let values;
     try {
-      const asks = inputsFor(app.definition, action, options, store.answers(app.id)[action.id]);
+      // What the store said can be old: it says where a step starts, and turns nobody down.
+      const asks = asksOf(app, action);
       const given = { ...inputs };
       const platform = action.platform ?? 'both';
       const branch = given.branch && options.branches?.find((one) => [one.value, one.label, one.also].includes(given.branch))?.value;
@@ -384,8 +385,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return lookAgain(before, look());
   }
 
+  /** What an action asks for, with what it starts from: the last answers, and how its store is now. */
+  const asksOf = (app, action) => inputsNow(storeAnswers.view(app), action, inputsFor(app.definition, action, app.facts.options ?? {}, store.answers(app.id)[action.id]));
   /** The answers of an action with the ones that nobody gave, as a job of it would have them. */
-  const answersOf = ({ id, definition, facts }, action, given) => Object.fromEntries(inputsFor(definition, action, facts.options ?? {}, store.answers(id)[action.id]).map((input) => [input.id, given?.[input.id] ?? input.default ?? '']));
+  const answersOf = (app, action, given) => Object.fromEntries(asksOf(app, action).map((input) => [input.id, given?.[input.id] ?? input.default ?? '']));
 
   /** The next run the Mac should start, already marked as running, or null. */
   function claim() {
@@ -666,10 +669,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     agent.host = String(body.host ?? 'Mac').slice(0, 60);
     store.setSetting('agent', JSON.stringify({ host: agent.host, seenAt: now() }));
     // The panel opens in the language of the Mac it belongs to. Each device can choose another one in Settings.
-    if (Object.hasOwn(LANGUAGES, body.language ?? '')) {
-      store.setSetting('language', body.language);
-      setLanguage(body.language);
-    }
+    if (Object.hasOwn(LANGUAGES, body.language ?? '')) store.setSetting('language', body.language);
     agent.platform = body.platform === 'linux' ? 'linux' : 'darwin';
     store.setSetting('platform', agent.platform);
     syncAccounts(body.accounts);
@@ -1037,9 +1037,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       body = null;
     }
     if (!body) return send(res, 404, { error: 'Not found' });
-    if (store.setting('language') && ['index.html', 'manifest.webmanifest'].includes(name)) {
+    if (store.setting('language') && name === 'index.html') {
       const said = store.setting('language');
-      body = Buffer.from(body.toString('utf8').replace('<html lang="en">', `<html lang="${said}" data-language="${said}" data-machine="${agent.platform}">`).replace('"Releases"', `"${t('Releases')}"`));
+      body = Buffer.from(body.toString('utf8').replace('<html lang="en">', `<html lang="${said}" data-language="${said}" data-machine="${agent.platform}">`));
     }
     const tag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 20)}"`;
     if (req.headers['if-none-match'] === tag) {

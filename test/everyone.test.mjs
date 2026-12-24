@@ -205,7 +205,7 @@ test('from the command, what reaches everyone waits for the yes of a person, als
   asked();
   if (!HAS_TERMINAL) return;
   const yes = await atTerminal('run', 'shop', 'google-play-rollout', '--to', 'halt');
-  assert.match(yes.out, /Staged release on Google Play \(Nobody else\)[\s\S]*This reaches everyone/);
+  assert.match(yes.out, /Staged release on Google Play \(Stop it\)[\s\S]*This reaches everyone/);
   assert.deepEqual([yes.code, asked()?.rest], [0, ['to:halt']], yes.out);
 });
 

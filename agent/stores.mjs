@@ -26,11 +26,12 @@ const alike = (a, b) => a.version === b.version && a.build === b.build && a.stat
 /** Why it couldn't be asked: { error, reason }. `no` turns what the store itself answered into a reason. */
 function whyNot(store, error, no) {
   if (error.name === 'TimeoutError' || error.cause) return { error: `There is no connection with ${store}`, reason: 'connection' };
-  if (error.status === 429 || error.status >= 500) return { error: `${store} isn't answering well right now`, reason: 'trouble' };
-  if (error.status) return no(error) ?? { error: `${store} said no: ${error.message}`, reason: 'other' };
+  const first = store[0].toUpperCase() + store.slice(1);
+  if (error.status === 429 || error.status >= 500) return { error: `${first} isn't answering well right now`, reason: 'trouble' };
+  if (error.status) return no(error) ?? { error: `${first} said no: ${error.message}`, reason: 'other' };
   // Its file isn't there, or isn't a key. Anything else is an answer that this doesn't know how to read.
   if (error.code || error instanceof SyntaxError) return { error: "The key of that account can't be read on your Mac", reason: 'gone' };
-  return { error: `${store} answered something that I don't understand`, reason: 'other' };
+  return { error: `${first} answered something that I don't understand`, reason: 'other' };
 }
 
 // ── Google Play ──────────────────────────────────────────────────────────────
@@ -213,7 +214,7 @@ export async function inAppStore(id, account, countries) {
   const forSale = found ? [{ ...found, state: 'live', release: null, phased: null, shown: true, on: null }] : [];
   const base = { id, at: Date.now(), app: said?.app ?? null, whole: false, testflight: [], versions: forSale, error: null, reason: null };
   // Without an account there is nothing else to say than what the shop answered.
-  if (!account) return closed ? { ...base, ...whyNot('App Store', closed, () => null) } : base;
+  if (!account) return closed ? { ...base, ...whyNot('the App Store', closed, () => null) } : base;
   if (!said) return { ...base, error: `App Store Connect has no app with ${id}`, reason: 'missing' };
   if (said.error) {
     return { ...base, ...whyNot('App Store Connect', said.error, ({ status, message }) => {

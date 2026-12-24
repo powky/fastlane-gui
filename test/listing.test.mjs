@@ -614,7 +614,7 @@ test('what the store would turn down does not go out, and what has to wait stays
   good(await put('ios', { language: 'en-US', field: 'description', value: 'Run.' }));
   assert.match((await ask('app-store-listing')).body.error, /waits for the next version/);
   good(await put('ios', { language: 'en-US', field: 'promotional_text', value: 'x'.repeat(171) }));
-  assert.match((await ask('app-store-listing')).body.error, /“Promotional text” in en-US: App Store takes up to 170/);
+  assert.match((await ask('app-store-listing')).body.error, /“Promotional text” in en-US: The App Store takes up to 170/);
   good(await put('ios', { language: 'en-US', field: 'promotional_text', value: 'New trails' }));
   const { run } = good(await ask('app-store-listing', {}, TOKEN));
   assert.deepEqual(good(await call('GET', `/api/runs/${run.id}/listing`)).changes.map(({ field }) => field), ['promotional_text']);
@@ -806,10 +806,10 @@ test('nobody is asked for a yes to changes that could not be brought', { skip: !
   const failed = await atTerminal('approve', run.id);
   cut = null;
   assert.match(failed.out, /What it changes couldn't be brought, so nobody can say yes to it yet: Something failed in the panel/);
-  assert.doesNotMatch(failed.out, /Publish it\?/);
+  assert.doesNotMatch(failed.out, /This reaches everyone/);
   assert.equal((await call('GET', `/api/runs/${run.id}`)).body.run.status, 'waiting');
   const { out } = await atTerminal('approve', run.id);
-  assert.match(out, /- Trail\s+\+ Trail: maps[\s\S]*Publish it\?/, 'and with them in front it goes on');
+  assert.match(out, /- Trail\s+\+ Trail: maps[\s\S]*This reaches everyone\. Publish the listing\?/, 'and with them in front it goes on');
   await ended(run.id);
   await discard('android');
 });

@@ -6,8 +6,8 @@ import { duration } from '../shared/format.mjs';
 import { aheadOf, codeOf, factsBefore, NO_NOTES, seenOf, sentenceOf, takesCode, versionsOver } from '../shared/going.mjs';
 import { SLOTS, t, written } from '../shared/i18n.mjs';
 import { lacksOf, reasonOf } from '../shared/lacks.mjs';
-import { RECIPES } from '../shared/recipes.mjs';
-import { isStep, talksTo, versionThatGoes } from '../shared/stores.mjs';
+import { HOW_MANY, isBrake, RECIPES, verbWith } from '../shared/recipes.mjs';
+import { isStep, isStopped, optionsNow, refusalsOf, talksTo, versionThatGoes } from '../shared/stores.mjs';
 import { api } from './api.js';
 import { devicePicker } from './devices.js';
 import { $, button, h, icon, raw, swap, toast, write } from './dom.js';
@@ -19,18 +19,15 @@ import { notesBox } from './notes.js';
 import { appIcon } from './parts.js';
 import { openDialog } from './sheet.js';
 import { appOf, keepRun, listen, S } from './state.js';
-import { askForYes } from './stores.js';
+import { askForYes, refusalNote } from './stores.js';
 import { CONNECT } from './views/connect.js';
 
 const [A] = SLOTS;
-/** What the sentence already says of a ready-made action: the line of choices doesn't repeat it. */
-const SAID = new Set(['track', 'format', 'phones', 'method']);
 /** What a lane says of who gets it, which the sentence says too. Something else that somebody wrote for it is shown. */
 const USUAL = new Set(['This reaches everyone.', 'This reaches your testers.']);
 const ENTER = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘↵' : 'Ctrl ↵';
-
-/** What an answer makes the button say: stopping a release isn't raising it. */
-const verbOfAnswers = (action, values) => Object.values(values).map((value) => RECIPES[action.recipe]?.verbs?.[value]).find(Boolean);
+/** From how long on it is worth saying what something usually takes. */
+const WORTH_SAYING = 60e3;
 
 /** What the button of an action says. One made here to build says so. What a lane of the project does, only it knows. */
 export const verbOf = (action) => RECIPES[action.recipe]?.verb ?? (['release', 'ota'].includes(action.group) || action.audience === 'everyone' ? 'Publish' : action.recipe && action.group === 'build' ? 'Build' : 'Run');
@@ -52,7 +49,9 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     const good = said !== undefined && { notes: () => version === app.versions.version, text: () => true, branch: () => said === '' || input.options.some((one) => one.value === said), choice: () => input.options.some((one) => one.value === said) }[input.type]();
     return good ? said : input.default ?? (input.type === 'choice' ? null : '');
   };
-  const values = Object.fromEntries(action.inputs.map((input) => [input.id, startOf(input)]));
+  /** What it asks. An answer that is impossible right now, like raising a release to less than it has, isn't there. */
+  const inputs = action.inputs.map((input) => (input.type === 'choice' ? { ...input, options: optionsNow(input) } : input));
+  const values = Object.fromEntries(inputs.map((input) => [input.id, startOf(input)]));
   const everyone = action.audience === 'everyone';
   const verb = verbOf(action);
   const withCode = takesCode(app, action);
@@ -60,7 +59,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const step = isStep(action);
   /** What changes in the page of its store, when that is what goes out. */
   const goes = isListing(action) ? goingOut(app, action) : null;
-  const run = (inputs, more = {}) => api.post('/api/runs', { app: app.id, action: action.id, inputs, ...more });
+  const run = (asked, more = {}) => api.post('/api/runs', { app: app.id, action: action.id, inputs: asked, ...more });
   const started = (one) => {
     keepRun(one);
     if ($('#dialog').open) $('#dialog').close();
@@ -72,12 +71,15 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   // ── what it asks ───────────────────────────────────────────────────────────
 
   let drawn = false;
-  const notes = action.inputs.find((input) => input.type === 'notes');
+  const notes = inputs.find((input) => input.type === 'notes');
   /** The text of the version that goes out, which is the same one as in the page of the app. */
   const box = notes && notesBox(app, { platform: action.platform ?? 'both', given: values[notes.id], max: notes.max, required: notes.required, asked: true, onChange: () => drawn && draw() });
-  const others = action.inputs.filter((input) => input !== notes);
+  /** What a ready-made action asks by itself. The rest is about the project: its variants, its profiles and its code. */
+  const own = new Set(RECIPES[action.recipe]?.inputs.map((input) => input.id));
+  const rank = ({ id, type }) => (type === 'branch' ? 2 : own.has(id) ? 0 : 1);
+  const others = inputs.filter((input) => input !== notes).sort((a, b) => rank(a) - rank(b));
   /** What nobody answered yet goes in the open, and so does what an action that builds nothing is all about. */
-  const isOpen = (input) => input.type === 'text' || (input.type === 'choice' && (values[input.id] === null || (withCode ? !given && input.open : !settled.includes(input.id))));
+  const isOpen = (input) => input.type === 'text' || (input.type === 'choice' && (values[input.id] === null || (withCode ? input.open && given?.[input.id] === undefined : !settled.includes(input.id))));
   const why = (input) => (!withCode || input.type === 'text' ? null : input.default === null ? 'Nobody has chosen it for this action yet, so say which one.' : 'Nobody has chosen it yet: this is only the first one of your project.');
   const front = others.filter(isOpen);
   const behind = others.filter((input) => !front.includes(input));
@@ -85,11 +87,12 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     values[input.id] = value;
     if (input.type === 'branch') pickBranch(input, value);
     draw();
-  }, front.includes(input) ? why(input) : null)]));
+  }, { why: front.includes(input) ? why(input) : null, row: Boolean(action.recipe) && HOW_MANY.includes(input.id) })]));
 
   // ── what it says ───────────────────────────────────────────────────────────
 
   const lead = h('p', { class: 'lead', id: 'question-lead', 'aria-live': 'polite' });
+  const refused = h('div', { class: 'refused', role: 'status' });
   const facts = h('div', { class: 'told' });
   const none = h('span', { class: 'none wait' }, NO_NOTES);
   const summary = h('span', { class: 'main' });
@@ -98,7 +101,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   const problem = h('div', { class: 'problem', role: 'alert' });
   const waiting = h('p', { class: 'note', role: 'status', hidden: true });
   const buttons = h('div', { class: 'buttons' });
-  const go = h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}`, 'aria-keyshortcuts': 'Meta+Enter Control+Enter' });
+  const go = h('button', { type: 'submit', 'aria-keyshortcuts': 'Meta+Enter Control+Enter' });
   const cancel = button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() });
   const without = button('Publish without it', { onclick: () => start(true) });
 
@@ -120,24 +123,40 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
       ...(absent() ? [{ id: 'absent', label: 'What is missing', lines: [{ text: A, data: [absent()], kind: 'strong' }] }] : []),
       ...factsBefore(now, action, values, known),
       ...factsOfStore(now, action, values),
-      ...(action.estimateMs ? [{ id: 'time', label: 'Usually takes', lines: [{ text: A, data: [duration(action.estimateMs)], kind: 'num' }] }] : []),
+      ...(action.estimateMs >= WORTH_SAYING ? [{ id: 'time', label: 'Usually takes', lines: [{ text: A, data: [duration(action.estimateMs)], kind: 'num' }] }] : []),
     ]));
     facts.hidden = !facts.querySelector('dt');
     // Nobody finds out in the store that a version went out without a word.
     none.hidden = !box || box.writing || notes.required || Boolean(box.text.trim());
   }
 
-  /** What it goes with, in a line. What the sentence says isn't said again, unless there is nothing else. */
+  let warned = null;
+  /** What a store said that would stop it. It doesn't stop anybody here: since then it can have changed. */
+  function drawRefusals() {
+    const all = refusalsOf(now.stores, action);
+    const told = JSON.stringify(all.map(({ platform, title, at }) => [platform, title, at]));
+    if (told === warned) return;
+    warned = told;
+    refused.hidden = !all.length;
+    swap(refused, all.map((one) => refusalNote(now, action, one)));
+  }
+
+  /**
+   * What it goes with, in a line: everything that is behind it, or nobody would know that it can be changed. What a
+   * ready-made action asks explains itself, and what only the project knows goes with its name.
+   */
   function drawChoices() {
     if (!choices) return;
-    const asIs = ({ type }, option) => type === 'branch' || option.label === option.value;
     const line = (input) => {
+      const isCode = input.type === 'branch';
       const option = input.options.find((one) => one.value === values[input.id]);
-      return option && h('span', {}, `${t(input.label)}: `, h('b', {}, asIs(input, option) ? raw(option.label) : option.label));
+      const folder = isCode && !option && (now.git?.branch ? raw(now.git.branch) : 'Your folder as it is now');
+      const said = folder || (option && (isCode || option.label === option.value ? raw(option.label) : option.label));
+      // On its own, the name of a branch could be of anything.
+      const plain = own.has(input.id) || (isCode && (behind.length > 1 || !now.git));
+      return said && h('span', {}, !plain && `${t(input.label)}: `, h('b', {}, said));
     };
-    const said = behind.filter((input) => input.type === 'choice' && !(action.recipe && SAID.has(input.id)));
-    const lines = (said.length ? said : behind.filter((input) => input.type === 'branch')).map(line).filter(Boolean);
-    swap(summary, lines.length ? lines.flatMap((one, i) => (i ? [raw(' · '), one] : [one])) : 'Your folder as it is now');
+    swap(summary, behind.map(line).filter(Boolean).flatMap((one, i) => (i ? [raw(' · '), one] : [one])));
   }
 
   /** What can go wrong, or make it wait. It doesn't stop anybody. */
@@ -158,7 +177,10 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   function drawButtons() {
     const { keys, tools } = lacksOf(now, action);
     const writing = Boolean(box?.writing) && !keys.length && !tools.length;
-    const label = app.system ? (action.id === 'free-space' ? 'Delete them' : 'Install') : everyone && !RECIPES[action.recipe]?.verb ? 'Publish to everyone' : verbOfAnswers(action, values) ?? verb;
+    const deletes = app.system && action.id === 'free-space';
+    const label = app.system ? (deletes ? 'Delete them' : 'Install') : verbWith(action, values, { stopped: isStopped(now.stores) }) ?? (everyone ? 'Publish to everyone' : verb);
+    // What reaches everyone looks like it. What stops something doesn't: nobody has to think twice before the brake.
+    go.className = `btn go ${deletes ? 'danger' : everyone && !isBrake(action, values) ? 'yes' : 'primary'}`;
     // Nobody says yes to a list that isn't in front yet, or that has nothing in it.
     go.disabled = writing || sending || keys.length > 0 || Boolean(goes && !goes.mark) || (step && now.stores.asking && !versionThatGoes(now.stores, action.recipe, values));
     swap(go, writing ? [icon('spinner', 'spin'), 'Waiting for the text'] : [label, h('span', { class: 'shortcut', 'aria-hidden': 'true' }, raw(ENTER))]);
@@ -173,6 +195,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
 
   function draw() {
     drawFacts();
+    drawRefusals();
     drawChoices();
     drawRemarks();
     drawButtons();
@@ -247,7 +270,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
     // What is about to happen is always in sight, as the button that does it is. What is between them goes by.
     lead,
     h('div', { class: 'ask-body' },
-      facts, goes?.el,
+      refused, facts, goes?.el,
       front.length > 0 && h('div', { class: 'front' }, action.recipe === 'apple-device' && devicePicker(), front.map(field)),
       box && h('div', { class: 'field' }, h('span', { class: 'label' }, notes.label, none), box.el,
         // Without its code, the version that goes out may not be the one of the folder, and this text is of that one.
@@ -292,7 +315,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
   drawn = true;
   draw();
   goes?.look().then(draw);
-  const from = action.inputs.find((input) => input.type === 'branch');
+  const from = inputs.find((input) => input.type === 'branch');
   if (values.branch) pickBranch(from, values.branch);
   // It says how the folder is now, and what the Mac said last can be a minute old. What takes a version further goes by its store.
   if (withCode) api.post('/api/refresh').catch(() => {});

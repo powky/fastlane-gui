@@ -2,10 +2,10 @@
 // commits. Either way it stays with the version, so the next build finds it written.
 
 import { locale, t } from '../shared/i18n.mjs';
-import { changeCount, countedFrom, pointName, STORE, writtenElsewhere } from '../shared/notes.mjs';
+import { changeCount, countedFrom, pointName, storeName, writtenElsewhere } from '../shared/notes.mjs';
 import { NOTES_LIMIT } from '../shared/recipes.mjs';
 import { api } from './api.js';
-import { button, copyText, h, icon, raw, swap, toast, write } from './dom.js';
+import { button, copyButton, h, icon, raw, swap, toast, write } from './dom.js';
 import { phrase } from './facts.js';
 import { appOf, S } from './state.js';
 
@@ -69,7 +69,7 @@ export function notesBox(app, { platform, given = null, max = null, required = f
   const el = h('div', { class: 'news' }, asked ? [state, area, foot(tools), shared] : [area, foot(state), shared, tools], problem, changes);
 
   const limit = () => max ?? NOTES_LIMIT[at.platform] ?? NOTES_LIMIT.android;
-  const tooLong = () => (area.value.length > limit() ? `${t(STORE[at.platform])} takes up to ${limit()} characters` : null);
+  const tooLong = () => (area.value.length > limit() ? `${storeName(at.platform, { first: true })} takes up to ${limit()} characters` : null);
 
   /** Leaves what is written in the panel. With `all`, also a text that was already there when it opened. */
   async function save(all = false) {
@@ -191,7 +191,7 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     if (trouble) {
       swap(problem,
         trouble.signIn
-          ? [h('p', {}, `${ai ?? 'That AI'} has no session open on your Mac. Open it there with this command:`), h('div', { class: 'news-tools' }, h('code', { class: 'mono' }, raw(trouble.signIn)), button('Copy', { icon: 'copy', small: true, onclick: () => copyText(trouble.signIn) }))]
+          ? [h('p', {}, `${ai ?? 'That AI'} has no session open on your Mac. Open it there with this command:`), h('div', { class: 'news-tools' }, h('code', { class: 'mono' }, raw(trouble.signIn)), copyButton(trouble.signIn))]
           : h('p', {}, trouble.text),
         trouble.how === 'ai' && button('Use the list of changes', { kind: 'link', small: true, onclick: () => collect('list') }));
     }
@@ -199,12 +199,12 @@ export function notesBox(app, { platform, given = null, max = null, required = f
     const from = found ?? note?.since;
     swap(summary, from ? [h('span', {}, countedFrom(from)), raw(' · '), h('span', {}, changeCount(from.count))] : 'See what changed');
     const here = appOf(at.app);
-    const twin = !text && ['android', 'ios'].filter((one) => one !== at.platform).map((one) => ({ from: t(STORE[one]), text: here?.notes?.[one]?.text })).find((one) => one.text);
+    const twin = !text && ['android', 'ios'].filter((one) => one !== at.platform).map((one) => ({ from: storeName(one), text: here?.notes?.[one]?.text })).find((one) => one.text);
     const older = !text && here?.olderNotes?.[at.platform];
     swap(
       tools,
       button(busy ? 'Collecting' : note?.since ? 'Collect them again' : 'Collect the changes', { icon: busy ? 'spinner' : 'commit', small: true, class: busy ? 'busy' : '', disabled: busy || Boolean(writing), onclick: () => collect(ai ? 'ai' : 'list'), data: { key: 'collect' } }),
-      !asked && text && !busy && button('Copy', { icon: 'copy', kind: 'ghost', small: true, class: 'tight', onclick: () => copyText(area.value), data: { key: 'copy' } }),
+      !asked && text && !busy && copyButton(() => area.value, { tight: true, key: 'copy' }),
       note?.before && !busy && text === (note.text ?? '').trim() && button('Back to the text before', { kind: 'link', small: true, onclick: goBack, data: { key: 'back' } }),
       twin && !busy && button(`Use the one of ${twin.from}`, { kind: 'link', small: true, onclick: () => use(twin.text) }),
       older && !busy && button(`Use the one of ${older.version}`, { kind: 'link', small: true, onclick: () => use(older.text) }),
