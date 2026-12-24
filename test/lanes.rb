@@ -268,6 +268,7 @@ module Spaceship
       # The App Store turns down emojis, and accents apart from their letter: 409 ENTITY_ERROR.ATTRIBUTE.INVALID.INVALID_CHARACTERS,
       # https://github.com/fastlane/fastlane/issues/16988 and /pull/30904. For TestFlight, pilot takes the emojis out.
       def update(attributes:)
+        raise AppStoreLocalizationError.new(locale, APPLE[:no_text]) if APPLE[:no_text]
         odd = attributes.fetch(:whatsNew)[/\p{Emoji_Presentation}|\p{Mn}/]
         raise AppStoreLocalizationError.new(locale, "An attribute value has invalid characters. - What's New in This Version can't contain the following character(s): #{odd}.") if odd
         @whats_new = attributes.fetch(:whatsNew)
@@ -884,7 +885,16 @@ end
 
 store(versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION"), V.new("2.4.0")])
 review
-check("a newer version that somebody is preparing doesn't become an older one", APPLE[:versions].last.version_string == "2.4.0" && !sent)
+says("a newer version that somebody is preparing doesn't become an older one", /\Astopped: 2\.4\.0 is being prepared in the App Store, and 2\.3\.0 \(61\) is older: it would go with the texts of the other one\. Upload 2\.4\.0 to TestFlight, or change its number/, /\Astopped: En la App Store se está preparando la 2\.4\.0, y la 2\.3\.0 \(61\) es más vieja/)
+check("and it stays as it was", APPLE[:versions].last.version_string == "2.4.0" && untouched?)
+store(versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION"), V.new("2.3")])
+review
+check("the version takes the number as its build has it written: 2.3 isn't 2.3.0 there", sent&.version_string == "2.3.0" && APPLE[:versions].length == 2)
+refused = V.new("2.3.0", "INVALID_BINARY")
+store(versions: [V.new("2.2.0", "READY_FOR_DISTRIBUTION"), refused])
+refused.select_build(build_id: APPLE[:builds].first.id)
+review
+says("a build that Apple didn't take doesn't go again", /\Astopped: Apple didn't take 2\.3\.0 \(61\), and it wouldn't take it now either\. Upload another build/, /\Astopped: Apple no aceptó la 2\.3\.0 \(61\), y ahora tampoco la aceptaría\./)
 
 store(versions: [V.new("1.0")])
 review(notes: "Hello")
@@ -895,7 +905,7 @@ says("and can't go little by little", /The first version of an app goes out to e
 
 store
 review(notes: "Offline trails 🎉")
-check("what the App Store doesn't take in what's new is said, in one line", @last.start_with?("stopped: ") && !@last.include?("\n") && @last.match?(/character|emoji/i))
+says("what the App Store doesn't take in what's new is said, in one line", "stopped: The App Store doesn't take emojis in What's new: 🎉. Take them out, and launch this again.", "stopped: La App Store no acepta emojis en las novedades: 🎉. Quítalos, y lanza esto otra vez.")
 check("and before there is a version without its text", APPLE[:versions].length == 1)
 store
 review(notes: "Cami\u0301na sin sen\u0303al")
@@ -987,7 +997,16 @@ end
 # As it is written down in spaceship/lib/spaceship/connect_api/api_client.rb.
 store(no: Spaceship::AccessForbiddenError.new("This request is forbidden for security reasons - Team ID: 'AB12CD34EF' is not associated with an active membership. To check your teams membership status, sign in your account on the developer website. https://developer.apple.com/account/"))
 review
-check("a membership that ended isn't a role that is missing", !@last.include?("role") && @last.match?(/membership/i))
+says("a membership that ended isn't a role that is missing", /\Astopped: The membership of that team in the Apple Developer Program isn't active: .* The Account Holder renews it in developer\.apple\.com\/account/, /\Astopped: La membresía de ese equipo en el Apple Developer Program no está activa: .* El titular de la cuenta la renueva/)
+{
+  "An attribute value has invalid characters. - What's New in This Version can't contain the following character(s): →." => [/\Astopped: App Store Connect didn't take the text in en-US\. It says: An attribute value .* character\(s\): →\. Change it, and launch this again\.\z/, /\Astopped: App Store Connect no aceptó el texto en en-US\. Dice: /],
+  "This request is forbidden for security reasons - The API key in use does not allow this request" => [/It takes one with the 'App Manager' role/, /Hace falta una con el rol «App Manager»/],
+  "Server error got 500" => [/isn't answering well right now/, /no está respondiendo bien/]
+}.each do |words, (english, spanish)|
+  store(no_text: words)
+  review
+  says("what goes wrong with the text of a language says what it was: #{words[0, 40]}…", english, spanish)
+end
 store(bundle: "com.example.other")
 review
 says("an app that isn't there is made there", /App Store Connect has no app with the bundle ID com\.example\.trail/, /App Store Connect no tiene ninguna app con el bundle ID/)
@@ -1078,6 +1097,43 @@ register("Mine", UDID, no_device: Spaceship::AccessForbiddenError.new("This requ
 says("adding one takes a key of an administrator", /It takes one with the 'Admin' role/, /Hace falta una con el rol «Admin»/)
 
 # ── the ones that were there leave their sentence too ───────────────────────────────────────────────────────────────────
+
+# ── the page and the lanes choose the same ──────────────────────────────────────────────────────────────────────────────
+
+STEPS = JSON.parse(File.read(File.join(__dir__, "steps.json"), encoding: "UTF-8"))
+
+def said_by(step)
+  step["goes"].nil? ? "nothing" : step["goes"].to_s
+end
+
+STEPS["google"].each do |step|
+  tracks = step["tracks"].transform_values do |releases|
+    releases.map do |release|
+      codes, status, part = release
+      out(codes.split(",").max_by(&:to_i), "2.3.0", status || "completed", part).tap { |one| one.version_codes = codes.split(",") }
+    end
+  end
+  play(tracks, reviews: (step["reviews"] || {}).transform_values { |all| all.transform_keys(&:to_i) }, reviewing: (step["reviews"] || {}).values.any? { |all| all.value?("IN_REVIEW") })
+  before = Marshal.load(Marshal.dump(PLAY[:tracks]))
+  @last = run("android #{step['step'].tr('-', '_')}", step["given"].transform_keys(&:to_sym))
+  moved = PLAY[:commits].empty? ? nil : PLAY[:tracks]["production"].map { |one| code_of(one) if before["production"].to_a.none? { |old| old.version_codes == one.version_codes && old.status == one.status && old.user_fraction == one.user_fraction } }.compact.first
+  check("Google Play, #{step['case']}: #{said_by(step)}", moved == step["goes"])
+end
+
+STEPS["apple"].each do |step|
+  builds = step["builds"].map do |version, number, more|
+    more ||= {}
+    B.new(number, version, state: more["processing"] || "VALID", hours: more["hours"] || 48, encryption: more["internal"] == "MISSING_EXPORT_COMPLIANCE" ? nil : false, expired: more["expired"] == true, only_team: more["team"] == true)
+  end
+  versions = step["versions"].map { |version, state, number, phases| V.new(version, state, build: number && (builds.find { |one| one.version == number && one.pre_release_version.version == version } || B.new(number, version)), phased: phases) }
+  store(builds: builds, versions: versions, uploads: step["uploads"].to_a.map { |version, number, state, hours| [version, number, state, ago(hours), nil] })
+  before = APPLE[:versions].to_h { |one| [one.id, [one.state, one.phased&.phased_release_state]] }
+  @last = run("ios #{step['step'].tr('-', '_')}", step["step"] == "app-store-review" ? { notes: "Offline trails", **step["given"].transform_keys(&:to_sym) } : step["given"].transform_keys(&:to_sym))
+  moved = APPLE[:versions].find { |one| before[one.id] != [one.state, one.phased&.phased_release_state] && one.state != "PREPARE_FOR_SUBMISSION" }
+  check("App Store, #{step['case']}: #{said_by(step)}", (moved && version_title(moved)) == step["goes"])
+end
+
+# ── to testers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def google_play_track_version_codes(package_name:, track:, json_key:)
   raise "forbidden" unless package_name && track && json_key

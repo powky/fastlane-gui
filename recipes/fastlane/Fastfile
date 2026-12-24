@@ -702,7 +702,30 @@ end
 def with_apple(role: "App Manager")
   yield
 rescue StandardError => e
-  case e.class.name
+  explain_apple!(e, role)
+end
+
+# Whatever goes wrong with a language, Spaceship tells it with an error of its own that only has the words of Apple inside. So
+# there it is known by them, and not by its class.
+WITH_A_LANGUAGE = {
+  "Unauthorized" => /credentials are missing or invalid|signed bearer token/i,
+  "AccessForbidden" => /forbidden for security reasons|does not allow this request/i,
+  "ProgramLicenseAgreement" => /required agreement/i,
+  "InternalServer" => /\Aserver error got 5|\Atoo many requests/i
+}.freeze
+
+# A «no» of Apple, in words that say what to do. What isn't one of them goes on as it was.
+def explain_apple!(error, role)
+  words = error.message.to_s
+  language = words[/\AAn exception has occurred for locale: ([\w-]+)/, 1]
+  words = words.sub(/\A.*?\nError: /m, "") if language
+  if words.match?(/not associated with an active membership/i)
+    stop!(
+      "The membership of that team in the Apple Developer Program isn't active: it ended, or it is still being processed. The Account Holder renews it in developer.apple.com/account, and then this can be launched again.",
+      "La membresía de ese equipo en el Apple Developer Program no está activa: se venció, o todavía la están procesando. El titular de la cuenta la renueva en developer.apple.com/account, y después esto se puede lanzar otra vez."
+    )
+  end
+  case language ? WITH_A_LANGUAGE.find { |_, said| words.match?(said) }&.first : error.class.name
   when /Unauthorized/
     stop!(
       "Apple doesn't take that key. Look at its Key ID and its Issuer ID, and that nobody revoked it: App Store Connect → Users and Access → Integrations.",
@@ -721,11 +744,24 @@ rescue StandardError => e
   when /InternalServer|BadGateway|GatewayTimeout|AppleTimeout|TooManyRequests/
     stop!("App Store Connect isn't answering well right now. Launch this again in a few minutes.", "App Store Connect no está respondiendo bien ahora mismo. Lanza esto otra vez en unos minutos.")
   when /UnexpectedResponse/
-    words = one_line(e.message)
-    stop!("App Store Connect said no: #{words}", "App Store Connect dijo que no: #{words}")
+    stop!("App Store Connect said no: #{one_line(words)}", "App Store Connect dijo que no: #{one_line(words)}")
   else
-    raise
+    raise error unless language
+    stop!("App Store Connect didn't take the text in #{language}. It says: #{one_line(words)}. Change it, and launch this again.", "App Store Connect no aceptó el texto en #{language}. Dice: #{one_line(words)}. Cámbialo, y lanza esto otra vez.")
   end
+end
+
+# The signs that the App Store doesn't take in any of its texts: emojis, with all that goes with them. Pilot takes them out
+# by itself for TestFlight, so a text can go there well and be turned down here. The same ones as in shared/listing.mjs.
+EMOJI = /[\u{1F000}-\u{1FBFF}\u{E0020}-\u{E007F}\u{FE0F}\u{20E3}]|\p{Emoji_Presentation}/.freeze
+
+# What people read, as the App Store takes it. An accent can come apart from its letter, as in what git or the names of
+# files of a Mac say, and Apple turns that down too: https://github.com/fastlane/fastlane/pull/30904
+def for_app_store(notes)
+  text = notes.to_s.strip.unicode_normalize(:nfc)
+  odd = text.scan(EMOJI).uniq.join(" ").gsub(/[\u{FE0F}\u{20E3}]/, "").squeeze(" ").strip
+  return text unless text.match?(EMOJI)
+  stop!("The App Store doesn't take emojis in What's new#{": #{odd}" unless odd.empty?}. Take them out, and launch this again.", "La App Store no acepta emojis en las novedades#{": #{odd}" unless odd.empty?}. Quítalos, y lanza esto otra vez.")
 end
 
 # What others wrote, to say it inside of a sentence of ours: in one line, which is what the panel shows of a failure, and
@@ -1190,12 +1226,11 @@ end
 
 # ── which build goes ──
 
-# The newest build that is ready, of the newest version. TestFlight keeps them for 90 days.
+# The newest build that is ready, of the newest version. TestFlight keeps them for 90 days. The ones that were built only for
+# the team (TestFlight Internal Only) can never go to the App Store: https://developer.apple.com/documentation/appstoreconnectapi/buildaudiencetype
 def newest_build(app)
-  builds = app.get_builds(filter: { expired: false }, includes: "preReleaseVersion", sort: "-uploadedDate", limit: 200).select { |build| build.pre_release_version&.platform == "IOS" }
-  ready = builds.select { |build| build.processing_state == "VALID" }
-  newest = ready.map { |build| comparable(build.pre_release_version.version) }.max
-  chosen = ready.find { |build| comparable(build.pre_release_version.version) == newest }
+  builds = app.get_builds(filter: { expired: false, buildAudienceType: "APP_STORE_ELIGIBLE" }, includes: "preReleaseVersion", sort: "-uploadedDate", limit: 200).select { |build| build.pre_release_version&.platform == "IOS" }
+  chosen = builds.select { |build| build.processing_state == "VALID" }.max_by { |build| [comparable(build.pre_release_version.version), comparable(build.version)] }
   still_coming!(app, builds, chosen)
   chosen || stop!(
     "TestFlight has no build that can be sent. Upload one with 'TestFlight', and launch this again when Apple finishes processing it.",
@@ -1203,14 +1238,15 @@ def newest_build(app)
   )
 end
 
-# What went up in the last day and isn't ready is, almost for sure, what they want to send. Sending the one before it
-# would give everyone the wrong version, and nobody would notice until it was out.
+# What went up in the last day, is newer and isn't ready is, almost for sure, what they want to send. Sending the one before
+# it would give everyone the wrong version, and nobody would notice until it was out.
 def still_coming!(app, builds, chosen)
   ready, rest = builds.partition { |build| build.processing_state == "VALID" }
   done = ready.map { |build| [build.pre_release_version.version, build.version] }
   late = uploads_of(app).reject { |version, build| done.include?([version, build]) }
   late += rest.map { |build| [build.pre_release_version.version, build.version, build.processing_state, build.uploaded_date, nil] }
   since = [Time.now - (24 * 3600), chosen && Time.parse(chosen.uploaded_date)].compact.max
+  late.select! { |one| ([comparable(one[0]), comparable(one[1])] <=> [comparable(chosen.pre_release_version.version), comparable(chosen.version)]).positive? } if chosen
   version, build, state, _, why = late.select { |one| one[3] && Time.parse(one[3]) > since }.max_by { |one| Time.parse(one[3]) }
   return unless version
   title = "#{version} (#{build})"
@@ -1301,8 +1337,9 @@ end
 # ── sending it ──
 
 # The version that is being prepared in the App Store, or nil when there is none. What gets in the way is said here, before
-# anything changes.
-def version_to_send!(versions, version, title)
+# anything changes. `build` is the one that would go in it.
+def version_to_send!(versions, build, title)
+  version = build.pre_release_version.version
   busy = versions.find { |one| !EDITABLE.include?(state_of(one)) && !OUT.include?(state_of(one)) }
   if busy
     english, spanish = standing(busy)
@@ -1325,7 +1362,18 @@ def version_to_send!(versions, version, title)
       "La App Store ya tiene la #{live.version_string}, y la #{title} no es más nueva. Sube la versión de tu proyecto, mándala a TestFlight, y lanza esto otra vez."
     )
   end
-  versions.select { |one| EDITABLE.include?(state_of(one)) }.last
+  draft = versions.select { |one| EDITABLE.include?(state_of(one)) }.last
+  return draft unless draft
+  if comparable(draft.version_string) > comparable(version)
+    stop!(
+      "#{draft.version_string} is being prepared in the App Store, and #{title} is older: it would go with the texts of the other one. Upload #{draft.version_string} to TestFlight, or change its number in App Store Connect, and launch this again.",
+      "En la App Store se está preparando la #{draft.version_string}, y la #{title} es más vieja: saldría con los textos de la otra. Sube la #{draft.version_string} a TestFlight, o cámbiale el número en App Store Connect, y lanza esto otra vez."
+    )
+  end
+  if state_of(draft) == "INVALID_BINARY" && draft.build&.id == build.id
+    stop!("Apple didn't take #{title}, and it wouldn't take it now either. Upload another build, and launch this again.", "Apple no aceptó la #{title}, y ahora tampoco la aceptaría. Sube otro build, y lanza esto otra vez.")
+  end
+  draft
 end
 
 # The question about encryption is for the person: there are laws behind the answer.
@@ -1343,7 +1391,8 @@ end
 def open_review!(app, draft)
   reviews = app.get_review_submissions(filter: { state: "READY_FOR_REVIEW,UNRESOLVED_ISSUES", platform: "IOS" })
   reviews.each do |review|
-    items = Spaceship::ConnectAPI::ReviewSubmissionItem.all(review_submission_id: review.id, includes: "appStoreVersion")
+    # Apple goes on answering with what somebody took out of it: https://github.com/fastlane/fastlane/pull/30466
+    items = Spaceship::ConnectAPI::ReviewSubmissionItem.all(review_submission_id: review.id, includes: "appStoreVersion").reject { |item| item.state == "REMOVED" }
     mine, others = items.partition { |item| draft && item.app_store_version&.id == draft.id }
     # Apple also reviews events and pages on their own, next to a version.
     next if review.state == "UNRESOLVED_ISSUES" && mine.empty?
@@ -1368,7 +1417,8 @@ def prepare_version(app, draft, version, way)
   type = way == "manual" ? "MANUAL" : "AFTER_APPROVAL"
   if draft
     changes = {}
-    if comparable(draft.version_string) != comparable(version)
+    # A build goes in the version that is written like its own: 2.3 isn't 2.3.0 there.
+    if draft.version_string != version
       UI.message(say("#{draft.version_string} was being prepared in the App Store: it becomes #{version}", "La #{draft.version_string} se estaba preparando en la App Store: pasa a ser la #{version}"))
       changes[:versionString] = version
     end
@@ -1413,7 +1463,15 @@ def send_to_review(app, draft, review, item, title)
     patiently { state_of(Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: draft.id)) == "READY_FOR_REVIEW" }
   end
   errors = tell_apple(:patch, "reviewSubmissions/#{review.id}", { data: { type: "reviewSubmissions", id: review.id, attributes: { submitted: true } } })
-  explain_refusal!(title, errors) if errors.any?
+  explain_refusal!(title, errors) if errors.any? && !now_is?(draft, "WAITING_FOR_REVIEW", "IN_REVIEW")
+end
+
+# Whether a version got to one of these states. When an answer of Apple gets lost, its client asks again, and what already
+# went well is told as a no: before saying that it failed, it is looked at.
+def now_is?(version, *states)
+  states.include?(state_of(Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)))
+rescue StandardError
+  false
 end
 
 # Whether a build can already be installed on a device. In a new membership Apple looks at some of them first, and until it
@@ -1439,7 +1497,7 @@ platform :ios do
   lane :app_store_review do |options|
     settings(options)
     way = options.fetch(:release, "auto").to_s
-    notes = options[:notes].to_s.strip
+    notes = for_app_store(options[:notes])
     stop!("It can come out with 'auto', 'manual' or 'phased'", "Puede salir con «auto», «manual» o «phased»") unless %w[auto manual phased].include?(way)
     stop!("What's new is longer than #{APP_STORE_NOTES_LIMIT} characters", "Las novedades pasan de #{APP_STORE_NOTES_LIMIT} caracteres") if notes.length > APP_STORE_NOTES_LIMIT
     key = apple_key
@@ -1450,7 +1508,7 @@ platform :ios do
       version = build.pre_release_version.version
       title = "#{version} (#{build.version})"
       versions = versions_of(app)
-      draft = version_to_send!(versions, version, title)
+      draft = version_to_send!(versions, build, title)
       encryption_answered!(build, title)
       # The first one that people get has nothing to be compared with: Apple takes no news of it, and gives it to all at once.
       if versions.none? { |one| OUT.include?(state_of(one)) }
@@ -1501,10 +1559,14 @@ platform :ios do
       if what == "release"
         waiting = versions.reverse.find { |one| state_of(one) == "PENDING_DEVELOPER_RELEASE" }
         stop!("There is no approved version that waits for you. #{english}.", "No hay una versión aprobada que te espere. #{spanish}.") unless waiting
+        title = version_title(waiting)
         phased = phased_release(waiting)
         heading("Changing who gets it", "Cambiando a quién le llega")
-        waiting.create_app_store_version_release_request
-        title = version_title(waiting)
+        begin
+          waiting.create_app_store_version_release_request
+        rescue StandardError
+          raise unless now_is?(waiting, "PENDING_APPLE_RELEASE", "PROCESSING_FOR_DISTRIBUTION", "READY_FOR_DISTRIBUTION")
+        end
         next finish("#{title} goes out little by little from now on: 1% of the phones update today, and all of them in 7 days", "La #{title} sale poco a poco desde ahora: hoy se actualiza el 1% de los teléfonos, y en 7 días todos") if phased
         next finish("#{title} is on its way to everyone in the App Store, where it can take some hours to show up", "La #{title} va camino a todos en la App Store, donde puede tardar unas horas en aparecer")
       end
@@ -1520,16 +1582,22 @@ platform :ios do
         stop!("Nothing is coming out little by little. #{english}#{', for everyone' if out && versions.last == out}.", "Nada está saliendo poco a poco. #{spanish}#{', para todos' if out && versions.last == out}.")
       end
       heading("Changing who gets it", "Cambiando a quién le llega")
+      # The same as with a version: a no can be of the second time that its client asked.
+      change = lambda do |wanted, &work|
+        work.call
+      rescue StandardError
+        raise unless phased_release(out)&.phased_release_state == wanted
+      end
       case what
       when "pause"
-        phased.pause unless state == "PAUSED"
+        change.call("PAUSED") { phased.pause } unless state == "PAUSED"
         UI.message(say("It can be paused for 30 days in all", "Se puede pausar 30 días en total"))
         finish("#{title} is paused at #{part}%: no other phone updates to it by itself", "La #{title} está pausada en el #{part}%: ningún otro teléfono se actualiza solo a ella")
       when "resume"
-        phased.resume if state == "PAUSED"
+        change.call("ACTIVE") { phased.resume } if state == "PAUSED"
         finish("#{title} goes on little by little, and today it reaches #{part}% of the phones", "La #{title} sigue saliendo poco a poco, y hoy le llega al #{part}% de los teléfonos")
       when "everyone"
-        phased.complete
+        change.call("COMPLETE") { phased.complete }
         finish("#{title} now reaches everyone, without waiting for the 7 days", "La #{title} ya les llega a todos, sin esperar los 7 días")
       end
     end
