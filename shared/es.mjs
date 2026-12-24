@@ -663,6 +663,9 @@ export const ES = {
   'Account removed. Its file is still on your Mac.': 'Cuenta quitada. Su archivo sigue en tu Mac.',
   '“{0}” is unknown: add or remove': 'No conozco «{0}»: es add o remove',
   'There are no store accounts yet': 'Todavía no hay cuentas de las tiendas',
+  'To register one': 'Para registrar uno',
+  'Your Mac knows no iPhone yet. Connect one with its cable, unlock it, and tap “Trust” on it.': 'Tu Mac todavía no conoce ningún iPhone. Conecta uno con su cable, desbloquéalo y toca «Confiar» en él.',
+  "Only Xcode knows which iPhones there are, and your Mac doesn't have it.": 'Solo Xcode sabe qué iPhone hay, y tu Mac no lo tiene.',
   'A person has to write the password, in a terminal: fastlane-gui password': 'La contraseña la tiene que escribir una persona, en una terminal: fastlane-gui password',
   'New password, of at least 10 characters:': 'Contraseña nueva, de 10 caracteres o más:',
   'Again:': 'Otra vez:',
@@ -700,6 +703,12 @@ export const ES = {
   'Cancel': 'Cancelar',
   'Publish to everyone': 'Publicar para todos',
   'Install': 'Instalar',
+
+  // web/js/devices.js
+  'Look again': 'Buscar otra vez',
+  'connected now': 'conectado ahora',
+  'Asking your Mac which ones it knows': 'Preguntándole a tu Mac cuáles conoce',
+  'The ones that your Mac knows': 'Los que conoce tu Mac',
 
   // web/js/dom.js
   'Show the password': 'Ver la contraseña',
@@ -1019,7 +1028,6 @@ export const ES = {
   'Last backup: {0}.': 'Última copia: {0}.',
   'The first backup is made today.': 'La primera copia sale hoy.',
   'The database is backed up every day, also to the Mac. {0}': 'La base se copia cada día, también en la Mac. {0}',
-  'Look again': 'Buscar otra vez',
   'Your Mac has been checked again': 'Ya revisé tu Mac otra vez',
   'Programs that build': 'Programas que compilan',
   'Your Mac has everything that your apps need.': 'Tu Mac tiene todo lo que tus apps necesitan.',

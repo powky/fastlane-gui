@@ -1,0 +1,23 @@
+/* The iPhones that the Mac knows, one under another, to choose which one is registered. */
+
+.devices { display: flex; flex-direction: column; gap: 6px; }
+.device-list fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.device-list legend { padding: 0 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); }
+.device { display: flex; align-items: flex-start; gap: 11px; min-height: 44px; padding: 9px 13px; border: 1px solid var(--line-2); border-top-width: 0; cursor: pointer; transition: background 120ms; }
+.device:first-of-type { border-top-width: 1px; border-radius: 11px 11px 0 0; }
+.device:last-of-type { border-radius: 0 0 11px 11px; }
+.device:first-of-type:last-of-type { border-radius: 11px; }
+.device + .device { border-top: 1px solid var(--line); }
+.device:not(:last-of-type) { border-bottom-width: 0; }
+@media (hover: hover) { .device:hover { background: color-mix(in srgb, var(--fill) 55%, transparent); } }
+.device:has(:checked) { background: var(--fill); }
+.device input { flex: none; width: 1rem; height: 1rem; margin: 0.1875rem 0 0; }
+.device:has(:focus-visible) { outline: 2px solid var(--live); outline-offset: -1px; }
+.device input:focus-visible { outline: none; }
+.device .main { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.device .sub { color: var(--ink-2); }
+.device-state { display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; min-height: 28px; }
+.device-state .sub { display: flex; align-items: center; gap: 8px; }
+.device-state .btn { flex: none; margin-left: auto; }
+/* A UDID is read letter by letter. */
+[data-input='udid'] input { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace; }

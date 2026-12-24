@@ -212,3 +212,22 @@ test('a version that moves on leaves the last number that the Mac knows as it wa
   const built = await run('google-play');
   assert.deepEqual([built.status, numbers(), agent.last('shop').summary], ['ok', [58, 61], undefined], built.error);
 });
+
+test('the iPhones that this Mac knows are there to choose one, and which one it was is not in the command', async () => {
+  // In a machine without Xcode nothing has that list, and nobody is asked for it.
+  agent.toolbox.known.xcodes = [];
+  assert.deepEqual((await call('GET', '/api/devices')).body, { xcode: false, devices: [] });
+  assert.match((await cli('iphones')).out, /Only Xcode knows which iPhones there are[\s\S]*UDID: The number that only that iPhone has/);
+  agent.toolbox.known.xcodes = [{ developer: path.join(box, 'Xcode'), version: '27.1', selected: true }];
+  const known = { xcode: true, devices: [{ name: 'Ana’s iPhone', model: 'iPhone 17 Pro', udid: UDID, connected: true }] };
+  assert.deepEqual((await call('GET', '/api/devices')).body, known);
+  assert.deepEqual((await cli('iphones', '--json')).answer, known);
+  assert.match((await cli('iphones')).out, new RegExp(`Ana’s iPhone {2}iPhone 17 Pro {2}${UDID} {2}connected\\n\\nTo register one: fastlane-gui run <app> apple-device`));
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/devices`)).status, 401, 'only for who is signed in');
+
+  asked();
+  const done = await run('apple-device', { name: 'Ana’s iPhone', udid: ` ${UDID} ` });
+  const said = asked();
+  assert.deepEqual([done.status, said.settings.device, said.rest], ['ok', { name: 'Ana’s iPhone', udid: UDID }, []]);
+  assert.doesNotMatch(done.command + said.argv.join(' '), new RegExp(UDID));
+});

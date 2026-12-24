@@ -4,6 +4,7 @@ import { duration } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { api } from './api.js';
+import { devicePicker } from './devices.js';
 import { $, button, h, raw, remember, remembered, swap, toast, write } from './dom.js';
 import { notesBox } from './notes.js';
 import { appIcon, nextVersion, segmented } from './parts.js';
@@ -153,7 +154,7 @@ export function askToRun(app, action, given = null, { ask = false, version = nul
       },
       h('header', {}, appIcon(app, 52), h('div', {}, h('h2', {}, app.system || own ? action.label : [verb === 'Run' ? 'Run in' : verb, ' ', raw(app.name)]), !app.system && h('p', { class: 'sub' }, own ? raw(app.name) : action.label))),
       h('div', { class: 'ask-body' },
-        h('div', { class: 'ask-side' }, asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
+        h('div', { class: 'ask-side' }, action.recipe === 'apple-device' && devicePicker(), asks.map(field), facts, action.confirm && h('p', { class: 'sub' }, action.confirm), !S.agent.online && h('p', { class: 'note' }, "Your Mac is offline: this stays in the queue and starts when it's back, if that's within 12h.")),
         texts.length > 0 && h('div', { class: 'ask-side' }, texts.map(text))),
       h('p', { class: 'problem', role: 'alert' }),
       h('div', { class: 'buttons' }, button('Cancel', { kind: 'ghost', onclick: () => $('#dialog').close() }), h('button', { type: 'submit', class: `btn go ${everyone ? 'danger' : 'primary'}` }, everyone && !own ? 'Publish to everyone' : app.system ? 'Install' : verb)),
