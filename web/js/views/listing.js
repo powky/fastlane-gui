@@ -11,10 +11,10 @@ import { askToRun } from '../ask.js';
 import { $, button, h, icon, raw, remember, remembered, swap, toast, write } from '../dom.js';
 import { actionOf, isListing, listingOf, picture } from '../listing.js';
 import { sortable } from '../order.js';
-import { appIcon, jobList, segmented } from '../parts.js';
+import { jobList, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { appOf, arrives, listen, S } from '../state.js';
-import { appTop, inTabs } from './app-tabs.js';
+import { appTop } from './app.js';
 import { busy } from './form.js';
 import { needRows } from './needs.js';
 
@@ -46,7 +46,6 @@ function versionNote(store) {
 }
 
 export function listingView([id]) {
-  const tabs = inTabs();
   const [saidStore, saidLanguage] = (remembered(`listing:${id}`, '') ?? '').split(' ');
   let platform = saidStore || 'android';
   let language = saidLanguage || null;
@@ -63,17 +62,14 @@ export function listingView([id]) {
   const listing = listingOf(id, () => draw());
   // Its tab already looks chosen, so nobody thinks of pressing it to go back. On a phone, the bar has its own way.
   const up = h('a', { class: 'way-back', href: `#/app/${id}`, data: { key: 'up' } });
-  const top = tabs ? appTop(id, '') : { el: h('header', { class: 'page-head' }), draw() {
-    const app = appOf(id);
-    swap(this.el, app && appIcon(app, 48), h('div', { class: 'title' }, h('h1', {}, 'Store listing'), h('p', { class: 'sub' }, h('a', { href: `#/app/${id}` }, raw(app?.name ?? id)))));
-  } };
+  const top = appTop(id, '');
   // The other jobs of the app are in its tabs: here, on a phone, they would be the whole first screen.
   const jobs = jobList({ app: id, only: (run) => isListing(actionOf(run)) });
   const gone = h('p', { class: 'empty' }, 'This app is no longer in the panel.');
   const where = h('div', { class: 'listing-where' });
   const status = h('p', { class: 'sub listing-status' });
   const head = h('section', { class: 'section' },
-    h('div', { class: 'listing-head' }, h('div', { class: 'title' }, up, tabs && h('h2', {}, 'Store listing'), h('p', { class: 'sub' }, 'What people see in the store before they install the app. Nothing changes there until you publish it.')), where),
+    h('div', { class: 'listing-head' }, h('div', { class: 'title' }, up, h('h2', {}, 'Store listing'), h('p', { class: 'sub' }, 'What people see in the store before they install the app. Nothing changes there until you publish it.')), where),
     status);
   const note = h('p', { class: 'note' });
   const connect = h('section', { class: 'section steps' });

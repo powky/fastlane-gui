@@ -10,10 +10,10 @@ import { STORE } from '../shared/notes.mjs';
 import { HOW_MANY, isBrake, RECIPES } from '../shared/recipes.mjs';
 import { ACCOUNT, accountFor, compareAndroid, compareIos, FRESH, isEmpty, isOfNow, isStep, newsOf, OTHER_ACCOUNT, pathOf, refusalOf, sinceWhen, versionName, whatIsFirst, whatToDo } from '../shared/stores.mjs';
 import { api } from './api.js';
+import { releaseRow } from './app-parts.js';
 import { askToRun } from './ask.js';
 import { button, h, icon, raw, swap, toast } from './dom.js';
 import { appOf, arrives, S } from './state.js';
-import { releaseRow } from './views/app.js';
 import { busy } from './views/form.js';
 import { copyLine, stepList } from './walk.js';
 

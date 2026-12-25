@@ -9,7 +9,6 @@ import { $, button, guide, h, icon, raw, remember, remembered, swap, toast } fro
 import { macLine, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { S } from '../state.js';
-import { inTabs, showInTabs } from './app-tabs.js';
 import { accountGuide } from './needs.js';
 import { phoneSection } from './phone.js';
 
@@ -51,7 +50,6 @@ export function settingsView([place] = []) {
         remember('theme', theme === 'system' ? null : theme);
         applyTheme(theme);
       }, 'Theme')),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, 'The page of an app'), segmented([{ value: 'tabs', label: 'In tabs' }, { value: 'one', label: 'All in one page' }], inTabs() ? 'tabs' : 'one', (value) => showInTabs(value === 'tabs'), 'The page of an app')),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Language'), segmented(Object.entries(LANGUAGES).map(([value, label]) => ({ value, label })), language(), (value) => {
         remember('language', value);
         location.reload();

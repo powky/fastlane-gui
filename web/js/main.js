@@ -9,7 +9,6 @@ import { openDialog } from './sheet.js';
 import { appOf, connect, launchedFrom, listen, S } from './state.js';
 import { addView, newView } from './views/add.js';
 import { appView } from './views/app.js';
-import { inTabs, tabsView } from './views/app-tabs.js';
 import { configureView } from './views/configure.js';
 import { homeView } from './views/home.js';
 import { listingView } from './views/listing.js';
@@ -19,9 +18,9 @@ import { applyTheme, settingsView } from './views/settings.js';
 
 const ROUTES = [
   [/^\/?$/, homeView, null],
-  [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, (which) => (inTabs() ? tabsView : appView)(which), () => '#/'],
+  [/^\/app\/([a-z0-9-]+)(?:\/(actions|history))?$/, appView, () => '#/'],
   // «edit» is what it was called before.
-  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)(?:\/([a-z-]+))?$/, configureView, (id) => (inTabs() ? '#/' : `#/app/${id}`)],
+  [/^\/app\/([a-z0-9-]+)\/(?:configure|edit)(?:\/([a-z-]+))?$/, configureView, () => '#/'],
   [/^\/app\/([a-z0-9-]+)\/listing$/, listingView, (id) => `#/app/${id}`],
   [/^\/run\/([\w-]+)$/, runView, (id) => (!view?.app ? '#/' : appOf(view.app)?.system ? launchedFrom.get(id)?.href ?? view.up ?? '#/settings' : stepOf(id) ?? cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],

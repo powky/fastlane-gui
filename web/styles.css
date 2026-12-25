@@ -144,8 +144,6 @@ p, li, dd, small, .sub { text-wrap: pretty; }
 /* An identifier has no spaces, and doesn't go under the button that is next to it. */
 .page-head .sub { overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
-/* On a computer what is of the panel goes last. On a phone it goes first, and the rest is a swipe away. */
-.strip > :first-child { order: 1; }
 .section { display: flex; flex-direction: column; gap: 12px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; min-height: 34px; }
 
@@ -448,7 +446,7 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .command code { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command .side { all: unset; display: flex; align-items: center; gap: 14px; font-size: 0.8125rem; color: var(--ink-3); }
 
-/* ── an app, in tabs ─────────────────────────────────────────────────────── */
+/* ── the tabs of an app ──────────────────────────────────────────────────── */
 
 .app-top { display: flex; flex-direction: column; gap: 16px; }
 .app-tabs { position: relative; display: flex; margin: 0 -12px; }
@@ -693,7 +691,6 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .app-tabs a::after { inset: auto 8px 0; }
   .tab { gap: 26px; }
   .btn.all { padding: 0 14px; }
-  .strip > :first-child { order: 0; }
   .only-wide { display: none; }
   /* Where there is no room for the word, its icon is enough. */
   .btn.tight { width: 44px; padding: 0; gap: 0; font-size: 0; }
@@ -786,15 +783,6 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
 @media (max-width: 780px), (pointer: coarse) {
   .only-desktop { display: none; }
   .file-actions .btn { flex: 1; }
-}
-
-/* The links of an app stay in one line, that goes by with a swipe: the fade says that there is more. */
-@media (max-width: 1000px) and (pointer: coarse) {
-  .strip { flex: 1 0 100%; width: auto; flex-wrap: nowrap; padding-right: 36px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 32px); }
-  .strip > :first-child { order: 0; }
-}
-@media (max-width: 780px) and (pointer: coarse) {
-  .strip { margin: 0 -16px; padding-left: 16px; }
 }
 
 @media (pointer: coarse) {

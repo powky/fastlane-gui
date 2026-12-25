@@ -10,15 +10,14 @@ import { appIcon, groupLine, LONG, platformTag, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { appOf, arrives, S } from '../state.js';
 import { lookAt } from '../stores.js';
-import { appTop, inTabs } from './app-tabs.js';
+import { appTop } from './app.js';
 import { halfWay, platformsOf, setHalfWay, storesLeft, TO_TESTERS } from './connect.js';
 import { busy, commandList, field, foundCard, input, KINDS, recipePicker, taskPicker } from './form.js';
 import { needRows } from './needs.js';
 
 /** `place` is what somebody came to solve: a store to connect (google-play, testflight), or what an action lacks. */
 export function configureView([id, place]) {
-  const tabs = inTabs();
-  const el = h('div', { class: tabs ? 'page' : 'page narrow' });
+  const el = h('div', { class: 'page' });
   let app = appOf(id);
   if (!app) {
     el.append(h('h1', {}, "That app isn't in the panel"));
@@ -51,10 +50,9 @@ export function configureView([id, place]) {
     touched();
   };
 
-  /** A section. In tabs its title goes on the side, where there is room to say what it is for. */
-  const part = (label, about, ...content) => (tabs
-    ? h('section', { class: 'part' }, h('div', { class: 'part-about' }, label && h('h2', {}, label), about && h('p', { class: 'sub' }, about)), h('div', { class: 'section steps' }, ...content))
-    : h('section', { class: 'section steps' }, h('h2', {}, label), ...content));
+  /** A section. Its title goes on the side, where there is room to say what it is for. */
+  const part = (label, about, ...content) =>
+    h('section', { class: 'part' }, h('div', { class: 'part-about' }, label && h('h2', {}, label), about && h('p', { class: 'sub' }, about)), h('div', { class: 'section steps' }, ...content));
 
   const connect = h('div', { class: 'card row connect' });
   // While a store is being connected, its account goes in with everything else.
@@ -284,20 +282,19 @@ export function configureView([id, place]) {
   drawNeeds();
   drawFacts();
   drawList();
-  const top = tabs && appTop(id, 'configure');
-  const where = [app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)];
-  const what = tabs ? part('Your project', h('span', {}, ...where), facts) : facts;
-  // In tabs, what it is was already said above: what can be changed goes first, unless something about it is missing.
-  const known = tabs && platforms.every((platform) => draft.packages[platform]);
+  const top = appTop(id, 'configure');
+  const what = part('Your project', h('span', {}, app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)), facts);
+  // What it is was already said above: what can be changed goes first, unless something about it is missing.
+  const known = platforms.every((platform) => draft.packages[platform]);
   const leave = h('div', { class: 'card row leave' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, 'Take it out of the panel'), h('span', { class: 'sub' }, 'Its folder is not touched and its history stays.')), button('Remove…', { kind: 'stop', small: true, onclick: askToRemove }));
   el.append(
-    top ? top.el : h('header', { class: 'page-head' }, appIcon(app, 64), h('div', { class: 'title' }, h('h1', {}, `Configure ${app.name}`), h('p', { class: 'sub' }, ...where))),
+    top.el,
     ...(known ? [] : [what]),
     needsSection,
-    part(tabs ? 'Change its actions' : 'Actions', 'What each one is called, where it goes and who gets it.', list, more),
+    part('Change its actions', 'What each one is called, where it goes and who gets it.', list, more),
     ...(app.addons.length ? [part('Build faster', 'The ways that fit this app and your Mac. They change how it builds, never your project.', addonList())] : []),
     ...(known ? [what] : []),
-    tabs ? part(null, null, leave) : h('section', { class: 'section' }, leave),
+    part(null, null, leave),
     bar,
   );
   // A field that somebody writes in, or a list that changes: whatever it is, now there is something to save. What it is
@@ -317,7 +314,7 @@ export function configureView([id, place]) {
   return {
     el, title: `Configure ${app.name}`, app: id,
     update(change) {
-      if (top) top.draw();
+      top.draw();
       if (!['all', 'apps'].includes(change.type) || !appOf(id)) return;
       const before = app.actions.length;
       app = appOf(id);
