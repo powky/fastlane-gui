@@ -65,14 +65,15 @@ when you install it, and every command is the same with the page and without it.
 | `75` | There is no connection with the panel |
 | `130` | It was cancelled |
 
-Six things are for the person, in a terminal of theirs. Ask for them, and wait:
+Seven things are for the person, in a terminal of theirs. Ask for them, and wait:
 
 | What | They run |
 | --- | --- |
 | Taking a command written by hand, a folder outside of `~/dev`, or the branches of the server | `fastlane-gui allow`, in the next 2 minutes. On a Mac the question also shows up on the screen |
 | Publishing something that reaches everyone | `fastlane-gui approve <id>` |
 | The licenses of the Android SDK | `fastlane-gui doctor --fix` |
-| Opening the page to a phone: the network and its password | `fastlane-gui phone` |
+| The password of the page | `fastlane-gui open` the first time, which is where they create it. `fastlane-gui password` changes it, and `fastlane-gui reset-password` starts over |
+| Opening the page to a phone | `fastlane-gui phone` |
 | Opening it to the street, with Tailscale or with a domain | `fastlane-gui remote` |
 | Letting an app publish to everyone without asking them | `fastlane-gui auto-approve <app> on`. Turning it `off` is for anybody |
 
@@ -222,13 +223,20 @@ no session, they open it in a terminal of theirs. You can also write them yourse
 
 ### 9. If they wanted the page
 
-`fastlane-gui open` opens it in their browser with their session. To get in from a phone, the person runs `fastlane-gui
-phone` in a terminal of theirs. `fastlane-gui phone --json` tells you how it is, and in `next` what is left. In Docker,
-`--host <address>` says the address of the server.
+`fastlane-gui open` opens it in their browser. **The first time it is where they create the password**, and until then
+nobody gets into the page. It is theirs: don't choose it, ask for it or write it anywhere. Tell them to keep the recovery
+code that comes next in their password manager. `fastlane-gui access --json` says whether there is a password, and what
+else gets in.
+
+To get in from a phone, the person runs `fastlane-gui phone` in a terminal of theirs. `fastlane-gui phone --json` tells you
+how it is, and in `next` what is left. In Docker, `--host <address>` says the address of the server.
 
 To get in from anywhere, they run `fastlane-gui remote`, which asks them how. Recommend `remote tailscale`, where only
 their devices get in. With `--public` or with a domain, anybody who finds the address sees the page where they sign in:
-say it. `fastlane-gui remote --json` tells you how it is, and `fastlane-gui remote off` closes it.
+say it, and tell them to turn on the second step in Settings. With `remote domain <name>` they have to write a record in
+their DNS and open two ports in their router: the command shows both and waits. If their domain is in Cloudflare, or their
+provider gives one address to several homes, `--cloudflare` needs neither. `fastlane-gui remote --json` tells you how it
+is, with what is wrong in `health`, and `fastlane-gui remote off` closes it.
 
 ## What's new in a version
 
@@ -341,12 +349,17 @@ test/      the tests, and a demo with made-up apps
   `DEMO_LAN=container` one in Docker. `DEMO_MOVED=1` changes the folder after something was asked,
   `DEMO_SOLD=1` is an App Store without a version to edit, and `DEMO_REVIEW=1` has versions that a store is reviewing or
   turned down. `DEMO_REMOTE=1` has its way in from outside open, and `DEMO_REMOTE=public` open to everybody.
+  `DEMO_START=1` is a panel that nobody opened yet: it says the link that creates its password. The recovery code of the
+  others is `DEMO0-DEMO1-DEMO2-DEMO3-DEMO4`.
 - **Every text people read is written in English in the code and has its Spanish in `shared/es.mjs`.** A test fails when
   one is missing; `node test/texts.mjs` lists them. The lanes say both with `say(english, spanish)`.
 - Commands, options, files and folders are named in English.
 - **What the page can do, the command can do**, and it answers with `--json`. `test/command.test.mjs` goes through it.
 - The panel can never send a command to the agent, only the name of an action. Whatever comes from the panel is checked
   again in the agent. `test/security.test.mjs` has the attacks that were tried.
+- **Every way in is in `server/door.mjs`**, and every other route asks for the token of a session. `test/door.test.mjs` goes
+  through all of them without one: a new route that is for `anyone` has to be written there, with its reason. What makes
+  another way in, or takes one out, calls `onlySure`.
 - A tunnel brings the street to loopback, which is where the Mac comes from too. `originOf` in `server/origin.mjs` is the
   only one that says which is which: ask it, and never the address of a socket or the name in `Host`.
 - `shared/lacks.mjs` says what stops an action, and `shared/going.mjs` the sentence and the facts of what goes out. The

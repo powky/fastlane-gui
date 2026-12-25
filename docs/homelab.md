@@ -35,15 +35,15 @@ curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | ba
 It copies the panel to the server, leaves it running, and connects the Mac. `--lan` opens it to your network, to get in
 from your phone; without it, only the Mac can.
 
-Then create a password, which is what the other devices sign in with, and open it from the Mac:
+Then open it from the Mac. The first thing there is to create [your password](../README.md#how-you-get-in), which every
+device asks for:
 
 ```bash
-fastlane-gui password
 fastlane-gui open
 ```
 
-`fastlane-gui phone` shows its address with a code for the camera, and asks for the password if there is none. In Docker,
-if it can't find the address out: `fastlane-gui phone --host 192.168.1.20`.
+`fastlane-gui phone` shows its address with a code for the camera. In Docker, if it can't find the address out:
+`fastlane-gui phone --host 192.168.1.20`.
 
 ## With Docker
 
@@ -103,14 +103,26 @@ fastlane-gui remote
 ```
 
 It asks how, with [Tailscale or with a domain of yours](../README.md#from-anywhere), says who will be able to knock, and
-does the rest by ssh. The port of the panel stays closed (`--local`): only the tunnel gets to it. This is what it leaves
-on the server:
+does the rest by ssh. The port of the panel stays closed (`--local`): only what it leaves there gets to it. This is what
+that is:
 
 | | What | Where |
 | --- | --- | --- |
 | **Tailscale that is there already** | A door of its own: 443 or, if it is taken, 8443 or 10000 | `tailscale serve status` |
 | **Tailscale of the panel**, on a server that has only Docker | The container `fastlane-gui-tailscale`, and its volume with the session. It has no privileges and a network of its own: of the server it only sees a door of the panel | `docker logs fastlane-gui-tailscale` |
+| **A domain of yours** | The container `fastlane-gui-https`, with Caddy and the certificate of Let's Encrypt. It has the ports 80 and 443 of the server, no privileges, and of the panel only a door. Without Docker, it is a service with that name | `~/.config/fastlane-gui/https` and `docker logs fastlane-gui-https` |
 | **Cloudflare** | The service `fastlane-gui-tunnel`, or a container with that name if there is no systemd | `~/.config/fastlane-gui/cloudflare` |
+
+**The ports 80 and 443 have to be free there.** If a proxy already has them, like Traefik or the one of Coolify, the command
+says which one it is and touches nothing: [give the panel to that proxy](#a-proxy-of-your-own) instead. On a server without
+Docker only root can open those two, so it asks to run once `sudo setcap cap_net_bind_service=+ep ~/.local/bin/caddy`.
+
+`fastlane-gui remote` says until when the certificate is good, and whether your name still goes to your server. At a home
+the address can change: then it shows the record that you have to write now.
+
+Two variables are for whoever has something else in the place of the usual: `FASTLANE_GUI_ACME`, with the address of another
+authority that gives certificates like Let's Encrypt does, and `FASTLANE_GUI_DNS`, with the server to ask when your network
+doesn't let you ask the ones of outside.
 
 If the panel is open to your network (`--lan`) and that server has Tailscale, your devices also get in by its address
 there, like `http://100.101.102.103:4970`, as if they were at home. Closing the way in from the page closes that one too.
@@ -118,10 +130,10 @@ there, like `http://100.101.102.103:4970`, as if they were at home. Closing the 
 On Linux, Tailscale only obeys root. The first time it asks to run `sudo tailscale set --operator=$USER` there, with your
 password of the server, which goes straight to `sudo`.
 
-`fastlane-gui remote off` takes it all down, except what lets you open it again without signing in: the volume of
-Tailscale, the folder of Cloudflare, and the name in its DNS. To delete that too, `docker volume rm
-fastlane-gui-tailscale`, `rm -r ~/.config/fastlane-gui/cloudflare`, and the record and the tunnel in the page of
-Cloudflare.
+`fastlane-gui remote off` takes it all down, except what lets you open it again without starting over: the volume of
+Tailscale, the certificate, the folder of Cloudflare, and the name in its DNS. To delete that too, `docker volume rm
+fastlane-gui-tailscale`, `rm -r ~/.config/fastlane-gui/https ~/.config/fastlane-gui/cloudflare`, and the record and the
+tunnel in the page of Cloudflare. The record in another DNS and the two ports of your router are yours to take out.
 
 ### A proxy of your own
 
@@ -182,7 +194,9 @@ It tries the direct way first, and goes back to it on its own.
 | See why it doesn't connect | `fastlane-gui agent logs`, on the Mac |
 | See the panel's log | `journalctl --user -u fastlane-gui` or `docker logs fastlane-gui`, on the server |
 | Keep it on without signing in to the server | `sudo loginctl enable-linger $USER`, on the server |
-| Forget the password | `fastlane-gui reset-password`, on the Mac |
+| Change the password, if you forgot it | `fastlane-gui password`, on the Mac |
+| Start over with who gets in | `fastlane-gui reset-password`, on the Mac |
+| Update the Caddy that keeps the certificate | `fastlane-gui remote domain <name>` again, on the Mac: it brings the latest one |
 | Update the tunnel of Cloudflare, if it was downloaded from GitHub | `~/.local/bin/cloudflared update`, on the server |
 
 **Backups.** Every night the panel makes a copy of its database, in `~/.local/share/fastlane-gui/backups`, and the Mac

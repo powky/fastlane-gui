@@ -43,8 +43,9 @@ on top of it, for all the apps of a person: they pick one, press **Publish** and
 - What builds is a Mac. The panel lives on it, or on a server that is always on. Building for Android on a Linux without a
   Mac is an experiment.
 - A build takes minutes, and people leave and come back to it. If the Mac sleeps, what they asked for waits up to 12h.
-- Another device gets in from the same network, over plain http, with a password. From anywhere else it gets in with
-  HTTPS, by Tailscale or by a domain of theirs, once a person at the Mac opens it.
+- Every device signs in, the Mac too: with the password, with a passkey, or with a code of one that is in already.
+  Another one gets there from the same network, over plain http. From anywhere else it is with HTTPS, by Tailscale or by
+  a domain of theirs, once a person at the Mac opens it.
 - An APK for a phone needs no store account. Google Play and TestFlight do, with keys that a person makes by hand in each
   store.
 
@@ -56,9 +57,12 @@ on top of it, for all the apps of a person: they pick one, press **Publish** and
   changes the texts and the screenshots of its page in each store.
 - **What reaches everyone waits for the yes of a person**, who can let one app go without it. That is off until they turn
   it on, app by app, and nothing turns it on for them.
+- **The password comes first.** Until a person creates it from their Mac nobody gets into the page, and no address goes
+  around it. Whoever forgets it gets back in from their Mac, or with the code that they kept.
 - **Nothing is open to the outside until a person opens it**, having read who will be able to knock. Closing it is for
   anybody, from any device.
-- **Passwords and keys are never asked for in the page or in a chat, nor shown.** It only knows where their files are.
+- **The passwords and the keys of the stores and of the signing are never asked for in the page or in a chat, nor
+  shown.** It only knows where their files are. The page only asks for its own password.
 - **The panel can't send a command to the Mac**, only the name of an action that is already there.
 - **What the page can do, the command can do.**
 - No dependencies and no build step.

@@ -54,7 +54,7 @@ command](#only-with-commands), with its answers in JSON.
 curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash
 ```
 
-Then open it, already signed in:
+Then open it. The first thing there is to create [your password](#how-you-get-in):
 
 ```bash
 fastlane-gui open
@@ -110,8 +110,9 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 - **Survives cuts.** If the network falls or the panel restarts, the build goes on and everything catches up later.
 - **Works without the page.** Everything can be done with commands, by you, by a script or by your AI. If you want, [an
   app can go alone](#letting-your-ai-go-alone), without asking you.
-- **Opens [from anywhere](#from-anywhere)**, with Tailscale or with a domain of yours, with HTTPS and without opening a
-  port in your router.
+- **Opens [from anywhere](#from-anywhere)**, with Tailscale or with a domain of yours, and with HTTPS that sets itself up.
+- **Keeps its door closed.** Nobody gets in without [your password](#how-you-get-in), a passkey or a code of yours, not even
+  from your own Mac.
 - **Speaks English and Spanish**, on a computer and on a phone.
 
 <table>
@@ -400,7 +401,8 @@ number comes next, and for the App Store. To register an iPhone, Apple may ask f
 
 | Secret | What for | Where it comes from | Where it stays |
 | --- | --- | --- | --- |
-| **Password of the panel** | Getting in from a phone or another computer | You create it, in **Settings** or with `fastlane-gui password` | In the database, only as a print of it: scrypt, with its salt, 32MB and three rounds |
+| **Password of the panel** | Getting into the page, from any device | You create it the first time that you open it | In the database, only as a print of it: scrypt, with its salt, 32MB and three rounds |
+| **Recovery code** | Creating another password when you forget yours | The panel shows it once, when you create the password | In your password manager. The database only has its print |
 | **Token of the Mac** | So only your Mac can take jobs | `install.sh` makes it up | `~/.fastlane-gui/config.json`, and only its hash in the database |
 | **Your ssh key** | Reaching the server, if you use one | The one you already use | `~/.ssh`, where it always is |
 
@@ -409,17 +411,52 @@ The `.env` files of your projects stay where they are. The agent reads them on y
 
 </details>
 
+## How you get in
+
+**The first thing is the password.** The first time, `fastlane-gui open` takes you to the page where you create it. Until
+then nobody gets into the panel, and from then on every device asks for it, your Mac too.
+
+| Way in | What it is | Where it is made |
+| --- | --- | --- |
+| **Password** | At least 10 characters. It always works | On your Mac, the first time |
+| **Passkey** | Your face, your finger or a security key, without writing the password. It takes HTTPS, or your Mac itself | **Settings → How you get in**, on each device |
+| **A code for your phone** | You point its camera, and it is in. It works once, for 2 minutes | **Settings → From your phone**, on a device that is in |
+| **Recovery code** | Creates another password if you forget yours, from any device. It works once, and leaves you the next one | It is shown when you create the password: keep it in your password manager |
+
+There is one more step for whoever wants it. After the password it asks for 6 numbers that only an app on your phone knows,
+like Google Authenticator, 1Password or the Passwords app of Apple. Turn it on if anybody can find the address of your
+panel.
+
+**If you forget the password**, `fastlane-gui password` on your Mac changes it without asking for the old one. Anywhere
+else, press **I forgot the password** and write your recovery code. And `fastlane-gui reset-password` starts over: nothing
+of what there was gets in any more.
+
+**Another password takes everybody out**, also whoever knew the one of before: your other devices, the passkeys and the
+recovery code, which is a new one from then on. If the passkeys are all yours, you can leave them.
+
+**The page by itself opens nothing.** Whoever signs in gets a token, random and only for that device, and everything that
+the panel answers asks for it. Without one, any address takes you to the page where you sign in. **Settings → Where it's
+open** has every device, with what it got in, and closes any of them. The ones that nobody uses for 30 days close by
+themselves, or after what you choose, from 1 hour to 90 days.
+
+```bash
+fastlane-gui access             # what gets in now: password, passkeys, second step, recovery code
+fastlane-gui access recovery    # another recovery code, in the place of the one that there was
+fastlane-gui devices            # who is in, and closing them
+```
+
 ## From your phone
 
 From it you see how a build goes and why it failed, publish, give permission to what reaches everyone and write what's
 new. At first the panel only answers to your Mac. One command opens it:
 
 ```bash
-fastlane-gui phone        # opens it to your network, asks for a password, and shows a code for the camera
+fastlane-gui phone        # opens it to your network, and shows a code for the camera
 fastlane-gui phone off    # only your Mac gets in again
 ```
 
-It asks you before opening anything. **Settings → From your phone** shows the same code, or what is still missing.
+It asks you before opening anything. **Settings → From your phone** shows the same code, or what is still missing, and
+another one that lets the phone in without writing the password.
 
 - The phone has to be on the same network. To get in from outside of it, there is [another way](#from-anywhere).
 - If the panel lives in Docker and can't find out the address of its server, say it once: `fastlane-gui phone --host
@@ -430,29 +467,56 @@ It asks you before opening anything. **Settings → From your phone** shows the 
 
 ## From anywhere
 
-It is optional, and it starts closed. One command opens it, with HTTPS and without opening a port in your router:
+It is optional, and it starts closed. One command opens it, with HTTPS:
 
 ```bash
-fastlane-gui remote                              # how it is, and choosing how
-fastlane-gui remote tailscale                    # only your devices
-fastlane-gui remote domain panel.example.com     # any browser, with a domain of yours
-fastlane-gui remote off                          # nobody gets in from outside any more
+fastlane-gui remote                                          # how it is, and choosing how
+fastlane-gui remote tailscale                                # only your devices
+fastlane-gui remote domain panel.example.com                 # any browser, with a domain of yours
+fastlane-gui remote domain panel.example.com --cloudflare    # the same, without opening ports
+fastlane-gui remote off                                      # nobody gets in from outside any more
 ```
 
-| | Who gets there | What it takes |
-| --- | --- | --- |
-| **Tailscale** | Only your devices. It is the safest | [Tailscale](https://tailscale.com/download), free for personal use, on your phone and on the computer of the panel. A server with Docker and without Tailscale gets one of its own in a container |
-| **Tailscale, `--public`** | Any browser, with an address of Tailscale | The same, without the app on the phone |
-| **A domain of yours** | Any browser | The domain in [Cloudflare](https://dash.cloudflare.com), where the free plan is enough. It makes a tunnel, puts the name in its DNS, and leaves it running |
-| **A domain, `--proxy`** | Whoever your proxy lets through | [Caddy, nginx](docs/homelab.md#a-proxy-of-your-own) or another one that you already have |
+| | Who gets there | Its certificate | What you do |
+| --- | --- | --- | --- |
+| **Tailscale** | Only your devices. It is the safest | By itself | Put [Tailscale](https://tailscale.com/download), free for personal use, on your phone and on the computer of the panel. A server with Docker and without Tailscale gets one of its own in a container |
+| **Tailscale, `--public`** | Any browser, with an address of Tailscale | By itself | The same, without the app on the phone |
+| **A domain of yours** | Any browser | [Let's Encrypt](https://letsencrypt.org), by itself | Write a record in your DNS and open two ports in your router. The command says which ones, and waits for them |
+| **A domain, `--cloudflare`** | Any browser | Cloudflare, by itself | Have the domain in [Cloudflare](https://dash.cloudflare.com), where the free plan is enough. It makes a tunnel and writes the record in the DNS for you |
+| **A domain, `--proxy`** | Whoever your proxy lets through | The one of your proxy | Tell it about the panel: [Caddy, nginx](docs/homelab.md#a-proxy-of-your-own) or another one that you already have |
 
 It asks you before it opens anything, on the machine where you run it, and it says who will be able to knock. It doesn't
-touch what that machine already has by Tailscale, nor the account of Cloudflare that you may already use there. If there
-is something with that name in your DNS, it stops and tells you.
+touch what that machine already has by Tailscale, by its ports or by Cloudflare. If there is something with that name in
+your DNS of Cloudflare, it stops and tells you.
 
-**With an address that anybody can open, your password is all that there is in between.** Make it long, and don't use it
-for anything else. The panel makes whoever fails wait, one by one and all of them together, and **Settings → From
-anywhere** closes it at once from any device: whoever got in by there is out. [What else there is in
+### With a domain of yours
+
+`fastlane-gui remote domain panel.example.com` goes with you step by step. It takes two things, only the first time:
+
+1. **A record in the DNS of your domain**, wherever you bought it or keep it, like Cloudflare, Namecheap or GoDaddy:
+
+   | Type | Name | Value |
+   | --- | --- | --- |
+   | `A` | `panel` | The address of your home on the Internet. The command finds it out and shows it to you |
+
+2. **Two ports in your router**, 80 and 443, sent to the computer of the panel. It shows you that address too.
+
+It looks at the DNS until the record is there. Then it puts [Caddy](https://caddyserver.com) on that computer, in a
+container if there is Docker, which asks Let's Encrypt for the certificate and renews it. The first one is of trial, so
+getting the router right costs nothing, and when Let's Encrypt can't get there it says why. The panel doesn't open to
+anybody until the real one has arrived.
+
+- **If your domain is in Cloudflare**, `--cloudflare` is easier. It writes the record by itself, `CNAME panel →
+  ….cfargotunnel.com`, and that is why it never asks you to.
+- **If your provider gives the same address to several homes** (CGNAT), nobody can open ports there. Tailscale and
+  `--cloudflare` don't need them.
+- **If your address changes**, the record goes on pointing to the old one. `fastlane-gui remote` says which one it needs
+  now.
+
+**With an address that anybody can open, there is only what you put in between.** And they do find it, because the names
+that have a certificate are in a public list. Make the password long, don't use it for anything else, and turn on [the
+second step](#how-you-get-in). The panel makes whoever fails wait, one by one and all of them together, and **Settings →
+From anywhere** closes it at once from any device: whoever got in by there is out. [What else there is in
 between](#security).
 
 ## Only with commands
@@ -532,6 +596,17 @@ A panel that launches commands on your Mac deserves care. This is how it is made
   failure. It works in an empty folder and without its tools, so a commit or an output that tries to give it orders can
   only end up in a text, and that text runs nothing. With commits, it was tried with the real Claude Code, Codex and
   Gemini CLI and a model that obeyed whatever a hostile commit asked: none could run a command or read a file.
+- **Without a token there is nothing.** Every route of the panel asks for the one of a session, and the icons of your apps
+  too: a test goes through all of them without one, with one that is made up, with one that ended and with one that was
+  closed. The page that anybody sees is the code of this repository, and it has nothing of yours.
+- **What changes who gets in asks who you are again.** With a page that somebody left open nobody makes a passkey, a code
+  for a phone or another password, and guessing it from there makes them wait too.
+- **Another password closes what was opened with the one of before**: the sessions, the passkeys that you don't say are
+  yours, and the recovery code. The device that changes it goes on with another token, so a copy of the one that it had
+  opens nothing. What somebody was halfway through asking for is cut too.
+- **A passkey is checked whole**: the address of the page, what the panel asked, whether somebody was there and knew
+  who, and the signature. One signed in another page, or used before, opens nothing. The numbers of the second step and
+  the codes work once.
 - **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
   choosing, and nobody accepts the licenses of the Android SDK for you.
 - **It starts closed to the network.** It only answers to your Mac until you open it with `fastlane-gui phone`, or install
@@ -540,8 +615,11 @@ A panel that launches commands on your Mac deserves care. This is how it is made
   only answers to the name that you gave it, only with HTTPS, and asks search engines not to list it.
 - **Closed is closed.** The panel stops answering first, whatever happens to the tunnel, and whoever was in is out, with
   what they were downloading. If the tunnel can't be taken down, it says so instead of telling you that it is done.
-- **Guessing the password from outside gets nowhere.** Five wrong ones make an address wait, twice as long each time, and
-  fifty make everybody outside wait. The Mac and your network go on getting in, and so does whoever was in already.
+- **Guessing the password from outside gets nowhere**, nor the numbers or the recovery code. Five wrong ones make an address
+  wait, twice as long each time, and fifty make everybody outside wait. The Mac and your network go on getting in, and so
+  does whoever was in already.
+- **What keeps the certificate sees nothing else.** Caddy runs in a container without privileges, with your user and with
+  nothing to write but its own folder. It only has two ports and a door of the panel, where everybody is from the street.
 - **What reaches everyone needs a person, unless you say otherwise.** An action marked for everyone and asked from a
   command waits for your yes, in the page or at the keyboard. The yes is to the code that you had in front, or to the
   version of the store: right before it starts your Mac looks again, and with another commit, other files without one, or
@@ -549,16 +627,19 @@ A panel that launches commands on your Mac deserves care. This is how it is made
   alone](#letting-your-ai-go-alone). It is a brake against slips, not against whoever already controls your Mac.
 - **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to
   the panel through a file that only you can open.
-- **Sessions** go in a header and not in a cookie, because cookies are shared between all the ports of an address. They
-  close after 90 days without use, and five wrong passwords in a row make you wait.
+- **Sessions** go in a header and not in a cookie, because cookies are shared between all the ports of an address. In the
+  database there is only a print of each one, and they close after 30 days without use, or what you choose.
 
 What you have to know:
 
 - **On your network it goes without HTTPS.** Between the Mac and the server everything goes by ssh, but what your phone
   opens travels unencrypted over the wifi. The way [from anywhere](#from-anywhere) goes with HTTPS, at home too.
-- **There is one password, and no second step.** Whoever has it can do from outside what you can do from the page, like
-  publishing an app that is already there. If that is too much for a password, use Tailscale without `--public`, where
-  nobody but you gets to the door. **Never open the port of the panel in your router.**
+- **The second step is off until you turn it on.** Without it, whoever has your password can do from outside what you can do
+  from the page, like publishing an app that is already there. For the most of all, use Tailscale without `--public`, where
+  nobody but you gets to the door. **Never open the port of the panel in your router.** The ones of `remote domain` go to
+  Caddy, and not to it.
+- **Whoever is at your Mac can start over.** The commands don't ask for the password, because they have the token of that
+  machine: with them the password is changed or taken out. It protects the page, and not your Mac.
 - **The server is trusted.** Whoever can run programs there with your user can launch the actions that already exist, but
   not make up others or read your keys.
 - **If you share your Mac with other accounts**, one of them could take the port of the panel while it is off and show you
@@ -617,6 +698,13 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
   it found the commit of each version that people had.
 - **The page** in Chrome, from 320px wide to a desktop, with a finger and with the keyboard, and its main screens in Safari
   on a simulated iPhone.
+- **The door**, in Chrome, on a computer and on a phone, in both languages: creating the password, a passkey, the second
+  step, a code for another device, another password, getting back in with the recovery code, and going straight to other
+  addresses without a session, with an old one and with one that was made up. Creating the password and signing in, also in
+  Firefox and in Safari on a simulated iPhone.
+- **A domain straight to the server**, with the real Caddy in its container and
+  [Pebble](https://github.com/letsencrypt/pebble), which is what Let's Encrypt gives to try it with: a record that
+  wasn't there yet and then was wrong, the ports closed, the certificate, signing in and closing it.
 - **The way in from anywhere**, with a browser that came by HTTPS through a real Caddy: signing in, a build line by line,
   and closing it. The command for Tailscale ran against the real one, in a private network without anybody's account: it
   put it in a container, opened it and closed it, and another device of that network got to nothing else of the server.
@@ -630,7 +718,11 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
 - TestFlight and the signed IPA, which need a paid Apple account.
 - Taking a version to everyone, changing its page in the store, and where each version is. The real fastlane ran against
   stores that were imitated from the documentation of Google and Apple.
-- Opening the panel with an account of Tailscale, or with a real domain in Cloudflare. If you do it, tell me how it went.
+- Opening the panel with an account of Tailscale, or with a real domain, straight or by Cloudflare. If you do it, tell
+  me how it went.
+- A passkey with a real face or finger, and the second step with the app of a phone. In Chrome a pretend one signed, and the
+  numbers were checked against the examples of their standard.
+- Caddy as a program, on a Mac or on a Linux without Docker.
 - An AI explaining a failure, and the code of an APK with a real phone.
 - Kotlin Multiplatform, Tuist and Carthage, which it recognizes.
 - Installing the Android SDK with `doctor --fix`.

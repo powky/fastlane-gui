@@ -54,7 +54,7 @@ con sus respuestas en JSON.
 curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | bash
 ```
 
-Después ábrelo, ya con tu sesión:
+Después ábrelo. Lo primero ahí es crear [tu contraseña](#cómo-se-entra):
 
 ```bash
 fastlane-gui open
@@ -108,8 +108,10 @@ cd fastlane-gui
 - **Aguanta los cortes.** Si se cae la red o se reinicia el panel, la compilación sigue y todo se pone al día después.
 - **Funciona sin la página.** Todo se puede hacer con comandos: tú, un script o tu IA. Si quieres, [una app puede ir
   sola](#dejar-que-tu-ia-vaya-sola), sin preguntarte.
-- **Se abre [desde cualquier parte](#desde-cualquier-parte)**, con Tailscale o con un dominio tuyo, con HTTPS y sin abrir
-  un puerto en tu router.
+- **Se abre [desde cualquier parte](#desde-cualquier-parte)**, con Tailscale o con un dominio tuyo, y con un HTTPS que se
+  configura solo.
+- **Tiene la puerta cerrada.** Nadie entra sin [tu contraseña](#cómo-se-entra), una llave de acceso o un código tuyo, ni
+  siquiera desde tu propia Mac.
 - **Habla español e inglés**, en la computadora y en el teléfono.
 
 <table>
@@ -399,7 +401,8 @@ de build sigue y para la App Store. Para registrar un iPhone, Apple puede pedir 
 
 | Secreto | Para qué | De dónde sale | Dónde queda |
 | --- | --- | --- | --- |
-| **Contraseña del panel** | Entrar desde el teléfono u otra computadora | La creas tú, en **Ajustes** o con `fastlane-gui password` | En la base, solo como huella: scrypt, con su sal, 32MB y tres vueltas |
+| **Contraseña del panel** | Entrar a la página, desde cualquier aparato | La creas tú la primera vez que lo abres | En la base, solo como huella: scrypt, con su sal, 32MB y tres vueltas |
+| **Código de recuperación** | Crear otra contraseña cuando olvidas la tuya | El panel lo muestra una vez, al crear la contraseña | En tu gestor de contraseñas. La base solo tiene su huella |
 | **Token de la Mac** | Que solo tu Mac pueda tomar trabajos | Lo inventa `install.sh` | `~/.fastlane-gui/config.json`, y en la base solo su huella |
 | **Tu llave de ssh** | Llegar al server, si usas uno | La que ya usas | `~/.ssh`, donde siempre |
 
@@ -408,17 +411,52 @@ valores](#seguridad) en la salida.
 
 </details>
 
+## Cómo se entra
+
+**Lo primero es la contraseña.** La primera vez, `fastlane-gui open` te lleva a la página donde la creas. Hasta entonces
+nadie entra al panel, y a partir de ahí la piden todos los aparatos, también tu Mac.
+
+| Forma de entrar | Qué es | Dónde se crea |
+| --- | --- | --- |
+| **Contraseña** | 10 caracteres o más. Sirve siempre | En tu Mac, la primera vez |
+| **Llave de acceso** (passkey) | Tu cara, tu dedo o una llave de seguridad, sin escribir la contraseña. Pide HTTPS, o la propia Mac | **Ajustes → Cómo se entra**, en cada aparato |
+| **Un código para el teléfono** | Le apuntas con la cámara y ya está dentro. Sirve una vez, durante 2 minutos | **Ajustes → Desde el teléfono**, en un aparato que ya esté dentro |
+| **Código de recuperación** | Crea otra contraseña si olvidas la tuya, desde cualquier aparato. Sirve una vez, y te deja el siguiente | Se muestra al crear la contraseña: guárdalo en tu gestor de contraseñas |
+
+Hay un paso más para quien lo quiera. Después de la contraseña pide 6 números que solo sabe una app de tu teléfono, como
+Google Authenticator, 1Password o la app Contraseñas de Apple. Actívalo si cualquiera puede encontrar la dirección de tu
+panel.
+
+**Si olvidas la contraseña**, `fastlane-gui password` en tu Mac la cambia sin pedirte la anterior. En cualquier otro sitio,
+toca **Olvidé la contraseña** y escribe tu código de recuperación. Y `fastlane-gui reset-password` empieza de cero: con lo
+que había ya no entra nadie.
+
+**Cambiar la contraseña saca a todos**, también a quien sabía la de antes: tus otros aparatos, las llaves de acceso y el
+código de recuperación, que desde ahí es uno nuevo. Si las llaves son todas tuyas, puedes dejarlas.
+
+**La página sola no abre nada.** Quien entra recibe un token, al azar y solo para ese aparato, y todo lo que contesta el
+panel lo pide. Sin uno, cualquier dirección te lleva a la página donde se entra. **Ajustes → Dónde está abierto** tiene cada
+aparato, con lo que usó para entrar, y cierra el que quieras. Los que nadie usa en 30 días se cierran solos, o cuando tú
+elijas, de 1 hora a 90 días.
+
+```bash
+fastlane-gui access             # con qué se entra ahora: contraseña, llaves de acceso, segundo paso, código de recuperación
+fastlane-gui access recovery    # otro código de recuperación, en lugar del que había
+fastlane-gui devices            # quién está dentro, y cerrarlo
+```
+
 ## Desde el teléfono
 
 Desde él ves cómo va un build y por qué falló, publicas, das permiso a lo que llega a todos y escribes las novedades. Al
 principio el panel solo le responde a tu Mac. Un comando lo abre:
 
 ```bash
-fastlane-gui phone        # lo abre a tu red, pide una contraseña y enseña un código para la cámara
+fastlane-gui phone        # lo abre a tu red y enseña un código para la cámara
 fastlane-gui phone off    # vuelve a entrar solo tu Mac
 ```
 
-Te pregunta antes de abrir nada. **Ajustes → Desde el teléfono** enseña el mismo código, o lo que falta todavía.
+Te pregunta antes de abrir nada. **Ajustes → Desde el teléfono** enseña el mismo código, o lo que falta todavía, y otro que
+deja entrar al teléfono sin escribir la contraseña.
 
 - El teléfono tiene que estar en la misma red. Para entrar desde fuera de ella hay [otro
   camino](#desde-cualquier-parte).
@@ -430,29 +468,55 @@ Te pregunta antes de abrir nada. **Ajustes → Desde el teléfono** enseña el m
 
 ## Desde cualquier parte
 
-Es opcional, y empieza cerrado. Un comando lo abre, con HTTPS y sin abrir un puerto en tu router:
+Es opcional, y empieza cerrado. Un comando lo abre, con HTTPS:
 
 ```bash
-fastlane-gui remote                              # cómo está, y elegir cómo
-fastlane-gui remote tailscale                    # solo tus aparatos
-fastlane-gui remote domain panel.example.com     # cualquier navegador, con un dominio tuyo
-fastlane-gui remote off                          # nadie entra ya desde fuera
+fastlane-gui remote                                          # cómo está, y elegir cómo
+fastlane-gui remote tailscale                                # solo tus aparatos
+fastlane-gui remote domain panel.example.com                 # cualquier navegador, con un dominio tuyo
+fastlane-gui remote domain panel.example.com --cloudflare    # lo mismo, sin abrir puertos
+fastlane-gui remote off                                      # nadie entra ya desde fuera
 ```
 
-| | Quién llega | Qué hace falta |
-| --- | --- | --- |
-| **Tailscale** | Solo tus aparatos. Es lo más seguro | [Tailscale](https://tailscale.com/download), gratis para uso personal, en tu teléfono y en la computadora del panel. Un server con Docker y sin Tailscale recibe uno propio en un contenedor |
-| **Tailscale, `--public`** | Cualquier navegador, con una dirección de Tailscale | Lo mismo, sin la app en el teléfono |
-| **Un dominio tuyo** | Cualquier navegador | El dominio en [Cloudflare](https://dash.cloudflare.com), donde basta el plan gratis. Crea un túnel, pone el nombre en su DNS y lo deja corriendo |
-| **Un dominio, `--proxy`** | Quien deje pasar tu proxy | [Caddy, nginx](docs/homelab.es.md#un-proxy-tuyo) u otro que ya tengas |
+| | Quién llega | Su certificado | Qué haces tú |
+| --- | --- | --- | --- |
+| **Tailscale** | Solo tus aparatos. Es lo más seguro | Solo | Poner [Tailscale](https://tailscale.com/download), gratis para uso personal, en tu teléfono y en la computadora del panel. Un server con Docker y sin Tailscale recibe uno propio en un contenedor |
+| **Tailscale, `--public`** | Cualquier navegador, con una dirección de Tailscale | Solo | Lo mismo, sin la app en el teléfono |
+| **Un dominio tuyo** | Cualquier navegador | [Let's Encrypt](https://letsencrypt.org), solo | Escribir un registro en tu DNS y abrir dos puertos en tu router. El comando te dice cuáles, y espera a que estén |
+| **Un dominio, `--cloudflare`** | Cualquier navegador | Cloudflare, solo | Tener el dominio en [Cloudflare](https://dash.cloudflare.com), donde basta el plan gratis. Crea un túnel y escribe el registro del DNS por ti |
+| **Un dominio, `--proxy`** | Quien deje pasar tu proxy | El de tu proxy | Hablarle del panel: [Caddy, nginx](docs/homelab.es.md#un-proxy-tuyo) u otro que ya tengas |
 
 Te pregunta antes de abrir nada, en la máquina donde lo corres, y te dice quién va a poder tocar la puerta. No toca lo que
-esa máquina ya dé por Tailscale, ni la cuenta de Cloudflare que ya uses ahí. Si hay algo con ese nombre en tu DNS, se
+esa máquina ya dé por Tailscale, por sus puertos o por Cloudflare. Si hay algo con ese nombre en tu DNS de Cloudflare, se
 detiene y te lo dice.
 
-**Con una dirección que cualquiera puede abrir, tu contraseña es lo único que hay de por medio.** Que sea larga, y no la
-uses para nada más. El panel hace esperar a quien falla, uno por uno y a todos juntos, y **Ajustes → Desde cualquier
-parte** la cierra al momento desde cualquier aparato: quien entró por ahí queda fuera. [Qué más hay de por
+### Con un dominio tuyo
+
+`fastlane-gui remote domain panel.example.com` te acompaña paso a paso. Pide dos cosas, y solo la primera vez:
+
+1. **Un registro en el DNS de tu dominio**, donde lo compraste o donde lo manejas, como Cloudflare, Namecheap o GoDaddy:
+
+   | Tipo | Nombre | Valor |
+   | --- | --- | --- |
+   | `A` | `panel` | La dirección de tu casa en Internet. El comando la averigua y te la muestra |
+
+2. **Dos puertos en tu router**, el 80 y el 443, hacia la computadora del panel. También te muestra esa dirección.
+
+Mira el DNS hasta que el registro esté. Entonces pone [Caddy](https://caddyserver.com) en esa computadora, en un contenedor
+si hay Docker, que le pide el certificado a Let's Encrypt y lo renueva. El primero es de prueba, así que acertar con el
+router no cuesta nada, y cuando Let's Encrypt no puede llegar te dice por qué. El panel no se le abre a nadie hasta que
+llega el de verdad.
+
+- **Si tu dominio está en Cloudflare**, `--cloudflare` es más fácil. Él mismo escribe el registro, `CNAME panel →
+  ….cfargotunnel.com`, y por eso nunca te lo pide.
+- **Si tu proveedor les da la misma dirección a varias casas** (CGNAT), ahí nadie puede abrir puertos. A Tailscale y a
+  `--cloudflare` no les hacen falta.
+- **Si tu dirección cambia**, el registro sigue yendo a la de antes. `fastlane-gui remote` te dice cuál necesita ahora.
+
+**Con una dirección que cualquiera puede abrir, solo hay lo que tú pongas de por medio.** Y la encuentran, porque los
+nombres con certificado salen en una lista pública. Que la contraseña sea larga, no la uses para nada más, y activa [el
+segundo paso](#cómo-se-entra). El panel hace esperar a quien falla, uno por uno y a todos juntos, y **Ajustes → Desde
+cualquier parte** la cierra al momento desde cualquier aparato: quien entró por ahí queda fuera. [Qué más hay de por
 medio](#seguridad).
 
 ## Solo con comandos
@@ -533,6 +597,17 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
   solo puede acabar en un texto, y ese texto no corre nada. Con los commits se probó con los Claude Code, Codex y Gemini
   CLI de verdad y un modelo que obedecía lo que pidiera un commit malicioso: ninguno pudo correr un comando ni leer un
   archivo.
+- **Sin un token no hay nada.** Todas las rutas del panel piden el de una sesión, y los iconos de tus apps también: una
+  prueba las recorre todas sin uno, con uno inventado, con uno vencido y con uno que se cerró. La página que ve cualquiera
+  es el código de este repositorio, y no tiene nada tuyo.
+- **Lo que cambia quién entra te pregunta otra vez quién eres.** Con una página que alguien dejó abierta nadie crea una
+  llave de acceso, un código para un teléfono ni otra contraseña, y adivinarla desde ahí también hace esperar.
+- **Otra contraseña cierra lo que se abrió con la de antes**: las sesiones, las llaves de acceso que no digas que son tuyas
+  y el código de recuperación. El aparato que la cambia sigue con otro token, así que una copia del que tenía no abre nada.
+  Lo que alguien estuviera a medio pedir también se corta.
+- **Una llave de acceso se comprueba entera**: la dirección de la página, lo que pidió el panel, que había alguien y que el
+  aparato sabía quién, y la firma. Una firmada en otra página, o que ya se usó, no abre nada. Los números del segundo paso y
+  los códigos sirven una vez.
 - **Lo que se puede instalar es una lista cerrada.** El panel puede pedir Java o CocoaPods por su nombre, nunca un paquete
   que él elija, y nadie acepta por ti las licencias del SDK de Android.
 - **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo abras con `fastlane-gui phone` o lo instales con
@@ -541,8 +616,11 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
   El panel solo le contesta al nombre que tú le diste, solo con HTTPS, y les pide a los buscadores que no lo listen.
 - **Cerrado es cerrado.** Lo primero que deja de contestar es el panel, le pase lo que le pase al túnel, y quien estaba
   dentro queda fuera, con lo que estuviera bajando. Si el túnel no se puede quitar, lo dice en vez de darlo por hecho.
-- **Adivinar la contraseña desde fuera no lleva a ninguna parte.** Cinco malas hacen esperar a una dirección, el doble cada
-  vez, y cincuenta hacen esperar a todos los de fuera. La Mac y tu red siguen entrando, y también quien ya estaba dentro.
+- **Adivinar la contraseña desde fuera no lleva a ninguna parte**, ni los números ni el código de recuperación. Cinco malas
+  hacen esperar a una dirección, el doble cada vez, y cincuenta hacen esperar a todos los de fuera. La Mac y tu red siguen
+  entrando, y también quien ya estaba dentro.
+- **Lo que mantiene el certificado no ve nada más.** Caddy corre en un contenedor sin privilegios, con tu usuario y sin nada
+  donde escribir salvo su carpeta. Solo tiene dos puertos y una puerta del panel, donde todos vienen de la calle.
 - **Lo que llega a todo el mundo necesita a una persona, a menos que digas otra cosa.** Una acción marcada para todos que se
   pida con un comando espera tu sí, en la página o en el teclado. El sí es al código que tenías delante, o a la versión de
   la tienda: justo antes de empezar, tu Mac vuelve a mirar, y con otro commit, otros archivos sin commit u otra versión
@@ -551,15 +629,17 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
 - **La Mac se conecta de adentro hacia afuera**, por ssh, y no abre ningún puerto a la red. El agente y el comando hablan
   con el panel por un archivo que solo tú puedes abrir.
 - **Las sesiones** van en un encabezado y no en una cookie, porque las cookies se comparten entre todos los puertos de una
-  dirección. Se cierran tras 90 días sin uso, y cinco contraseñas malas seguidas hacen esperar.
+  dirección. En la base solo hay una huella de cada una, y se cierran tras 30 días sin uso, o los que tú elijas.
 
 Lo que tienes que saber:
 
 - **En tu red va sin HTTPS.** Entre la Mac y el server todo va por ssh, pero lo que abre el teléfono viaja sin cifrar por
   el wifi. La entrada [desde cualquier parte](#desde-cualquier-parte) va con HTTPS, también en casa.
-- **Hay una sola contraseña, y sin segundo paso.** Quien la tenga puede hacer desde fuera lo que tú haces en la página, como
-  publicar una app que ya está ahí. Si eso es demasiado para una contraseña, usa Tailscale sin `--public`, donde a la puerta
-  solo llegas tú. **Nunca abras el puerto del panel en tu router.**
+- **El segundo paso está apagado hasta que lo actives.** Sin él, quien tenga tu contraseña puede hacer desde fuera lo que tú
+  haces en la página, como publicar una app que ya está ahí. Lo más seguro es Tailscale sin `--public`, donde a la puerta
+  solo llegas tú. **Nunca abras el puerto del panel en tu router.** Los de `remote domain` van a Caddy, y no a él.
+- **Quien esté en tu Mac puede empezar de cero.** Los comandos no piden la contraseña, porque tienen el token de esa
+  máquina: con ellos se cambia o se quita. Protege la página, y no tu Mac.
 - **El server es de confianza.** Quien pueda correr programas ahí con tu usuario puede lanzar las acciones que ya existen,
   aunque no inventar otras ni leer tus llaves.
 - **Si compartes tu Mac con otras cuentas**, una de ellas podría ocupar el puerto del panel mientras está apagado y
@@ -617,6 +697,13 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
   etiquetadas: encontró el commit de cada versión que tenía la gente.
 - **La página** en Chrome, desde 320px de ancho hasta una computadora, con el dedo y con el teclado, y sus pantallas
   principales en Safari en un iPhone simulado.
+- **La puerta**, en Chrome, en computadora y en teléfono, en los dos idiomas: crear la contraseña, una llave de acceso, el
+  segundo paso, un código para otro aparato, otra contraseña, volver con el código de recuperación, e ir directo a otras
+  direcciones sin sesión, con una vieja y con una inventada. Crear la contraseña y entrar, también en Firefox y en Safari en
+  un iPhone simulado.
+- **Un dominio directo al server**, con el Caddy de verdad en su contenedor y
+  [Pebble](https://github.com/letsencrypt/pebble), que es lo que Let's Encrypt da para probar: un registro que no estaba y
+  luego estaba mal, los puertos cerrados, el certificado, entrar y cerrarlo.
 - **La entrada desde cualquier parte**, con un navegador que llegó con HTTPS a través de un Caddy de verdad: entrar, ver una
   compilación línea por línea y cerrarla. El comando de Tailscale corrió contra el de verdad, en una red privada sin la
   cuenta de nadie: lo puso en un contenedor, la abrió y la cerró, y otro aparato de esa red no llegó a nada más del server.
@@ -631,7 +718,11 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
 - TestFlight y el IPA firmado, que piden una cuenta de Apple de pago.
 - Llevar una versión a todo el mundo, cambiar su ficha en la tienda, y dónde está cada versión. El fastlane de verdad
   corrió contra tiendas imitadas con la documentación de Google y de Apple.
-- Abrir el panel con una cuenta de Tailscale o con un dominio de verdad en Cloudflare. Si lo haces, cuéntame cómo te fue.
+- Abrir el panel con una cuenta de Tailscale o con un dominio de verdad, directo o por Cloudflare. Si lo haces, cuéntame
+  cómo te fue.
+- Una llave de acceso con una cara o un dedo de verdad, y el segundo paso con la app de un teléfono. En Chrome firmó una de
+  mentira, y los números se compararon con los ejemplos de su estándar.
+- Caddy como programa, en una Mac o en un Linux sin Docker.
 - Una IA explicando un fallo, y el código de un APK con un teléfono de verdad.
 - Kotlin Multiplatform, Tuist y Carthage, que sí reconoce.
 - Instalar el SDK de Android con `doctor --fix`.
