@@ -191,7 +191,7 @@ export function configureView([id, place]) {
     return [search, h('div', { class: 'card list' }, groups.map((group) => group.el), none)];
   }
 
-  const list = h('div', { class: 'section steps' });
+  const list = h('div', { class: 'section' });
   const drawList = () => swap(list, actionList());
   const more = h('div', { class: 'section' });
   const findMore = button('Add more actions', { icon: 'plus', kind: 'ghost', onclick: async () => {
