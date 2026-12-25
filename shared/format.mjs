@@ -101,5 +101,11 @@ export function nextVersion({ versions: v }, { bumps }) {
   return `${v.version} (Android ${v.android + 1}, iOS ${v.ios + 1})`;
 }
 
+/** «November 29», with its year when it isn't this one. */
+export const dayOf = (ts, now = Date.now()) => new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(new Date(ts).getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+
+/** What each device got into the page with. */
+export const GOT_IN = { password: 'with the password', passkey: 'with a passkey', device: 'with a code of another device', recovery: 'with the recovery code' };
+
 /** What is in a folder and in no commit. */
 export const uncommitted = (count) => (count === 1 ? '1 uncommitted change' : `${count} uncommitted changes`);

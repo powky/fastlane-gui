@@ -56,6 +56,23 @@ export async function ask(question) {
   }
 }
 
+/** Looks at something every few seconds until it is there, or until they press Enter. The answer is whether it is. */
+export async function waitFor(look, every = 4000) {
+  const lines = createInterface({ input: process.stdin, output: process.stdout });
+  lines.once('SIGINT', () => process.exit(130));
+  let isOver = false;
+  const enter = new Promise((resolve) => lines.once('line', resolve)).then(() => (isOver = true));
+  try {
+    for (;;) {
+      if (await look()) return true;
+      if (isOver) return false;
+      await Promise.race([enter, wait(every)]);
+    }
+  } finally {
+    lines.close();
+  }
+}
+
 /** Something that shouldn't stay on the screen, like a password. */
 export async function hidden(question) {
   const lines = createInterface({ input: process.stdin, output: new Writable({ write: (chunk, encoding, done) => done() }), terminal: true });

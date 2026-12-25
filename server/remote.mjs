@@ -4,7 +4,7 @@
 import { HttpError } from './http.mjs';
 import { isInHouse } from './reach.mjs';
 
-const KINDS = ['tailscale', 'cloudflare', 'proxy'];
+const KINDS = ['tailscale', 'letsencrypt', 'cloudflare', 'proxy'];
 const NAME = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])$/;
 
 export function remoteFrom({ kind, address, public: open }) {

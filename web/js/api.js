@@ -22,12 +22,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, route, { json, body: file, signal } = {}) {
+/** Until another session comes in the place of this one. */
+let renewal = null;
+
+async function request(method, route, options = {}) {
+  const { json, body: file, signal, renews = false } = options;
+  if (!renews) await renewal;
+  const used = token;
   let response;
   try {
     response = await fetch(route, {
       method,
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(json === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { ...(used ? { Authorization: `Bearer ${used}` } : {}), ...(json === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: json === undefined ? file : JSON.stringify(json),
       cache: 'no-store',
       signal,
@@ -38,11 +44,31 @@ async function request(method, route, { json, body: file, signal } = {}) {
   }
   if (response.ok) return response;
   const body = await response.json().catch(() => null);
-  if (response.status === 401 && token && !route.startsWith('/api/login') && !route.startsWith('/api/enter')) {
-    setSession(null);
-    onSignedOut();
+  // Of what somebody tries at the door, a no isn't about the session that this browser has.
+  if (response.status === 401 && used && !/^\/api\/(login|enter|start|recover)\b/.test(route)) {
+    // Another tab of this browser may have changed it: then it is that one, and nobody has to sign in again.
+    if (token === used) token = remembered('session', null) ?? used;
+    if (token !== null && token !== used) return request(method, route, options);
+    if (token !== null) {
+      setSession(null);
+      onSignedOut();
+    }
   }
   throw new ApiError(response.status, body);
+}
+
+/** Asks for what closes this session and leaves another one. Whatever else this page asks for meanwhile waits for that one. */
+export async function renew(route, json) {
+  let done;
+  renewal = new Promise((resolve) => (done = resolve));
+  try {
+    const answer = await (await request('POST', route, { json, renews: true, signal: AbortSignal.timeout(60_000) })).json();
+    setSession(answer.token);
+    return answer;
+  } finally {
+    renewal = null;
+    done();
+  }
 }
 
 export const api = {
@@ -63,6 +89,7 @@ const SILENCE = 40_000;
 export async function follow({ onOpen, onMessage, onLost }) {
   let tries = 0;
   while (signedIn()) {
+    const used = token;
     const quiet = new AbortController();
     let timer;
     const alive = () => {
@@ -95,6 +122,9 @@ export async function follow({ onOpen, onMessage, onLost }) {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', back);
     }
+    // Nothing was lost when another session came in the place of this one: it goes on with that one.
+    await renewal;
+    if (token !== used) continue;
     onLost();
     await wait(Math.min(10_000, 500 * 2 ** tries++));
   }

@@ -203,11 +203,12 @@ test('nobody from outside is the Mac, not even with its token or its name', asyn
     assert.equal((await ask('POST', '/mac/code', { headers: { ...asMac, Host } })).status, status, Host);
     assert.equal((await ask('POST', '/agent/claim', { headers: { ...asMac, Host } })).status, status, Host);
   }
-  // The link that opens the browser of the Mac is for the Mac.
+  // The link that creates the first password isn't for the street, not even with it.
+  const print = panel.store.setting('password');
+  panel.store.dropSetting('password');
   const { code } = (await here('POST', '/mac/code', { headers: asMac })).body;
-  assert.equal((await ask('POST', '/api/enter', { json: { code } })).status, 403);
-  const { token } = (await here('POST', '/api/enter', { json: { code } })).body;
-  assert.ok(token, 'and it was not spent');
+  assert.equal((await ask('POST', '/api/start', { json: { code, password: PASSWORD } })).status, 403);
+  panel.store.setSetting('password', print);
   // Nor is there anybody in front of its screen, whatever name they say.
   const { body } = await signIn(PASSWORD);
   for (const [Host, status] of [['mac.tail1234.ts.net', 403], ['releases.lan', 403], ['localhost', 421]]) assert.equal((await ask('POST', '/api/projects/choose', { headers: { Authorization: `Bearer ${body.token}`, Host } })).status, status, Host);
@@ -486,8 +487,8 @@ test('by a proxy of the house, whoever is at home is at home', async () => {
   const placeOf = async ({ body }) => (await here('GET', '/api/sessions', { headers: { Authorization: `Bearer ${body.token}` } })).body.sessions.find((one) => one.current).place;
   const inside = await signIn(PASSWORD, '192.168.1.50', atHome);
   assert.equal(await placeOf(inside), null);
-  const { code } = (await here('POST', '/mac/code', { headers: asMac })).body;
-  assert.equal((await ask('POST', '/api/enter', { json: { code }, headers: atHome })).status, 200, 'the link that was given to them works');
+  const { code } = (await here('POST', '/api/link', { json: {}, headers: { Authorization: `Bearer ${inside.body.token}` } })).body;
+  assert.equal((await ask('POST', '/api/enter', { json: { code }, headers: atHome })).status, 200, 'the code that was given to them works');
   // They aren't the Mac, and pay for nobody on the street.
   assert.equal((await ask('GET', '/api/state', { headers: { ...asMac, ...atHome } })).status, 401);
   lighten();
@@ -531,14 +532,14 @@ test('whoever has the page open is told when somebody signs in from outside', as
   const { token } = (await here('POST', '/api/login', { json: { password: PASSWORD } })).body;
   const news = [];
   const listening = http.get({ host: '127.0.0.1', port, path: '/api/events', headers: { Host: 'fastlane.localhost', Authorization: `Bearer ${token}` } }, (response) => response.on('data', (data) => news.push(...String(data).split('\n\n').filter((one) => one.startsWith('data: ')).map((one) => JSON.parse(one.slice(6)))))).on('error', () => {});
-  const doors = () => news.filter((one) => one.type === 'door' && one.came).map((one) => one.came);
+  const doors = () => news.filter((one) => one.type === 'door' && one.came).map((one) => [one.came.device, one.came.how, one.came.outside]);
   await new Promise((resolve) => setTimeout(resolve, 200));
   await here('POST', '/api/login', { json: { password: PASSWORD } });
   await signIn('wrong');
   await signIn(PASSWORD, '203.0.113.7', { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Version/19.0 Safari/605.1.15' });
   await new Promise((resolve) => setTimeout(resolve, 200));
   listening.destroy();
-  assert.deepEqual(doors(), ['Safari on iPhone'], 'and not of the ones at home, nor of the ones that failed');
+  assert.deepEqual(doors(), [['Safari on iPhone', 'password', true]], 'and not of the ones at home, nor of the ones that failed');
   await here('POST', '/mac/remote', { headers: asMac, json: { kind: null } });
 });
 
@@ -577,8 +578,11 @@ const calls = () => {
   return all;
 };
 
+/** On a real Mac the service with that name can be somebody's own way in: no test asks the launchd of the machine. */
+const noLaunchd = () => write(path.join(tools, 'launchctl'), '#!/bin/sh\nexit 113\n', 0o755);
 /** They write down what they are asked, and do as much of it as the command looks at. */
 function standIns() {
+  noLaunchd();
   const head = `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
@@ -633,7 +637,7 @@ if (verb === 'login') {
   console.error('Please open the following URL and log in with your Cloudflare account');
   if (state.refused) process.exit(1);
   fs.mkdirSync(path.dirname(pass), { recursive: true });
-  fs.writeFileSync(pass, 'a pass');
+  fs.writeFileSync(pass, 'the-pass-itself');
 }
 if (verb === 'create') {
   if (!fs.existsSync(pass)) { console.error('Cannot determine default origin certificate path'); process.exit(1); }
@@ -879,7 +883,7 @@ test('changing something of it leaves it up', { skip: !HAS_TERMINAL }, async () 
   // From one domain to another, what keeps the tunnel up is the same.
   be({});
   const all = [[/Open it to the whole Internet\?/, 'y']];
-  for (const name of ['one.example.com', 'two.example.com']) assert.equal((await atTerminal(['remote', 'domain', name], all)).code, 0);
+  for (const name of ['one.example.com', 'two.example.com']) assert.equal((await atTerminal(['remote', 'domain', name, '--cloudflare'], all)).code, 0);
   assert.deepEqual([state().up, config().remote.name], [true, 'two.example.com']);
   // One that doesn't stop is said.
   be({ ...state(), stuck: true });
@@ -956,7 +960,7 @@ test('with a domain: it makes the tunnel, tells the panel its name, and leaves i
   fs.mkdirSync(path.join(home, '.cloudflared'), { recursive: true });
   fs.writeFileSync(path.join(home, '.cloudflared/cert.pem'), 'the one of another thing of theirs');
   const open = [[/Open it to the whole Internet\?/, 'y']];
-  const { code, out } = await atTerminal(['remote', 'domain', 'panel.example.com'], open);
+  const { code, out } = await atTerminal(['remote', 'domain', 'panel.example.com', '--cloudflare'], open);
   assert.equal(code, 0, out);
   const folder = path.join(home, '.config/fastlane-gui/cloudflare/panel.example.com');
   assert.equal(fs.readFileSync(path.join(folder, 'config.yml'), 'utf8'), `# Written by «fastlane-gui remote»: run it again instead of changing this.\ntunnel: 6ff42ae2-765d-4adf-8112-31c55c1551ef\ncredentials-file: ${folder}/tunnel.json\ningress:\n  - hostname: panel.example.com\n    service: ${target()}\n  - service: http_status:404\n`);
@@ -964,7 +968,8 @@ test('with a domain: it makes the tunnel, tells the panel its name, and leaves i
   assert.match(unit, new RegExp(`^ExecStart=${tools}/cloudflared tunnel --no-autoupdate --config ${folder}/config\\.yml run$`, 'm'));
   assert.doesNotMatch(unit, /__[A-Z]+__/);
   assert.equal(fs.readFileSync(path.join(home, '.cloudflared/cert.pem'), 'utf8'), 'the one of another thing of theirs');
-  assert.doesNotMatch(out, /shh|a pass/, 'its secret is not said');
+  assert.doesNotMatch(out, /shh|the-pass-itself/, 'its secret is not said');
+  assert.match(out, /✓ I made the record in the DNS of Cloudflare, so there is nothing to write there: CNAME panel\.example\.com → 6ff42ae2-765d-4adf-8112-31c55c1551ef\.cfargotunnel\.com/);
   const done = calls();
   assert.ok(done.includes('systemctl --user restart fastlane-gui-tunnel'), done.join('\n'));
   assert.ok(done.some((one) => one.startsWith('curl ') && one.includes('--doh-url')), 'asked outside of this Mac');
@@ -972,8 +977,9 @@ test('with a domain: it makes the tunnel, tells the panel its name, and leaves i
   assert.equal((await cli('remote', '--json')).answer.address, 'https://panel.example.com');
 
   // Again, with everything there already: nobody has to sign in, and nothing is made twice.
-  assert.equal((await atTerminal(['remote', 'domain', 'panel.example.com'], open)).code, 0);
+  assert.equal((await atTerminal(['remote', 'domain', 'panel.example.com'], open)).code, 0, 'and saying only the name is the same way');
   assert.ok(!calls().some((one) => /login|create/.test(one)));
+  assert.equal(config().remote.kind, 'cloudflare');
 
   // From one way to another, the first one goes away.
   assert.equal((await atTerminal(['remote', 'tailscale'], [[/Open it to your Tailscale\?/, 'y']])).code, 0);
@@ -982,7 +988,7 @@ test('with a domain: it makes the tunnel, tells the panel its name, and leaves i
   assert.equal((await ask('GET', '/', { headers: { Host: 'panel.example.com' } })).status, 421);
   await cli('remote', 'off');
 
-  const off = await atTerminal(['remote', 'domain', 'panel.example.com'], open);
+  const off = await atTerminal(['remote', 'domain', 'panel.example.com', '--cloudflare'], open);
   assert.equal(off.code, 0, off.out);
   assert.match((await cli('remote', 'off')).out, /Closed: nobody gets in from outside[\s\S]*panel\.example\.com is still in the DNS/);
 });
@@ -1015,7 +1021,7 @@ if (args[0] === 'print') process.exit(state.loaded ? 0 : 113);
   calls();
   try {
     be({ busy: 1 });
-    const { code, out } = await atTerminal(['remote', 'domain', 'panel.example.com'], [yes, [/Install it with Homebrew\?/, 'y']]);
+    const { code, out } = await atTerminal(['remote', 'domain', 'panel.example.com', '--cloudflare'], [yes, [/Install it with Homebrew\?/, 'y']]);
     assert.equal(code, 0, out);
     assert.match(out, /It is open/);
     const text = fs.readFileSync(plist, 'utf8');
@@ -1025,7 +1031,7 @@ if (args[0] === 'print') process.exit(state.loaded ? 0 : 113);
     assert.ok(calls().every((one) => !/systemctl|docker/.test(one)));
     // To another domain: the same one, with what it has to run now.
     be({ ...state(), zone: 'example.com' });
-    assert.equal((await atTerminal(['remote', 'domain', 'other.example.com'], [yes])).code, 0);
+    assert.equal((await atTerminal(['remote', 'domain', 'other.example.com', '--cloudflare'], [yes])).code, 0);
     assert.deepEqual([state().loaded, fs.readFileSync(plist, 'utf8').includes('other.example.com')], [plist, true]);
     be({ ...state(), stuck: true });
     assert.match((await cli('remote', 'off')).out, /its tunnel is still running on this machine\. By hand, there: launchctl bootout gui\/\d+\/fastlane-gui\.tunnel/);
@@ -1033,13 +1039,14 @@ if (args[0] === 'print') process.exit(state.loaded ? 0 : 113);
     assert.equal((await cli('remote', 'off')).code, 0);
     assert.deepEqual([state().loaded, fs.existsSync(plist)], [undefined, false]);
   } finally {
-    for (const name of ['uname', 'brew', 'launchctl']) fs.rmSync(path.join(tools, name));
+    for (const name of ['uname', 'brew']) fs.rmSync(path.join(tools, name));
+    noLaunchd();
     if (!fs.existsSync(path.join(tools, 'cloudflared'))) fs.renameSync(away, path.join(tools, 'cloudflared'));
   }
 });
 
 test('what goes wrong with a domain is said, and touches nothing of somebody else', { skip: !HAS_TERMINAL }, async () => {
-  const open = (name) => atTerminal(['remote', 'domain', name], [[/Open it to the whole Internet\?/, 'y']]);
+  const open = (name) => atTerminal(['remote', 'domain', name, '--cloudflare'], [[/Open it to the whole Internet\?/, 'y']]);
   const folder = (name) => path.join(home, '.config/fastlane-gui/cloudflare', name);
   be({ refused: true });
   assert.match((await open('new.example.com')).out, /didn't give its permission, so it stays closed/);

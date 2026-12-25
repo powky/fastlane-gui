@@ -2,7 +2,7 @@
 Description=fastlane-gui: the way in from outside
 
 [Service]
-ExecStart=__PROGRAM__ tunnel --no-autoupdate --config __CONFIG__ run
+ExecStart=__COMMAND__
 Restart=always
 RestartSec=5
 MemoryMax=300M

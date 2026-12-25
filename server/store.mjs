@@ -119,6 +119,20 @@ const MIGRATIONS = [
   `,
   // Where each session was opened from: `outside`, by a tunnel or a proxy, or nothing.
   'ALTER TABLE sessions ADD COLUMN place TEXT;',
+  // How each one got in, and the passkeys that can: of each one, what checks its signature. `place` is the name of the panel
+  // that it was made for.
+  `
+  ALTER TABLE sessions ADD COLUMN how TEXT;
+  CREATE TABLE passkeys (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    place TEXT NOT NULL,
+    key TEXT NOT NULL,
+    counter INTEGER NOT NULL,
+    added_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  `,
 ];
 
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -209,27 +223,33 @@ export class Store {
     return this.sql('SELECT name FROM tokens WHERE hash = ?').get(sha256(token))?.name ?? null;
   }
 
-  /** `place` is `outside` for one that came through a tunnel or a proxy. */
-  addSession(token, device, place = null) {
+  /**
+   * `place` is `outside` for one that came through a tunnel or a proxy, and `how` is what it got in with. Its number was never
+   * of another one: what the panel remembers of one that was closed isn't of the next.
+   */
+  addSession(token, device, { place = null, how = null } = {}) {
     const now = this.now();
-    return Number(this.sql('INSERT INTO sessions (hash, device, created_at, seen_at, place) VALUES (?, ?, ?, ?, ?)').run(sha256(token), device, now, now, place).lastInsertRowid);
+    return this.transaction(() => {
+      const id = Math.max(Number(this.setting('last-session')) || 0, this.sql('SELECT max(id) AS id FROM sessions').get().id ?? 0) + 1;
+      this.sql('INSERT INTO sessions (id, hash, device, created_at, seen_at, place, how) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, sha256(token), device, now, now, place, how);
+      this.setSetting('last-session', String(id));
+      return id;
+    });
   }
 
-  /** The session of a token, unless it went unused for longer than `idle`. */
-  session(token, idle) {
-    const session = this.sql('SELECT id, device, created_at, seen_at FROM sessions WHERE hash = ?').get(sha256(token));
-    if (!session) return null;
+  /** The session of a token, however long ago it was used. */
+  session(token) {
+    const session = this.sql('SELECT id, seen_at FROM sessions WHERE hash = ?').get(sha256(token));
+    return session ? { id: session.id, seenAt: session.seen_at } : null;
+  }
+
+  useSession({ id, seenAt }) {
     const now = this.now();
-    if (now - session.seen_at > idle) {
-      this.dropSession(session.id);
-      return null;
-    }
-    if (now - session.seen_at > 60_000) this.sql('UPDATE sessions SET seen_at = ? WHERE id = ?').run(now, session.id);
-    return session;
+    if (now - seenAt > 60_000) this.sql('UPDATE sessions SET seen_at = ? WHERE id = ?').run(now, id);
   }
 
   sessions() {
-    return this.sql('SELECT id, device, created_at, seen_at, place FROM sessions ORDER BY seen_at DESC').all().map((s) => ({ id: s.id, device: s.device, createdAt: s.created_at, seenAt: s.seen_at, place: s.place }));
+    return this.sql('SELECT id, device, created_at, seen_at, place, how FROM sessions ORDER BY seen_at DESC').all().map((s) => ({ id: s.id, device: s.device, createdAt: s.created_at, seenAt: s.seen_at, place: s.place, how: s.how }));
   }
 
   dropSession(id) {
@@ -242,6 +262,26 @@ export class Store {
 
   dropSessionsFrom(place) {
     this.sql('DELETE FROM sessions WHERE place = ?').run(place);
+  }
+
+  passkeys() {
+    return this.sql('SELECT id, name, place, key, counter, added_at, used_at FROM passkeys ORDER BY added_at, id').all().map((p) => ({ id: p.id, name: p.name, place: p.place, key: p.key, counter: p.counter, addedAt: p.added_at, usedAt: p.used_at }));
+  }
+
+  passkey(id) {
+    return this.passkeys().find((one) => one.id === id) ?? null;
+  }
+
+  addPasskey({ id, name, place, key, counter }) {
+    this.sql('INSERT INTO passkeys (id, name, place, key, counter, added_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, name, place, key, counter, this.now());
+  }
+
+  usePasskey(id, counter) {
+    this.sql('UPDATE passkeys SET counter = ?, used_at = ? WHERE id = ?').run(counter, this.now(), id);
+  }
+
+  dropPasskey(id) {
+    return this.sql('DELETE FROM passkeys WHERE id = ?').run(id).changes > 0;
   }
 
   // ── apps ──────────────────────────────────────────────────────────────────

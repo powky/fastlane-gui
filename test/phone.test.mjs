@@ -153,10 +153,6 @@ test('with one, it opens it after asking, asks for the password, and shows where
   assert.match(no.out, /nobody gets further without the password[\s\S]*It stays closed/);
   assert.deepEqual(installed(), []);
 
-  // The page that somebody has open on the Mac stays open: it is where they are reading what to do.
-  const call = async (route, json, token) => (await fetch(`http://127.0.0.1:${port}${route}`, { method: json ? 'POST' : 'GET', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' }, body: json && JSON.stringify(json) })).json();
-  const { token } = await call('/api/enter', { code: (await call('/mac/code', {}, TOKEN)).code });
-
   const yes = await atTerminal(['phone'], [[/Open it to your network\?/, 'y'], [/New password/, 'short'], [/Again:/, 'short'], [/New password/, PASSWORD], [/Again:/, 'another'], [/New password/, PASSWORD], [/Again:/, PASSWORD]]);
   assert.equal(yes.code, 0, yes.out);
   assert.deepEqual(yes.left, []);
@@ -165,8 +161,8 @@ test('with one, it opens it after asking, asks for the password, and shows where
   assert.ok(yes.out.includes(qrText(`http://192.168.1.20:${port}`).split('\n')[3]), 'the code is there');
   assert.match(yes.out, new RegExp(`http://192\\.168\\.1\\.20:${port}[\\s\\S]*with the screen off[\\s\\S]*fastlane-gui phone off`));
   assert.doesNotMatch(yes.out, /correct horse/, 'and the password does not show');
+  assert.match(yes.out, /Your recovery code:\s+([0-9A-Z]{5}-){4}[0-9A-Z]{5}\s/, 'and the code to get back in, once');
   assert.equal(await login(PASSWORD), 200);
-  assert.equal((await call('/api/session', null, token)).ok, true);
 
   const again = await atTerminal(['phone'], []);
   assert.match(again.out, /✓ It answers to other devices[\s\S]*✓ It has a password[\s\S]*Point the camera/);

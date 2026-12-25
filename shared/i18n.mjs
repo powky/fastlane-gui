@@ -65,7 +65,8 @@ function search(text, { fixed, shapes }) {
     const found = re.exec(text);
     if (!found) continue;
     const data = Object.fromEntries(order.map((n, i) => [n, t(found[i + 1])]));
-    return to.replace(/\{(\d)\}/g, (_, n) => data[n] ?? '');
+    // An hour ends with its own period, «3:42 p. m.», and at the end of a sentence there is only one.
+    return to.replace(/\{(\d)\}/g, (_, n) => data[n] ?? '').replace(/([ap]\.\s?m\.)\.(?!\.)/g, '$1');
   }
   // «JSON key: that file isn't the key of a service account»: each half on its own.
   const at = text.indexOf(': ');

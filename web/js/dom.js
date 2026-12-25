@@ -78,6 +78,8 @@ const ICONS = {
   help: stroke('<circle cx="8" cy="8" r="6"/><path d="M6.3 6.3a1.75 1.75 0 0 1 3.4.5c0 1.2-1.7 1.4-1.7 2.5M8 11.5v.1"/>', 1.6),
   grip: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.7" cy="3.6" r="1.25"/><circle cx="10.3" cy="3.6" r="1.25"/><circle cx="5.7" cy="8" r="1.25"/><circle cx="10.3" cy="8" r="1.25"/><circle cx="5.7" cy="12.4" r="1.25"/><circle cx="10.3" cy="12.4" r="1.25"/></svg>',
   person: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="8" cy="4.9" r="3.1"/><path d="M2.2 14.2c0-3.3 2.6-5 5.8-5s5.8 1.7 5.8 5z"/></svg>',
+  phone: stroke('<rect x="4.4" y="1.8" width="7.2" height="12.4" rx="1.8"/><path d="M7.2 11.9h1.6"/>', 1.5),
+  passkey: stroke('<circle cx="6" cy="4.9" r="2.6"/><path d="M1.6 13.4c0-2.7 1.9-4.3 4.4-4.3.8 0 1.5.2 2.1.5"/><circle cx="11.9" cy="8" r="2"/><path d="M11.9 10v4M11.9 12.3h1.5"/>', 1.5),
   laptop: stroke('<rect x="3" y="3.4" width="10" height="6.8" rx="1.3"/><path d="M1.6 12.8h12.8"/>', 1.6),
 };
 

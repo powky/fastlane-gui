@@ -17,6 +17,7 @@ import { written } from '../shared/i18n.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
+import { enter } from './enter.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -130,8 +131,7 @@ mkdir -p out; echo "$code" > out/shop.aab
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...programs, ...GIT, PATH: `${tools}:${programs.PATH}` }, confirm: async (title, text) => (asked.push(text), allow), log: () => {} });
   await agent.start();
   await until(() => agent.connected, 'the agent');
-  const { code } = await (await fetch(`http://127.0.0.1:${port}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json();
-  web = (await call('POST', '/api/enter', { code })).body.token;
+  web = await enter(`http://127.0.0.1:${port}`, TOKEN);
 });
 
 after(async () => {

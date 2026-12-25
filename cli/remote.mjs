@@ -1,28 +1,27 @@
-// Getting in from anywhere: with Tailscale, or with a domain of yours. Both bring HTTPS and open no port in the router.
+// Getting in from anywhere, with HTTPS: with Tailscale, or with a domain of yours, which gets to the server straight, by a
+// tunnel of Cloudflare or by a proxy that is there already.
 //
-// The tunnel is of the machine where the panel lives, and the panel is told by which name people come once it is there. It
-// is for a person at the keyboard, who reads who will be able to knock before saying yes. Closing it is for anybody.
+// What brings people is of the machine where the panel lives, and the panel is told by which name they come once it is there.
+// It is for a person at the keyboard, who reads who will be able to knock before saying yes. Closing it is for anybody.
 
 import { randomBytes } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 
-import { when } from '../shared/format.mjs';
+import { dayOf, when } from '../shared/format.mjs';
 import { t } from '../shared/i18n.mjs';
 import { qrText } from '../shared/qr.mjs';
+import { askPassword } from './access.mjs';
+import { domainOf } from './dns.mjs';
+import { addressesOf, byLetsEncrypt, doorOf, healthOf, HTTPS, isServing, recordOf } from './https.mjs';
 import { client, config, link, loadState, saveConfig } from './panel.mjs';
 import { answers } from './phone.mjs';
-import { askPassword } from './setup.mjs';
+import { byHand as handOf, hasServices, keepUp, takeOut, userOf, whereItSays } from './running.mjs';
 import { answer, ask, bold, dim, fail, isPerson, json, MARK, only, parse, say, wait, yellow, yes } from './text.mjs';
 import { There } from './there.mjs';
 
-/** What stays running for it, and the containers that take its place on a server without them. */
+/** What stays running for it, as a service or in a container. */
 const TUNNEL = 'fastlane-gui-tunnel';
-const LABEL = 'fastlane-gui.tunnel';
 const OWN_TAILSCALE = 'fastlane-gui-tailscale';
 const IMAGES = { tailscale: 'tailscale/tailscale:latest', cloudflare: 'cloudflare/cloudflared:latest' };
-/** The folder where the panel has a door for that container, and nothing else. This is what main.mjs calls it. */
-const OUTSIDE = '.local/share/fastlane-gui/outside';
 /** Where what comes by Tailscale goes: the port of the panel, or that door. */
 const targetOf = ({ own, to }) => (own ? 'unix:/outside/panel.sock' : `http://127.0.0.1:${to}`);
 
@@ -36,7 +35,6 @@ const WHO = {
   private: 'Only the devices of your Tailscale get in',
   public: 'Anybody who finds the address sees the page where you sign in, and nobody gets further without the password',
 };
-const template = (name) => fs.readFileSync(path.join(import.meta.dirname, '../server', name), 'utf8');
 const readJson = (text) => {
   try {
     return JSON.parse(text);
@@ -57,9 +55,11 @@ async function look() {
 const WAYS = [
   ['tailscale', 'Only your devices, with the Tailscale app. It is the safest'],
   ['tailscale --public', 'Any browser, with an address that Tailscale gives you'],
-  ['domain panel.example.com', 'Any browser, with a domain of yours that is in Cloudflare'],
-  ['domain panel.example.com --proxy', 'You already have a proxy in front, like Caddy or nginx'],
+  ['domain panel.example.com', "Any browser, with a domain of yours and a certificate of Let's Encrypt. You open two ports in your router"],
+  ['domain panel.example.com --cloudflare', 'Any browser, with a domain of yours that is in Cloudflare. By a tunnel, without opening ports'],
+  ['domain panel.example.com --proxy', 'You already have a proxy in front, like Caddy, nginx or Traefik'],
 ];
+const OPTIONS = ['public', 'direct', 'cloudflare', 'proxy'];
 
 /** Asks a person which way they want, and opens it. */
 async function choose() {
@@ -67,19 +67,31 @@ async function choose() {
   const chosen = await ask('\nWhich one? Enter leaves it closed:');
   const [command] = WAYS[Number(chosen) - 1] ?? [];
   if (!command) return say(t('It stays closed'));
-  const { words: [way], options } = parse(command.split(' '), ['public', 'proxy']);
+  const { words: [way], options } = parse(command.split(' '), OPTIONS);
   say();
   return open(way, way === 'domain' ? nameIn(await ask('Which name do you want? Like panel.example.com:')) : null, options);
 }
 
+/** Straight to the server there are more things that can stop being right: what is read here is how they are now. */
+async function healthNow({ open, way }) {
+  if (!open || way !== 'letsencrypt' || config.remote?.kind !== 'letsencrypt') return null;
+  return healthOf(await whereIs(config.remote), config.remote);
+}
+
 async function tell(now) {
+  const health = await healthNow(now);
   const next = !now.open || !now.password ? 'A person has to do this, in a terminal: fastlane-gui remote' : null;
-  if (json) return answer({ ...now, next: next && t(next) });
+  if (json) return answer({ ...now, ...(health ? { health: { ...health, record: undefined, wrong: health.wrong && t(health.wrong) } } : {}), next: next && t(next) });
   say(bold(t('To get in from anywhere')));
   if (now.open) {
     say(`  ${MARK.ok} ${now.address}`);
     say(`  ${now.public ? MARK.waiting : MARK.ok} ${t(WHO[now.public ? 'public' : 'private'])}`);
     say(`  ${now.password ? MARK.ok : MARK.queued} ${t(now.password ? 'It has a password' : "It doesn't have a password yet: fastlane-gui password")}`);
+    if (health) {
+      say(`  ${health.until ? MARK.ok : MARK.failed} ${t(health.until ? `The certificate of Let's Encrypt is good until ${dayOf(health.until)}, and renews itself` : 'There is no certificate. Open it again to ask for it')}`);
+      if (health.wrong) say(`  ${MARK.failed} ${t(health.wrong)}${health.record ? `:\n\n${health.record}\n` : ''}`);
+      if (!health.serving) say(`  ${MARK.failed} ${t(`It doesn't answer there. Look at it: ${whereItSays(await whereIs(config.remote), HTTPS, config.remote)}`)}`);
+    }
     say(`  ${now.seenAt ? MARK.ok : MARK.queued} ${t(now.seenAt ? `Somebody came by there ${when(now.seenAt)}` : 'Nobody came by there since the panel started')}`);
     if (config.remote?.to && config.remote.to !== config.port) say(`  ${MARK.waiting} ${t(`The tunnel goes to port ${config.remote.to}, and the panel is at ${config.port} now. Open it again to fix it`)}`);
     return say(dim(`\n${t('To close it')}: fastlane-gui remote off`));
@@ -88,7 +100,7 @@ async function tell(now) {
   if (now.closed) say(dim(`  ${t('To take the tunnel down too')}: fastlane-gui remote off`));
   say(`\n${t('How to open it:')}`);
   if (isPerson()) return choose();
-  for (const [way, about] of WAYS) say(`  fastlane-gui remote ${way.padEnd(34)}${dim(t(about))}`);
+  for (const [way, about] of WAYS) say(`  fastlane-gui remote ${way.padEnd(39)}${dim(t(about))}`);
 }
 
 // ── with Tailscale ───────────────────────────────────────────────────────────
@@ -107,10 +119,10 @@ function findTailscale(there) {
  * the server, Tailscale would take your devices to everything that the server only gives to itself, and not only to the panel.
  */
 async function bringTailscale(there) {
-  const { home, mac } = there.about();
+  const { mac } = there.about();
   if (mac) fail('Your Mac has no Tailscale. Get it at https://tailscale.com/download, sign in, and run this again', 2);
   if (!there.run(['docker', 'info']).ok) fail(`There is no Tailscale on ${there.server ?? t('this machine')}. Install it there, sign in, and run this again: https://tailscale.com/download/linux`, 2);
-  const door = `${home}/${OUTSIDE}`;
+  const door = doorOf(there);
   if (!there.run(['test', '-S', `${door}/panel.sock`]).ok) fail(`The panel of ${there.server ?? t('this machine')} has no door for this. Update it with ./install.sh, and run this again`, 2);
   say(`\n${t(`${there.server ?? t('This machine')} has no Tailscale, but it has Docker. The panel can have one of its own in a container, which only you can sign in to, and which sees nothing there but the panel.`)}`);
   if (!(await yes('Put it there?'))) fail('It stays closed');
@@ -197,12 +209,9 @@ function nameIn(value) {
   const text = String(value ?? '').trim().toLowerCase();
   const url = text.includes('://') ? text : `https://${text}`;
   const name = URL.canParse(url) ? new URL(url).hostname : '';
-  if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(name)) fail('Say the name that you want, like: fastlane-gui remote domain panel.example.com', 2);
+  if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])$/.test(name)) fail('Say the name that you want, like: fastlane-gui remote domain panel.example.com', 2);
   return name;
 }
-
-/** Whether something can stay running there on its own, or it has to be a container. */
-const hasServices = (there) => there.about().mac || there.run(['systemctl', '--user', 'show-environment']).ok;
 
 /**
  * How cloudflared is called there. It works from a folder of its own, as if it were its home: that way it neither sees nor
@@ -213,7 +222,7 @@ async function bringCloudflared(there, folder) {
   if (!hasServices(there)) {
     if (!there.run(['docker', 'info']).ok) fail('That server has neither services of systemd nor Docker, and something has to keep the tunnel up', 2);
     if (!(await there.show(['docker', 'pull', IMAGES.cloudflare])).ok) fail("The container couldn't be downloaded: what it wrote says why");
-    const user = there.run(['sh', '-c', 'echo "$(id -u):$(id -g)"']).out;
+    const user = userOf(there);
     const inside = ['--user', user, '-e', `HOME=${folder}`, '-v', `${folder}:${folder}`];
     return { program: null, call: (...args) => ['docker', 'run', '--rm', '-i', ...inside, IMAGES.cloudflare, ...args], user };
   }
@@ -237,25 +246,11 @@ async function bringCloudflared(there, folder) {
 }
 
 /** Leaves the tunnel running, now and each time that the machine starts. */
-function keepUp(there, { program, user }, folder, file) {
-  const { home, mac } = there.about();
+function keepTunnel(there, { program, user }, folder, file) {
   const args = ['tunnel', '--no-autoupdate', '--config', file, 'run'];
-  const filled = (name) => template(name).replaceAll('__PROGRAM__', program).replaceAll('__CONFIG__', file).replaceAll('__HOME__', home);
-  if (!program) {
-    there.run(['docker', 'rm', '-f', TUNNEL]);
-    return there.run(['docker', 'run', '-d', '--name', TUNNEL, '--restart', 'unless-stopped', '--network', 'host', '--user', user, '-v', `${folder}:${folder}:ro`, IMAGES.cloudflare, ...args], { timeout: 300_000 }).ok;
-  }
-  if (mac) {
-    const plist = `${home}/Library/LaunchAgents/${LABEL}.plist`;
-    there.write(plist, filled('tunnel.plist.template'));
-    const domain = `gui/${process.getuid()}`;
-    there.run(['launchctl', 'bootout', `${domain}/${LABEL}`]);
-    // The one of before takes a moment to go away.
-    for (let i = 0; i < 5; i++) if (there.run(['sh', '-c', '[ "$3" = 0 ] || sleep 1; launchctl bootstrap "$1" "$2"', 'sh', domain, plist, String(i)]).ok) return true;
-    return false;
-  }
-  there.write(`${home}/.config/systemd/user/${TUNNEL}.service`, filled('fastlane-gui-tunnel.service.template'));
-  return ['daemon-reload', 'enable', 'restart'].every((verb) => there.run(['systemctl', '--user', verb, ...(verb === 'daemon-reload' ? [] : [TUNNEL])]).ok);
+  if (program) return keepUp(there, TUNNEL, [program, ...args]);
+  there.run(['docker', 'rm', '-f', TUNNEL]);
+  return there.run(['docker', 'run', '-d', '--name', TUNNEL, '--restart', 'unless-stopped', '--network', 'host', '--user', user, '-v', `${folder}:${folder}:ro`, IMAGES.cloudflare, ...args], { timeout: 300_000 }).ok;
 }
 
 async function byCloudflare(there, name) {
@@ -291,27 +286,24 @@ async function byCloudflare(there, name) {
     fail(`You chose another domain in Cloudflare, and it made ${got} there. Delete that record in its DNS, run this again, and choose the domain that ${name} is of`, 2);
   }
   there.write(file, [`# Written by «fastlane-gui remote»: run it again instead of changing this.`, `tunnel: ${id}`, `credentials-file: ${secret}`, 'ingress:', `  - hostname: ${name}`, `    service: http://127.0.0.1:${config.port}`, '  - service: http_status:404', ''].join('\n'));
-  if (!keepUp(there, tool, folder, file)) fail(`The tunnel didn't start. Look at it there: ${tool.program ? (mac ? '~/.fastlane-gui/tunnel.log' : `journalctl --user -u ${TUNNEL}`) : `docker logs ${TUNNEL}`}`);
+  if (!keepTunnel(there, tool, folder, file)) fail(`The tunnel didn't start. Look at it there: ${whereItSays(there, TUNNEL, { docker: !tool.program })}`);
+  // Nobody has to write it by hand, but it is good to know that it is there.
+  say(`\n${MARK.ok} ${t(`I made the record in the DNS of Cloudflare, so there is nothing to write there: CNAME ${name} → ${id}.cfargotunnel.com. The certificate is of Cloudflare too.`)}`);
   return { door: { kind: 'cloudflare', address: `https://${name}` }, kept: { kind: 'cloudflare', name, docker: !tool.program, to: config.port } };
 }
 
 /** What a program says last is why it stopped. */
 const lastOf = (text) => text.split('\n').filter(Boolean).at(-1)?.slice(0, 300) ?? '';
 
-/** Whoever has a proxy already only needs the panel to answer by that name. */
-function byProxy(name) {
-  say(['', t('With Caddy, this is all that it needs:'), '', `${name} {`, `    reverse_proxy 127.0.0.1:${config.port}`, '}', '', dim(t('For nginx: docs/homelab.md. It has to say the address of who comes, in X-Forwarded-For.'))].join('\n'));
+/** Whoever has a proxy already only needs the panel to answer by that name, and that name to go to the proxy. */
+async function byProxy(there, name) {
+  const [domain, { outside }] = [await domainOf(name), addressesOf(there)];
+  if (domain && outside) say(['', t(`In the DNS of ${domain.zone}, the name has to go to your proxy. If it is in this same place, this is its record:`), '', recordOf(name, domain, outside)].join('\n'));
+  say(['', t('With Caddy, this is all that it needs, and it asks for the certificate by itself:'), '', `${name} {`, `    reverse_proxy 127.0.0.1:${config.port}`, '}', '', dim(t('For nginx: docs/homelab.md. It has to say the address of who comes, in X-Forwarded-For.'))].join('\n'));
   return { door: { kind: 'proxy', address: `https://${name}` }, kept: { kind: 'proxy', name, to: config.port } };
 }
 
 // ── closing it ───────────────────────────────────────────────────────────────
-
-/** Removes a container, and says whether it is gone. */
-function dropContainer(there, name) {
-  there.run(['docker', 'rm', '-f', name]);
-  const { ok, out } = there.run(['docker', 'ps', '-aq', '--filter', `name=^/${name}$`]);
-  return ok && !out;
-}
 
 /**
  * Takes down what was left running for a way in, and says whether it is really gone. `next` is the one that takes its place:
@@ -320,7 +312,7 @@ function dropContainer(there, name) {
 function takeDown(there, kept, next = null) {
   const { kind, own, verb, door, docker } = kept;
   if (kind === 'tailscale') {
-    if (own && !next?.own) return dropContainer(there, OWN_TAILSCALE);
+    if (own && !next?.own) return takeOut(there, OWN_TAILSCALE, { docker: true });
     // It can be in another place since then. One that was uninstalled has nothing any more.
     const program = own ? null : there.find([kept.argv[0], ...TAILSCALE]);
     if (!own && !program) return true;
@@ -335,20 +327,15 @@ function takeDown(there, kept, next = null) {
     return isGone();
   }
   // The new one already took its place: there is only one with that name.
-  if (kind !== 'cloudflare' || (next?.kind === 'cloudflare' && next.docker === docker)) return true;
-  if (docker) return dropContainer(there, TUNNEL);
-  const { home, mac } = there.about();
-  if (mac) there.run(['launchctl', 'bootout', `gui/${process.getuid()}/${LABEL}`]);
-  else there.run(['systemctl', '--user', 'disable', '--now', TUNNEL]);
-  there.run(['rm', '-f', mac ? `${home}/Library/LaunchAgents/${LABEL}.plist` : `${home}/.config/systemd/user/${TUNNEL}.service`]);
-  return mac ? !there.run(['launchctl', 'print', `gui/${process.getuid()}/${LABEL}`]).ok : there.run(['systemctl', '--user', 'show', '--property=ActiveState', TUNNEL]).out !== 'ActiveState=active';
+  const name = { cloudflare: TUNNEL, letsencrypt: HTTPS }[kind];
+  if (!name || (next?.kind === kind && next.docker === docker)) return true;
+  return takeOut(there, name, { docker });
 }
 
 /** What takes it down by hand, on its machine. */
 function byHand({ kind, argv, own, verb, door, docker, server }) {
   if (kind === 'tailscale' && !own) return [...argv, verb, `--https=${door}`, '--set-path=/', 'off'].join(' ');
-  if (own || docker) return `docker rm -f ${own ? OWN_TAILSCALE : TUNNEL}`;
-  return !server && new There().about().mac ? `launchctl bootout gui/${process.getuid()}/${LABEL}` : `systemctl --user disable --now ${TUNNEL}`;
+  return handOf(own ? OWN_TAILSCALE : kind === 'letsencrypt' ? HTTPS : TUNNEL, { docker: own || docker, mac: !server && new There().about().mac });
 }
 
 /** The machine that has the tunnel, which is the one that had the panel when it was opened. */
@@ -369,23 +356,33 @@ async function close() {
         : `The panel is closed, and nobody gets in by there. But its tunnel is still running on ${place}. By hand, there: ${byHand(kept)}`);
     }
     saveConfig({ remote: undefined }, { restart: false });
-  } else {
-    // One that was left halfway is written nowhere.
-    (await There.of(config)).run(['docker', 'rm', '-f', OWN_TAILSCALE]);
   }
+  // One that was left halfway is written nowhere.
+  const there = await There.of(config);
+  there.run(['docker', 'rm', '-f', OWN_TAILSCALE, HTTPS]);
+  if (hasServices(there)) takeOut(there, HTTPS);
   await client.post('/mac/remote', { kind: null });
   const { reach } = await loadState();
   const left = (reach.addresses ?? []).filter((address) => address.startsWith('https:'));
-  const more = kept?.kind === 'cloudflare' ? ` ${t(`${kept.name} is still in the DNS of Cloudflare, and goes nowhere: it is there for the next time.`)}` : '';
+  const more = {
+    cloudflare: `${kept?.name} is still in the DNS of Cloudflare, and goes nowhere: it is there for the next time.`,
+    letsencrypt: `The record of ${kept?.name} and the two ports of your router stay as you left them. If you don't open it again, take them out.`,
+  }[kept?.kind];
   // A name that was given to the installer is another way in, which this one knows nothing of.
-  if (left.length) return answer({ ...(await look()), addresses: left }, `${yellow('!')} ${t(`Closed. But the panel still answers at ${left.join(', ')}, by the proxy that you put in front. To close that too: ./install.sh --host none`)}${more}`);
-  answer(await look(), `${MARK.ok} ${t('Closed: nobody gets in from outside, and whoever was in is out.')}${more}`);
+  if (left.length) return answer({ ...(await look()), addresses: left }, `${yellow('!')} ${t(`Closed. But the panel still answers at ${left.join(', ')}, by the proxy that you put in front. To close that too: ./install.sh --host none`)}${more ? ` ${t(more)}` : ''}`);
+  answer(await look(), `${MARK.ok} ${t('Closed: nobody gets in from outside, and whoever was in is out.')}${more ? ` ${t(more)}` : ''}`);
 }
 
 // ── opening it ───────────────────────────────────────────────────────────────
 
 /** Whether it answers from there, or null when that can't be known from here. The certificate of the first time takes a while. */
-async function arrives({ kind, address }, isPublic) {
+async function arrives({ kind, address }, isPublic, there) {
+  if (kind === 'letsencrypt') {
+    // Whoever gave the certificate came by the street, so it gets there. What is left is that the panel answers behind it: that
+    // is asked on that machine, because from inside of a home many routers don't let anybody out and in again.
+    for (let i = 0; i < 10; i++, await wait(1000)) if (isServing(there, new URL(address).hostname)) return true;
+    return false;
+  }
   if (kind === 'tailscale' && !isPublic) {
     // The private one is only seen from inside of Tailscale. The one of a container is of nobody else in its machine.
     const mine = findTailscale(new There());
@@ -400,20 +397,25 @@ const isSame = (a, b) => a && ['kind', 'name', 'door', 'docker', 'server', 'to']
 
 async function open(way, name, options) {
   const isPublic = way === 'domain' || options.public === true;
+  // Whoever opened it by Cloudflare and says only the name again means the same one.
+  const isTunnel = options.cloudflare || (!options.direct && !options.proxy && config.remote?.kind === 'cloudflare' && config.remote.name === name);
+  const isStraight = way === 'domain' && !isTunnel && !options.proxy;
   say(`${t(isPublic
-    ? 'Anybody on the Internet who finds the address will see the page where you sign in, and your password is all that there is between them and your panel. It goes with HTTPS, and opens no port in your router.'
+    ? 'Anybody on the Internet who finds the address will see the page where you sign in, and your password is all that there is between them and your panel. They do find it: the names with a certificate are in a public list.'
     : 'Your devices will get in from anywhere, with the Tailscale app and your account in them, and nobody else. It goes with HTTPS, and opens no port in your router.')}`);
+  if (isStraight) say(t(`It goes with HTTPS, with a certificate of Let's Encrypt that renews itself. Going on, you accept its terms: https://letsencrypt.org/repository. I go with you in what you have to do: a record in your DNS, and two ports in your router.`));
+  else if (isPublic) say(t(options.proxy ? 'The certificate and the ports are of your proxy.' : 'It goes with HTTPS, and opens no port in your router.'));
   if (!(await yes(isPublic ? 'Open it to the whole Internet?' : 'Open it to your Tailscale?', !isPublic))) return say(t('It stays closed'));
 
   // The password goes first: without one, whoever gets there finds nothing to open, and neither do you.
   const { hasPassword } = await client.get('/api/session');
   if (!hasPassword) {
-    say(`\n${t('First, a password for whoever comes from another device.')}`);
+    say(`\n${t('First, the password. Without it nobody gets into the page.')}`);
     await askPassword({ insist: true });
   } else if (isPublic) say(dim(`\n${t("If your password isn't long, or you use it somewhere else, change it before you go on: fastlane-gui password")}`));
 
   const there = await There.of(config);
-  const { door, kept: made } = way === 'tailscale' ? await byTailscale(there, isPublic) : options.proxy ? byProxy(name) : await byCloudflare(there, name);
+  const { door, kept: made } = way === 'tailscale' ? await byTailscale(there, isPublic) : options.proxy ? await byProxy(there, name) : isTunnel ? await byCloudflare(there, name) : await byLetsEncrypt(there, name, config.remote);
   const kept = { ...made, server: config.server ?? null };
   const before = config.remote;
   try {
@@ -428,26 +430,30 @@ async function open(way, name, options) {
   const isHere = (before?.server ?? null) === kept.server;
   if (before && !isSame(before, kept) && !(isHere && takeDown(there, before, kept))) say(`\n${yellow('!')} ${t(`The way in of before is still on ${before.server ?? t('this machine')}, and the panel doesn't answer by it any more. To take it down, there: ${byHand(before)}`)}`);
 
-  const works = await arrives(door, isPublic);
+  const works = await arrives(door, isPublic, there);
   say(`\n${t(works === false ? 'It is open, but it doesn’t answer from this Mac yet. Point the camera of your phone here:' : 'It is open. Point the camera of your phone here:')}\n\n${qrText(door.address)}\n\n${bold(door.address)}\n`);
   if (door.kind === 'tailscale' && !isPublic) say(t('Your phone needs the Tailscale app, with this same account, and turned on.'));
-  else say(t('It asks for the password. Your phone can keep the page on its home screen, like an app.'));
+  else {
+    say(t('It asks for the password. Your phone can keep the page on its home screen, like an app.'));
+    say(`${yellow('!')} ${t('As anybody can knock, turn on the second step or make a passkey: in the page, Settings → How you get in')}`);
+  }
   if (works === null) say(dim(t('From this Mac it can only be checked with its own Tailscale on.')));
-  if (works === false) say(`${yellow('!')} ${t(door.kind === 'proxy' ? 'Look at your proxy, and at the DNS of that name.' : 'The name can take some minutes to get around the Internet. To look at it again: fastlane-gui remote')}`);
+  if (works === false) say(`${yellow('!')} ${t(door.kind === 'proxy' ? 'Look at your proxy, and at the DNS of that name.' : door.kind === 'letsencrypt' ? `Look at what it says there: ${whereItSays(there, HTTPS, kept)}` : 'The name can take some minutes to get around the Internet. To look at it again: fastlane-gui remote')}`);
   say(dim(`${t('To close it')}: fastlane-gui remote off`));
 }
 
 export const REMOTE = {
   async remote(rest) {
-    const { words: [way = null, name, ...more], options } = parse(rest, ['public', 'proxy']);
+    const { words: [way = null, name, ...more], options } = parse(rest, OPTIONS);
     // Closing one that was left from when there was a page takes none.
     if (!link() && way !== 'off') fail('This was installed without the page. To have it: ./install.sh --page', 2);
-    only(options, way === 'tailscale' ? ['public'] : way === 'domain' ? ['proxy'] : [], 'remote');
+    only(options, way === 'tailscale' ? ['public'] : way === 'domain' ? ['direct', 'cloudflare', 'proxy'] : [], 'remote');
+    if (Object.keys(options).length > 1) fail('Only one of them: --direct, --cloudflare or --proxy', 2);
     if (![null, 'tailscale', 'domain', 'off'].includes(way) || more.length || (name && way !== 'domain')) fail(`“${[way, name, ...more].filter(Boolean).join(' ')}” is unknown: fastlane-gui remote tailscale, fastlane-gui remote domain <name>, or fastlane-gui remote off`, 2);
     if (way === null) return await tell(await look());
     if (way === 'off') return close();
     const wanted = way === 'domain' ? nameIn(name) : null;
-    if (!isPerson()) fail(`A person has to do this, in a terminal: fastlane-gui remote ${[way, wanted, options.public && '--public', options.proxy && '--proxy'].filter(Boolean).join(' ')}`, 2);
+    if (!isPerson()) fail(`A person has to do this, in a terminal: fastlane-gui remote ${[way, wanted, ...Object.keys(options).map((one) => `--${one}`)].filter(Boolean).join(' ')}`, 2);
     return open(way, wanted, options);
   },
 };

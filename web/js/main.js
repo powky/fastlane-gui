@@ -10,9 +10,9 @@ import { appOf, connect, launchedFrom, listen, S } from './state.js';
 import { addView, newView } from './views/add.js';
 import { appView } from './views/app.js';
 import { configureView } from './views/configure.js';
+import { doorView } from './views/door.js';
 import { homeView } from './views/home.js';
 import { listingView } from './views/listing.js';
-import { loginView } from './views/login.js';
 import { runView } from './views/run.js';
 import { applyTheme, settingsView } from './views/settings.js';
 
@@ -25,7 +25,7 @@ const ROUTES = [
   [/^\/run\/([\w-]+)$/, runView, (id) => (!view?.app ? '#/' : appOf(view.app)?.system ? launchedFrom.get(id)?.href ?? view.up ?? '#/settings' : stepOf(id) ?? cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
-  [/^\/settings(?:\/(phone|remote|approval|accounts))?$/, settingsView, () => '#/'],
+  [/^\/settings(?:\/(access|phone|remote|approval|accounts))?$/, settingsView, () => '#/'],
 ];
 
 const NAME = 'fastlane-gui';
@@ -162,14 +162,19 @@ async function enter() {
     }
     view.update?.(change);
     if (change.type === 'run') announce(change);
-    if (change.type === 'door' && change.came) toast(`${change.came.replace(' on ', ' · ')} signed in from outside`);
+    if (change.type === 'door' && change.came) toast(cameIn(change.came));
     if (change.type !== 'phases') drawShell();
   });
   connect();
 }
 
-async function door(message) {
-  root.replaceChildren(await loginView(() => location.reload(), message));
+/** Who just signed in, for whoever has the page open: with a code of this page, or from outside. */
+const cameIn = ({ device, how }) => (how === 'device' ? `${device.replace(' on ', ' · ')} signed in with your code` : `${device.replace(' on ', ' · ')} signed in from outside`);
+
+async function door(message, start = null) {
+  // With another tab of this browser in, this one is in too.
+  addEventListener('storage', ({ key, newValue }) => key === 'fastlane-gui:session' && newValue && location.reload());
+  root.replaceChildren(await doorView({ onEnter: () => location.reload(), message, start }));
 }
 
 setLanguage(remembered('language', null) ?? document.documentElement.dataset.language ?? pickLanguage(navigator.languages));
@@ -193,15 +198,35 @@ addEventListener('keydown', (event) => {
 
 addEventListener('beforeunload', (event) => view?.unsaved && event.preventDefault());
 
-const code = /^#\/enter\/([\w-]+)$/.exec(location.hash)?.[1];
-if (code) {
-  // It works once and must not stay in the history.
-  history.replaceState(null, '', '/');
+// Whoever has the page open and uses it isn't gone, although it asks the panel for nothing: it says so now and then.
+let toldAt = Date.now();
+for (const what of ['pointerdown', 'keydown']) {
+  addEventListener(what, () => {
+    if (!signedIn() || Date.now() - toldAt < 5 * 60_000) return;
+    toldAt = Date.now();
+    api.get('/api/session').catch(() => {});
+  }, { passive: true, capture: true });
+}
+
+// `start` creates the first password, and `enter` lets this device in with the code that another one shows.
+const LINK = /^#\/(start|enter)\/([\w-]+)$/;
+const [, how, code] = LINK.exec(location.hash) ?? [];
+// With the page open already, a link like that only changes the end of its address: it is loaded again to go in by it.
+addEventListener('hashchange', (event) => {
+  if (!LINK.test(location.hash)) return;
+  event.stopImmediatePropagation();
+  location.reload();
+});
+// They work once, and must not stay in the history.
+if (code) history.replaceState(null, '', '/');
+// Safari on an iPhone brings that address back when the page is loaded again: whoever is in by then has nothing to create.
+const isIn = how === 'start' && signedIn() && (await api.get('/api/session').then(({ ok }) => ok, () => false));
+if (how === 'enter') {
   try {
     setSession((await api.post('/api/enter', { code })).token);
     enter();
   } catch (error) {
     signedIn() ? enter() : door(error.message);
   }
-} else if (signedIn()) enter();
-else door();
+} else if (signedIn() && (!code || isIn)) enter();
+else door(null, code);

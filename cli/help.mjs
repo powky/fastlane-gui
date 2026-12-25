@@ -93,16 +93,25 @@ Set up
   fastlane-gui language [en|es]         the language of this command and of the output
 
 The page
-  fastlane-gui open                     open it in the browser, already signed in
-  fastlane-gui phone                    open it from a phone: it opens it to your network, asks for a password, and shows a code
+  fastlane-gui open                     open it in the browser; the first time, it is where you create its password
+  fastlane-gui password                 change the password, without the one of before
+        reset-password                    start over: nothing of what there was gets in any more
+  fastlane-gui access                   what gets into the page: the password, the passkeys, the second step, the recovery code
+        access recovery                   another recovery code, which creates a password when you forget yours
+        access second-step off            the password is enough again; it is turned on in the page
+        access passkeys remove <n>|all    take one out; they are made in the page
+        access ask-after 1h|1d|30d|90d    after how long without using it a device signs in again
+  fastlane-gui devices [close <id>|all] who is signed in
+  fastlane-gui phone                    open it from a phone: it opens it to your network, and shows a code for its camera
         phone off                         only this machine gets in again
         --host <address>                  its address, when it can't be found out: a server with Docker, or a name of yours
   fastlane-gui remote                   get in from anywhere, with HTTPS: how it is, and choosing how
         remote tailscale                  only your devices, with the Tailscale app; --public, any browser
-        remote domain <name>              with a domain of yours in Cloudflare; --proxy if you have a proxy already
-        remote off                        close it, and take its tunnel down
-  fastlane-gui password                 the password to sign in from other devices; reset-password removes it
-  fastlane-gui devices [close <id>|all] who is signed in
+        remote domain <name>              with a domain of yours and a certificate of Let's Encrypt; it says what to write in your
+                                          DNS and in your router, and waits for it
+              --cloudflare                  by a tunnel, without opening ports, if your domain is in Cloudflare
+              --proxy                       you have a proxy already
+        remote off                        close it, and take down what it left running
 
 Keep it up
   fastlane-gui agent [status|restart|stop|start|logs]   the program that builds on this machine
@@ -206,16 +215,25 @@ Preparar
   fastlane-gui language [en|es]         el idioma de este comando y de la salida
 
 La página
-  fastlane-gui open                     la abre en el navegador, ya con tu sesión
-  fastlane-gui phone                    abrirla desde el teléfono: la abre a tu red, pide una contraseña y enseña un código
-        phone off                         vuelve a entrar solo esta máquina
-        --host <dirección>                su dirección, cuando no se puede saber: un server con Docker, o un nombre tuyo
-  fastlane-gui remote                   entrar desde cualquier parte, con HTTPS: cómo está, y elegir cómo
-        remote tailscale                  solo tus aparatos, con la app de Tailscale; --public, cualquier navegador
-        remote domain <nombre>            con un dominio tuyo en Cloudflare; --proxy si ya tienes un proxy
-        remote off                        la cierra y quita su túnel
-  fastlane-gui password                 la contraseña para entrar desde otros aparatos; reset-password la quita
+  fastlane-gui open                     la abre en el navegador; la primera vez, ahí creas su contraseña
+  fastlane-gui password                 cambia la contraseña, sin pedir la de antes
+        reset-password                    empieza de cero: con lo que había ya no entra nadie
+  fastlane-gui access                   qué abre la página: la contraseña, las llaves de acceso, el segundo paso, el código de recuperación
+        access recovery                   otro código de recuperación, con el que creas una contraseña si olvidas la tuya
+        access second-step off            vuelve a bastar con la contraseña; se activa en la página
+        access passkeys remove <n>|all    quita una llave de acceso; se crean en la página
+        access ask-after 1h|1d|30d|90d    después de cuánto sin usarlo un aparato vuelve a entrar
   fastlane-gui devices [close <id>|all] quién está dentro
+  fastlane-gui phone                    ábrela desde un teléfono: la abre a tu red y muestra un código para su cámara
+        phone off                         vuelve a entrar solo esta máquina
+        --host <dirección>                su dirección, cuando no se puede averiguar: un server con Docker, o un nombre tuyo
+  fastlane-gui remote                   entra desde cualquier parte, con HTTPS: cómo está, y elegir cómo
+        remote tailscale                  solo tus aparatos, con la app de Tailscale; --public, cualquier navegador
+        remote domain <nombre>            con un dominio tuyo y un certificado de Let's Encrypt; te dice qué escribir en tu DNS y
+                                          en tu router, y espera a que esté
+              --cloudflare                  por un túnel, sin abrir puertos, si tu dominio está en Cloudflare
+              --proxy                       ya tienes un proxy
+        remote off                        lo cierra, y quita lo que dejó corriendo
 
 Mantenerlo
   fastlane-gui agent [status|restart|stop|start|logs]   el programa que compila en esta máquina

@@ -9,8 +9,8 @@ import path from 'node:path';
 import { t } from '../shared/i18n.mjs';
 import { qrText } from '../shared/qr.mjs';
 import { expand } from '../agent/config.mjs';
+import { askPassword } from './access.mjs';
 import { config, link, loadState, reach } from './panel.mjs';
-import { askPassword } from './setup.mjs';
 import { answer, bold, dim, fail, isPerson, json, MARK, only, parse, say, yellow, yes } from './text.mjs';
 
 const MAC = process.platform === 'darwin';

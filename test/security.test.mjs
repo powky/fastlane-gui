@@ -17,10 +17,10 @@ import { secretsOf } from '../agent/redact.mjs';
 import { forwards } from '../agent/tunnel.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
+import { enter } from './enter.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
-const PASSWORD = 'a long password for tests';
 const box = fs.mkdtempSync(path.join(os.tmpdir(), 'fastlane-gui-'));
 const dev = path.join(box, 'dev');
 const good = path.join(dev, 'good');
@@ -72,7 +72,6 @@ async function call(method, route, { token = web, json } = {}) {
   const type = response.headers.get('content-type') ?? '';
   return { status: response.status, body: type.includes('json') ? await response.json() : await response.text() };
 }
-const enter = async () => (await call('POST', '/api/enter', { token: null, json: { code: (await call('POST', '/mac/code', { token: TOKEN })).body.code } })).body.token;
 const finished = (id) =>
   until(async () => {
     const { run } = (await call('GET', `/api/runs/${id}`)).body;
@@ -87,8 +86,7 @@ before(async () => {
   address = await serve(panel.handle);
   agent = await startAgent('mac', { url: address, projects: [dev] }, { confirm: async (title, text) => (questions.push(text), typeof answer === 'function' ? answer() : answer) });
   await until(() => agent.connected, 'the Mac to connect');
-  web = await enter();
-  assert.equal((await call('POST', '/api/password', { json: { next: PASSWORD } })).status, 200);
+  web = await enter(address, TOKEN);
 });
 
 after(async () => {
@@ -291,7 +289,7 @@ test("with the tunnel down, whoever takes the port doesn't get the token", async
 });
 
 test('a closed session stops getting the output, and its downloads no longer work', async () => {
-  const phone = await enter();
+  const phone = await enter(address, TOKEN);
   const { id } = (await call('GET', '/api/sessions', { token: phone })).body.sessions.find((s) => s.current);
   const stream = await fetch(`${address}/api/events`, { headers: { Authorization: `Bearer ${phone}` } });
   const reader = stream.body.getReader();

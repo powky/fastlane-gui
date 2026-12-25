@@ -9,12 +9,13 @@ import { bytes, when } from '../shared/format.mjs';
 import { language, LANGUAGES, setLanguage, t } from '../shared/i18n.mjs';
 import { BASE, expand } from '../agent/config.mjs';
 import { pendingQuestion } from '../agent/confirm.mjs';
+import { ACCESS, openPage } from './access.mjs';
 import { APPS } from './apps.mjs';
 import { doctor } from './doctor.mjs';
 import { HELP } from './help.mjs';
 import { LISTINGS } from './listing.mjs';
 import { NOTES } from './notes.mjs';
-import { broken, client, config, link, listed, loadState, reach, saveConfig } from './panel.mjs';
+import { broken, config, link, listed, loadState, reach, saveConfig } from './panel.mjs';
 import { PHONE } from './phone.mjs';
 import { REMOTE } from './remote.mjs';
 import { line, RUNS } from './runs.mjs';
@@ -51,21 +52,7 @@ const COMMANDS = {
     if (state.reach.remote && !state.reach.remote.closed) say(`${t('From anywhere')}: ${state.reach.remote.address}`);
   },
 
-  async open() {
-    if (!link()) fail('This was installed without the page. To have it: ./install.sh --page', 2);
-    const { code } = await client.post('/mac/code');
-    // It goes in a script. The panel can be on another machine, and what this one runs doesn't come from there.
-    if (!/^[\w-]{1,100}$/.test(code)) fail("What the panel gave isn't a code");
-    const address = link(`/#/enter/${code}`);
-    if (process.platform !== 'darwin') {
-      if (!isPerson()) fail('This opens a session: run it in a terminal of yours', 2);
-      return say(`${t('Open this address in the next 2 minutes, from this machine:')}\n${address}`);
-    }
-    // Not as an argument of `open`: every account of this Mac can see those, and the code opens a session.
-    const { status } = spawnSync('/usr/bin/osascript', ['-'], { input: `open location "${address}"` });
-    if (status !== 0) fail("Couldn't open the browser");
-    answer({ opened: link() }, t(`Open: ${link()}`));
-  },
+  open: openPage,
 
   ...RUNS,
   ...NOTES,
@@ -73,6 +60,7 @@ const COMMANDS = {
   ...LISTINGS,
   ...APPS,
   ...SETUP,
+  ...ACCESS,
   ...PHONE,
   ...REMOTE,
 };

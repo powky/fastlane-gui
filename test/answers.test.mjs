@@ -13,6 +13,7 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256, Store } from '../server/store.mjs';
 import { StoreAnswers } from '../server/stores.mjs';
+import { enter } from './enter.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -98,8 +99,7 @@ before(async () => {
   said = { android: google({ internal: [release('2.3.0', 57)], production: [release('2.2.0', 55)] }), ios: apple() };
   await agent.start();
   await until(() => agent.connected, 'the agent');
-  const { code } = (await call('POST', '/mac/code', {}, TOKEN)).body;
-  web = (await call('POST', '/api/enter', { code }, null)).body.token;
+  web = await enter(`http://127.0.0.1:${port}`, TOKEN);
 });
 
 after(async () => {

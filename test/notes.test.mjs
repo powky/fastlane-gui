@@ -17,6 +17,7 @@ import { tidy, writeNotes } from '../agent/writer.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { peopleHave } from '../shared/stores.mjs';
+import { enter } from './enter.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -99,8 +100,7 @@ console.log(says.text);
   agent.live = async (app, platform) => live[platform];
   await agent.start();
   while (!agent.connected) await new Promise((resolve) => setTimeout(resolve, 30));
-  const { code } = await (await fetch(`http://127.0.0.1:${port}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json();
-  web = (await call('POST', '/api/enter', { code })).body.token;
+  web = await enter(`http://127.0.0.1:${port}`, TOKEN);
 });
 after(async () => {
   await agent.stop();

@@ -12,6 +12,7 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { choiceOf } from '../shared/tasks.mjs';
+import { enter } from './enter.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -296,7 +297,7 @@ test('what reaches everyone still does when it is added again, until a person sa
   await cli('cancel', run.answer.id);
 
   // The page is of a person, and what they say of it is what counts from then on.
-  const { token } = await call('POST', '/api/enter', { code: (await call('POST', '/mac/code')).code }, null);
+  const token = await enter(`http://127.0.0.1:${port}`, TOKEN);
   await call('PATCH', '/api/apps/kite', { actions: [{ id: 'android-beta', audience: 'testers' }, { id: 'android-deploy', audience: 'testers' }] }, token);
   assert.equal(reach()['android-beta'], 'testers');
   await call('POST', '/api/logout', {}, token);
@@ -308,13 +309,12 @@ test('what reaches everyone still does when it is added again, until a person sa
 });
 
 test('who gets into the page is seen and closed from here, and the password is for people', async () => {
-  const enter = async () => (await fetch(`http://127.0.0.1:${port}/api/enter`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'iPhone Safari' }, body: JSON.stringify({ code: (await (await fetch(`http://127.0.0.1:${port}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json()).code }) })).json();
-  const { token } = await enter();
+  const token = await enter(`http://127.0.0.1:${port}`, TOKEN, { 'User-Agent': 'iPhone Safari' });
   const { answer } = await cli('devices', '--json');
   assert.equal(answer.length, 1);
   assert.deepEqual((await cli('devices', 'close', String(answer[0].id), '--json')).answer.closed, [answer[0].id]);
   assert.equal((await (await fetch(`http://127.0.0.1:${port}/api/session`, { headers: { Authorization: `Bearer ${token}` } })).json()).ok, false);
-  assert.match((await cli('password')).out, /A person has to write the password/);
+  assert.match((await cli('password')).out, /A person has to do this, in a terminal: fastlane-gui password/);
   if (!HAS_TERMINAL) return;
   const { out } = await atTerminal(['password'], ['correct horse battery', 'correct horse battery']);
   assert.match(out, /Password saved/);

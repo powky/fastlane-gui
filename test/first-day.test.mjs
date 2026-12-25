@@ -15,6 +15,7 @@ import { Agent } from '../agent/main.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
 import { ACCOUNT_STEPS, explain, FIRST_STEPS, OLD_KEYS, signingWay, TESTFLIGHT_TESTERS } from '../shared/steps.mjs';
+import { enter } from './enter.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -84,7 +85,7 @@ before(async () => {
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env }, confirm: async () => false, log: () => {} });
   await agent.start();
   await until(() => agent.connected && agent.toolbox.known, 'the Mac, and what it has');
-  web = (await call('POST', '/api/enter', { token: null, json: { code: (await call('POST', '/mac/code', { token: TOKEN, json: {} })).body.code } })).body.token;
+  web = await enter(`http://127.0.0.1:${port}`, TOKEN);
 });
 after(async () => {
   await agent.stop();

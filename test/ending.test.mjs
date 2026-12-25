@@ -13,6 +13,7 @@ import { Agent } from '../agent/main.mjs';
 import { requestToExplain } from '../agent/prompt.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
+import { enter } from './enter.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TOKEN = 'mac-token-for-the-tests-0123456789';
@@ -126,8 +127,7 @@ setTimeout(() => console.log(says.text), says.slow ?? 0);
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${path.dirname(process.execPath)}:/usr/bin:/bin` }, confirm: async () => false, log: () => {} });
   await agent.start();
   await until(() => agent.connected, 'the agent');
-  const { code } = await (await fetch(`http://127.0.0.1:${port}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json();
-  web = (await call('POST', '/api/enter', { code }, null)).body.token;
+  web = await enter(`http://127.0.0.1:${port}`, TOKEN);
 });
 
 after(async () => {

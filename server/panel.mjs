@@ -1,9 +1,9 @@
 // The panel: the web and its API, the queue of runs, and the link with the Mac that runs them.
 //
 // The Mac always connects from its side, through an ssh tunnel, and only from there can it use /agent and /mac: those
-// routes ask for its token and for a loopback connection. People use /api with a session from their password (or from
-// `fastlane-gui open`), sent in a header: there are no cookies, so no other site can act with it. What comes from outside,
-// through a tunnel or a proxy, is only ever somebody with a session (origin.mjs).
+// routes ask for its token and for a loopback connection. People use /api with the token of their session, which they get
+// with the password or with another of the ways of door.mjs. It goes in a header: there are no cookies, so no other site can
+// act with it. What comes from outside, through a tunnel or a proxy, is only ever somebody with a session (origin.mjs).
 // The panel asks the Mac for actions by name. The commands are on the Mac (shared/definition.mjs).
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -21,7 +21,7 @@ import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { isBrake } from '../shared/recipes.mjs';
 import { inputsNow, isStep, talksTo, whatGoes } from '../shared/stores.mjs';
 import { MOVED } from '../shared/troubles.mjs';
-import { Attempts, checkPassword, deviceName, hashPassword, HOUSE, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE, STREET } from './auth.mjs';
+import { createDoor } from './door.mjs';
 import { HttpError, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
 import { originOf } from './origin.mjs';
@@ -44,9 +44,7 @@ const SLOW = 120_000;
 const WRITING = 175_000;
 /** What the Mac said last can be a minute old. One that doesn't say it again in this time is like one that is offline. */
 const FRESH = 10_000;
-/** Each password that is checked takes 32MB and a while of a processor: from outside, only a couple at a time. */
-const MOST_CHECKING = 2;
-/** And the ones of nobody known that are halfway: with more, they would take all the places of the door from who is at home. */
+/** The ones from outside of nobody known that are halfway: with more, they would take all the places from who is at home. */
 const MOST_STRANGERS = 60;
 const PLATFORMS = ['android', 'ios', 'both'];
 
@@ -151,13 +149,13 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   for (const cut of fs.globSync('*/*.partial', { cwd: files })) fs.rmSync(path.join(files, cut), { force: true });
 
   const store = new Store(path.join(data, 'panel.db'), { now });
-  const codes = new LoginCodes(now);
-  const attempts = new Attempts(now);
   const browsers = new Streams();
   const macs = new Streams();
   const tickets = new Map();
   /** What is being downloaded, and the session of who does it. */
   const downloads = new Map();
+  /** What each session is asking for right now. */
+  const working = new Map();
   const agent = new AgentLink(() => browsers.send({ type: 'agent', agent: agent.view() }));
   const lastSeen = store.setting('agent');
   if (lastSeen) Object.assign(agent, JSON.parse(lastSeen));
@@ -184,7 +182,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       id: app.id,
       name: d.name,
       folder: d.folder,
-      icon: app.iconHash ? `/icons/${app.iconHash}.png` : null,
+      icon: app.iconHash ? `/api/icons/${app.iconHash}` : null,
       packages: d.packages,
       links: d.links,
       problem: facts.problem ?? null,
@@ -248,7 +246,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ai: ai(),
     active: store.active(),
     recent: store.history({ limit: 30 }),
-    hasPassword: store.setting('password') !== null,
+    hasPassword: door.hasPassword(),
     reach: reachNow(),
   });
 
@@ -590,13 +588,13 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     cameAt = null;
     if (next) store.setSetting('remote', JSON.stringify(next));
     else store.dropSetting('remote');
-    tellDoor();
+    door.tell();
   }
 
   function came() {
     const before = cameAt;
     cameAt = now();
-    if (before === null || cameAt - before > 60_000) tellDoor();
+    if (before === null || cameAt - before > 60_000) door.tell();
   }
 
   /** How people get here: by the network, and from outside. */
@@ -609,21 +607,22 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   function closeRemote() {
     if (!remote || remote.closed) return { ok: true };
     setRemote({ ...remote, closed: true });
-    return closeSessions(() => store.dropSessionsFrom('outside'));
+    return door.closeSessions(() => store.dropSessionsFrom('outside'));
   }
 
-  /**
-   * The password, or who is in, changed: Settings says how to get in from a phone, and it has to be true at once. `came` is a
-   * device that just signed in from outside: whoever has the page open knows it at that moment, and can close the way.
-   */
-  const tellDoor = (came = null) => browsers.send({ type: 'door', hasPassword: store.setting('password') !== null, reach: reachNow(), ...(came ? { came } : {}) });
-
-  async function setPassword(next) {
-    if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
-    if (isEasy(next)) throw new HttpError(400, 'That one is among the first that anybody would try. Use another one');
-    store.setSetting('password', await hashPassword(next));
-    tellDoor();
-  }
+  const door = createDoor({
+    store, browsers, nameOf, comesFrom, now, reach: () => reachNow(), remote: () => remote, about: () => ({ backups: copies(), reach: reachNow() }),
+    // What was on its way to a session that is closed is cut too, and the links that it made. So is what it was asking for: one
+    // that is sent little by little doesn't get to do anything later, and what waits for the Mac isn't told to it.
+    onClosed(alive) {
+      // The one that closes itself gets its answer first.
+      setImmediate(() => {
+        for (const [res, session] of working) if (!alive.has(session) && !res.writableEnded) res.destroy();
+      });
+      for (const [ticket, { session }] of tickets) if (session !== null && !alive.has(session)) tickets.delete(ticket);
+      for (const [res, session] of downloads) if (!alive.has(session)) res.destroy();
+    },
+  });
 
   // ── files the runs leave ──────────────────────────────────────────────────
 
@@ -810,59 +809,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
   /** [method, path, who, handler]. who: anyone, user (a session or the Mac), web (a session) or mac. */
   const routes = [
-    ['GET', '/api/session', 'anyone', ({ who }) => ({ ok: who !== null, hasPassword: store.setting('password') !== null })],
-    ['POST', '/api/login', 'anyone', async ({ req, from: { passed, outside, address } }) => {
-      const stored = store.setting('password');
-      if (!stored) throw new HttpError(409, 'There is no password yet. Create it from your Mac with: fastlane-gui open');
-      // A password is a few letters: whoever takes longer to send it only wants the place.
-      const { password } = await readJson(req, 4096, 10_000);
-      const wait = attempts.wait(address);
-      if (wait) throw new HttpError(429, tooMany(wait));
-      // Of the ones that something else brings, their address is only what that says: together they have a limit too.
-      const together = outside ? STREET : passed ? HOUSE : null;
-      const all = together ? attempts.wait(together) : 0;
-      if (all) throw new HttpError(429, outside ? `Too many wrong tries from outside: wait ${howLong(all)}. At home, or on the Mac, you can get in now` : tooMany(all));
-      if (outside && checking >= MOST_CHECKING) throw new HttpError(429, 'Others are signing in right now: try again in a moment');
-      // Counted before checking it: many guesses sent at once don't get past the limit.
-      attempts.fail(address);
-      if (typeof password !== 'string' || password.length > 200 || !(await isRight(password, stored, outside))) {
-        if (together) attempts.fail(together);
-        throw new HttpError(401, "That isn't the password");
-      }
-      const again = isOldHash(stored) ? await hashPassword(password) : null;
-      // Checking it takes a moment, and in that moment it could be changed: the old one no longer opens anything.
-      if (store.setting('password') !== stored) throw new HttpError(401, "That isn't the password");
-      if (again) store.setSetting('password', again);
-      attempts.succeed(address);
-      // The way in that they came by can have been closed in that moment too.
-      comesFrom(req);
-      const session = openSession(req, outside);
-      tellDoor(outside ? deviceName(req.headers['user-agent']) : null);
-      return session;
-    }],
-    ['POST', '/api/enter', 'anyone', async ({ req, from }) => {
-      if (from.passed && from.outside) throw new HttpError(403, 'That link only works on the computer that it was opened on');
-      const { code } = await readJson(req, 4096);
-      if (typeof code !== 'string' || !codes.use(code)) throw new HttpError(401, 'That link was already used or expired. Open another one with: fastlane-gui open');
-      return openSession(req);
-    }],
-    ['POST', '/api/logout', 'web', ({ who }) => closeSessions(() => store.dropSession(who.session))],
-    ['POST', '/api/password', 'web', async ({ req, who }) => {
-      const { current, next } = await readJson(req);
-      const stored = store.setting('password');
-      if (stored) {
-        // Whoever has a session that isn't theirs doesn't get to guess the password from it either.
-        const wait = attempts.wait(`session ${who.session}`);
-        if (wait) throw new HttpError(429, tooMany(wait));
-        attempts.fail(`session ${who.session}`);
-        if (typeof current !== 'string' || current.length > 200 || !(await checkPassword(current, stored))) throw new HttpError(403, "That isn't the current password");
-        attempts.succeed(`session ${who.session}`);
-      }
-      await setPassword(next);
-      return closeSessions(() => store.dropOtherSessions(who.session));
-    }],
-    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies(), reach: reachNow() })],
-    ['DELETE', '/api/sessions/(\\d+)', 'user', ({ params: [id] }) => closeSessions(() => store.dropSession(Number(id)))],
+    ...door.routes,
     ['DELETE', '/api/remote', 'user', closeRemote],
 
     ['GET', '/api/state', 'user', state],
@@ -972,6 +919,12 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       return agent.ask('remove', { app: id });
     }],
 
+    ['GET', '/api/icons/([0-9a-f]{24})', 'user', ({ res, params: [print] }) => {
+      const image = store.icon(print);
+      if (!image) throw new HttpError(404, 'Not found');
+      send(res, 200, Buffer.from(image), { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=31536000, immutable' });
+    }],
+
     ['POST', `/api/apps/${APP}/branches`, 'user', ({ params: [id] }) => agent.ask('branches', { app: id }, SLOW)],
     ['GET', `/api/apps/${APP}/branch`, 'user', ({ url, params: [id] }) => agent.ask('branch', { app: id, branch: String(url.searchParams.get('ref') ?? '').slice(0, 300) })],
     ['GET', `/api/apps/${APP}/notes`, 'user', ({ url, params: [id] }) => {
@@ -994,25 +947,13 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     ['POST', '/api/refresh', 'user', () => (agent.online ? agent.ask('sync', {}, FRESH) : { ok: false })],
     ['GET', '/api/devices', 'user', () => agent.ask('devices')],
 
-    ['POST', '/mac/code', 'mac', () => ({ code: codes.create() })],
-    ['POST', '/mac/password', 'mac', async ({ req }) => {
-      // Whoever is at the Mac could forget the old one anyway.
-      const first = store.setting('password') === null;
-      await setPassword((await readJson(req, 4096)).next);
-      // Before the first one nobody got in with a password that has to stop working: the page of the Mac stays open.
-      return first ? { ok: true } : closeSessions(() => store.dropOtherSessions(null));
-    }],
-    ['POST', '/mac/reset-password', 'mac', () => {
-      store.dropSetting('password');
-      return closeSessions(() => store.dropOtherSessions(null));
-    }],
     // Opening it to the street is for a person at the Mac. The page can only close it.
     ['POST', '/mac/remote', 'mac', async ({ req }) => {
       const wanted = await readJson(req, 4096);
       if (wanted.kind !== null && wanted.person !== true) throw new HttpError(403, 'A person has to open it, in a terminal: fastlane-gui remote');
       const next = wanted.kind === null ? null : { ...remoteFrom(wanted), at: now() };
       setRemote(next);
-      if (!next) closeSessions(() => store.dropSessionsFrom('outside'));
+      if (!next) door.closeSessions(() => store.dropSessionsFrom('outside'));
       return { reach: reachNow() };
     }],
 
@@ -1085,24 +1026,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }],
   ].map(([method, route, who, handler]) => ({ method, route: new RegExp(`^${route}$`), who, handler }));
 
-  function openSession(req, outside = false) {
-    const token = newToken();
-    store.addSession(token, deviceName(req.headers['user-agent']), outside ? 'outside' : null);
-    return { token };
-  }
-
-  /** The requests from outside of nobody known that are halfway, and the passwords from there that are being checked. */
+  /** The requests from outside of nobody known that are halfway. */
   let strangers = 0;
-  let checking = 0;
-  async function isRight(password, stored, outside) {
-    if (!outside) return checkPassword(password, stored);
-    checking++;
-    try {
-      return await checkPassword(password, stored);
-    } finally {
-      checking--;
-    }
-  }
 
   const isAddress = (host) => /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|([\w-]+\.)*localhost)$/.test(host);
   /** By which name they came. Some tunnels and proxies change the usual one for ours, and write what it was in another place. */
@@ -1117,29 +1042,6 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
    */
   function onlyAtTheMac(req, { near }) {
     if (!near || !/^(([\w-]+\.)*localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(nameOf(req))) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
-  }
-
-  const howLong = (wait) => (wait < 60 ? `${wait}s` : `${Math.ceil(wait / 60)}min`);
-  const tooMany = (wait) => `Too many tries: wait ${howLong(wait)}`;
-
-  /** Closes sessions, and with them what they still had open: their streams, their downloads and the links to them. */
-  function closeSessions(drop) {
-    const ok = drop() !== false;
-    const alive = new Set(store.sessions().map((session) => session.id));
-    browsers.keepOnly(alive);
-    for (const [ticket, { session }] of tickets) if (session !== null && !alive.has(session)) tickets.delete(ticket);
-    for (const [res, session] of downloads) if (!alive.has(session)) res.destroy();
-    return { ok };
-  }
-
-  /** Who is asking: { kind: 'mac' }, { kind: 'web', session } or null. */
-  function identify(req, { near }) {
-    const token = /^Bearer ([\w-]{20,100})$/.exec(req.headers.authorization ?? '')?.[1];
-    if (!token) return null;
-    // The Mac comes from this same computer: through its socket, or at the end of its tunnel. Nobody from outside is the Mac.
-    if (near && store.tokenName(token)) return { kind: 'mac' };
-    const session = store.session(token, SESSION_IDLE);
-    return session ? { kind: 'web', session: session.id } : null;
   }
 
   // ── pages ─────────────────────────────────────────────────────────────────
@@ -1225,8 +1127,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
         return res.end();
       }
       // A browser keeps this for the whole name, with all its ports. In Tailscale it is the one of the machine, and behind a
-      // proxy it can be: whatever else there is on them would stop opening. This one was made for the panel.
-      if (remote.kind === 'cloudflare') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      // proxy it can be: whatever else there is on them would stop opening. These ones were made for the panel.
+      if (['cloudflare', 'letsencrypt'].includes(remote.kind)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
       came();
     }
 
@@ -1234,7 +1136,11 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     if (match.length) {
       const chosen = match.find((r) => r.method === req.method);
       if (!chosen) throw new HttpError(405, 'Method not allowed');
-      const who = identify(req, from);
+      const who = door.identify(req, from);
+      if (who?.kind === 'web') {
+        working.set(res, who.session);
+        res.once('close', () => working.delete(res));
+      }
       if (from.outside && who === null) {
         if (strangers >= MOST_STRANGERS) throw new HttpError(429, 'Others are signing in right now: try again in a moment');
         strangers++;
@@ -1249,12 +1155,6 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(404, 'Not found');
-    const icon = /^\/icons\/([0-9a-f]{24})\.png$/.exec(route);
-    if (icon) {
-      const image = store.icon(icon[1]);
-      if (!image) throw new HttpError(404, 'Not found');
-      return send(res, 200, Buffer.from(image), { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=31536000, immutable' });
-    }
     const download = /^\/download\/([\w-]{24})\//.exec(route);
     if (download) {
       const ticket = tickets.get(download[1]);
@@ -1270,6 +1170,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
   const minute = setInterval(() => {
     expire();
+    door.tidyUp();
     listings.tidyUp();
     if (new Date(now()).getHours() >= 4) backUp().catch((error) => log(`backup: ${error.message}`));
   }, 60_000).unref();
@@ -1278,6 +1179,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     store,
     agent,
     backUp,
+    /** Every route with who can use it, for the tests: one that is added asks for a token or says why not. */
+    routes: routes.map(({ method, route, who }) => ({ method, route: route.source.replaceAll('\\/', '/'), who })),
     handle(req, res) {
       handle(req, res).catch((error) => {
         // Somebody who leaves halfway isn't a problem of the panel, and who does it on purpose would fill its log.

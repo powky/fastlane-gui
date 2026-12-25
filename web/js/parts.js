@@ -10,12 +10,30 @@ import { lastLine, watch } from './log.js';
 import { openDialog } from './sheet.js';
 import { appOf, S } from './state.js';
 
+/** The icons that are here already, by their address. They ask for the token as the rest, and an <img> can't send it. */
+const icons = new Map();
+function iconOf(app, size) {
+  const image = h('img', { alt: '', width: size, height: size });
+  // The one of a project that isn't added yet comes inside of its answer.
+  const here = app.icon.startsWith('data:') ? app.icon : icons.get(app.icon);
+  if (typeof here === 'string') image.src = here;
+  else {
+    const coming = here ?? api.raw(app.icon).then((answer) => answer.blob()).then((blob) => URL.createObjectURL(blob));
+    icons.set(app.icon, coming);
+    coming.then((url) => {
+      icons.set(app.icon, url);
+      image.src = url;
+    }, () => icons.delete(app.icon));
+  }
+  return image;
+}
+
 export function appIcon(app, size = 40) {
   const name = app?.name ?? '?';
   const box = h('span', { class: 'app-icon', data: { size } });
   box.style.setProperty('--size', `${size}px`);
   if (app?.system) box.append(icon('laptop', 'letter'));
-  else if (app?.icon) box.append(h('img', { src: app.icon, alt: '', width: size, height: size }));
+  else if (app?.icon) box.append(iconOf(app, size));
   else box.append(h('span', { class: 'letter', 'aria-hidden': 'true' }, name[0].toUpperCase()));
   return box;
 }

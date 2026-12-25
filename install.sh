@@ -353,4 +353,8 @@ echo
 "$COMMAND" doctor || true
 echo
 if [ "$HEADLESS" = 1 ]; then say "Ready. Everything is a command: fastlane-gui help" "Listo. Todo es un comando: fastlane-gui help"
+elif "$COMMAND" --json 2>/dev/null | grep -q '"hasPassword": *false'; then
+  # Without a password nobody gets into the page, not even from here. It is the first thing, so it opens where it is created.
+  say "Ready. The first thing is to create your password:" "Listo. Lo primero es crear tu contraseña:"
+  if [ -t 0 ] && [ -t 1 ]; then "$COMMAND" open || true; else echo "    fastlane-gui open"; fi
 else say "Ready. Open it with: fastlane-gui open" "Listo. Ábrelo con: fastlane-gui open"; fi

@@ -22,6 +22,7 @@ import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { talksTo } from '../shared/stores.mjs';
 import { failureOf, MOVED } from '../shared/troubles.mjs';
+import { enter } from './enter.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -136,8 +137,8 @@ before(async () => {
   agent.live = async () => undefined;
   await agent.start();
   await until(() => agent.connected, 'the agent');
-  const enter = async () => (await call('POST', '/api/enter', { code: (await call('POST', '/mac/code', {}, TOKEN)).body.code })).body.token;
-  [computer, phone] = [await enter(), await enter()];
+  const at = `http://127.0.0.1:${port}`;
+  [computer, phone] = [await enter(at, TOKEN), await enter(at, TOKEN)];
   await until(async () => (await appNow('orchard'))?.tools.length, 'the programs');
 });
 

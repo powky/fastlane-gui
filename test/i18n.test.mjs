@@ -48,6 +48,13 @@ test('the language is the first one of the person that we have', () => {
   assert.equal(pickLanguage([]), 'en');
 });
 
+test('an hour at the end of a sentence has one period, and not two', () => {
+  setLanguage('es');
+  assert.equal(t('It works once, until 2:48\u00a0p.\u00a0m.. Whoever points a camera at it gets in: don\'t show it to anybody else.'), 'Sirve una vez, hasta las 2:48\u00a0p.\u00a0m. Entra quien le apunte con la cámara: no se lo enseñes a nadie más.');
+  assert.equal(t('Somebody came by there today at 9:05\u00a0a.\u00a0m..'), 'Alguien pasó por ahí hoy a las 9:05\u00a0a.\u00a0m.');
+  setLanguage('en');
+});
+
 test('the help of the command names the same things in every language', () => {
   const names = (text) => [...new Set(text.match(/fastlane-gui [a-z-]+|--[a-z-]+/g))].sort();
   for (const language of Object.keys(LANGUAGES)) assert.deepEqual(names(HELP[language]), names(HELP.en), language);

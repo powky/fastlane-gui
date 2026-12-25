@@ -25,13 +25,13 @@
 .ways-in > li { display: flex; gap: 14px; padding: 16px 18px; }
 .ways-in .step { flex: 1; min-width: 0; padding: 0; }
 .ways-in h3 { line-height: 24px; }
-.password { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 440px; padding: 4px 0; }
 
 .way-in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px 24px; }
 .way-about { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .way-about .sub { max-width: 60ch; }
 .way-in .qr { box-shadow: 0 0 0 1px var(--line); }
 .folds { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 10px; }
+.folds:empty { display: none; }
 .folds .how > :not(summary) { margin: 6px 0 10px; }
 .folds .how > p { max-width: 68ch; }
 .folds ul { display: flex; flex-direction: column; gap: 6px; max-width: 68ch; padding-left: 18px; }
@@ -39,6 +39,7 @@
 /* From anywhere: who gets in goes first, because it is what somebody decides by. */
 .one-way { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .one-way > p { max-width: 68ch; }
+.one-way > .ways { margin: -6px 0; }
 .one-way .few-steps { gap: 12px; }
 .one-way .few-steps a { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .one-way .few-steps input { display: block; max-width: 340px; margin: 6px 0 2px; }

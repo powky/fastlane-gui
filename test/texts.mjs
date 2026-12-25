@@ -151,6 +151,10 @@ const SAME = new Set([
   'npm install', 'pnpm install', 'yarn install', 'bun install', 'pod install', 'pod repo update', 'brew install openjdk@{0}', 'sudo xcodebuild -license', 'sudo xcode-select -s /Applications/Xcode.app', 'xcodebuild -downloadPlatform iOS',
   // What other programs read: a header, a file of theirs, or the name that a machine gives itself.
   'Darwin', 'Starting', 'noindex, nofollow', 'domain panel.example.com', 'domain panel.example.com --proxy', 'tunnel: {0}', 'credentials-file: {0}', '    service: http://127.0.0.1:{0}', '    reverse_proxy 127.0.0.1:{0}', 'journalctl --user -u {0}', 'docker logs {0}', 'docker rm -f {0}', 'systemctl --user disable --now {0}', 'launchctl bootout gui/{0}/{1}', 'Connection',
+  'domain panel.example.com --cloudflare', '\tadmin off', '\tpersist_config off', '\tstorage file_system {0}/data/caddy', '\tacme_ca {0}', '\tservers {', '\t\tprotocols h1 h2', '\treverse_proxy unix/{0}/panel.sock', 'launchctl bootout {0}/{1}', 'create {0}', '     {0} TCP  →  {1}',
+  'access recovery', 'access second-step off', 'access passkeys remove {0}', 'access ask-after {0}',
+  // Who keeps the DNS of a domain.
+  'Cloudflare', 'Namecheap', 'Hostinger', 'Amazon Route 53', 'Squarespace', 'Vercel', 'Porkbun', 'Hetzner',
   // The keys of a keyboard.
   'Enter', 'Ctrl ↵', 'Meta+Enter Control+Enter',
 ]);

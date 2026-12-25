@@ -20,6 +20,7 @@ import { outcomeOf } from '../shared/outcome.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES, recipesFor } from '../shared/recipes.mjs';
 import { suggested } from '../shared/tasks.mjs';
+import { enter } from './enter.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -120,8 +121,7 @@ require('node:fs').writeFileSync(process.argv.at(-1), JSON.stringify({ result: {
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...programs, PATH: `${tools}:${programs.PATH}` }, confirm: async () => true, log: () => {} });
   await agent.start();
   await until(() => agent.connected && agent.toolbox.known?.checkedAt, 'the agent');
-  const { code } = await (await fetch(`http://127.0.0.1:${port}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json();
-  web = (await call('POST', '/api/enter', { code })).body.token;
+  web = await enter(`http://127.0.0.1:${port}`, TOKEN);
 });
 
 after(async () => {

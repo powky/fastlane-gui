@@ -1,7 +1,7 @@
-// The Mac that builds, the AI that writes, what reaches everyone, the store accounts, getting in from a phone or from
+// The Mac that builds, the AI that writes, what reaches everyone, the store accounts, how people get in, from a phone and from
 // anywhere, who is signed in, and how the panel looks.
 
-import { when } from '../../shared/format.mjs';
+import { GOT_IN, when } from '../../shared/format.mjs';
 import { language, LANGUAGES, locale } from '../../shared/i18n.mjs';
 import { api, setSession } from '../api.js';
 import { askToRun } from '../ask.js';
@@ -10,6 +10,7 @@ import { $, button, guide, h, icon, raw, remember, remembered, swap, toast } fro
 import { macLine, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
 import { S } from '../state.js';
+import { accessSection } from './access.js';
 import { accountGuide } from './needs.js';
 import { phoneSection } from './phone.js';
 import { remoteSection } from './remote.js';
@@ -42,10 +43,11 @@ function bringUp(part, page) {
   });
 }
 
-/** `place` is the section that somebody came for: phone, remote, approval or accounts. */
+/** `place` is the section that somebody came for: access, phone, remote, approval or accounts. */
 export function settingsView([place] = []) {
   const mac = h('section', { class: 'section' });
-  const phone = phoneSection({ onPassword: () => load() });
+  const access = accessSection({ onChange: () => load() });
+  const phone = phoneSection();
   const remote = remoteSection();
   const approval = h('section', { class: 'section' });
   const devices = h('section', { class: 'section' });
@@ -62,6 +64,7 @@ export function settingsView([place] = []) {
     ai,
     approval,
     accounts,
+    access.el,
     phone.el,
     remote.el,
     devices,
@@ -197,7 +200,7 @@ export function settingsView([place] = []) {
         devices,
         h('h2', {}, "Where it's open"),
         h('div', { class: 'card list' }, sessions.map((session) =>
-          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, raw(session.device.replace(' on ', ' · '))), h('span', { class: 'sub' }, session.current ? 'this device' : `used ${when(session.seenAt)}`, session.place === 'outside' && [' · ', 'it came in from outside'])),
+          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, raw(session.device.replace(' on ', ' · '))), h('span', { class: 'sub' }, session.current ? 'this device' : `used ${when(session.seenAt)}`, session.how && [' · ', GOT_IN[session.how]], session.place === 'outside' && [' · ', 'it came in from outside'])),
             session.current
               ? button('Sign out', { kind: 'ghost', small: true, onclick: async () => {
                   await api.post('/api/logout').catch(() => {});
@@ -205,7 +208,7 @@ export function settingsView([place] = []) {
                   location.reload();
                 } })
               : button('Close', { kind: 'ghost', small: true, onclick: async () => {
-                  await api.delete(`/api/sessions/${session.id}`).catch((error) => toast(error.message));
+                  await api.delete(`/api/sessions/${session.id}`).then(() => access.hasPasskeys() && toast('Closed. If that device has a passkey, it still gets in with it: take it out too, in “How you get in”'), (error) => toast(error.message));
                   load();
                 } })),
         )),
@@ -221,7 +224,7 @@ export function settingsView([place] = []) {
   drawApproval();
   drawAccounts();
   load();
-  const wanted = { phone: phone.el, remote: remote.el, approval, accounts }[place];
+  const wanted = { access: access.el, phone: phone.el, remote: remote.el, approval, accounts }[place];
   if (wanted) bringUp(wanted, el);
   return { el, title: 'Settings', update(change) {
     if (change.type === 'agent' || change.type === 'all') drawMac();

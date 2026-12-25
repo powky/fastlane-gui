@@ -20,6 +20,7 @@ import { approvalOf, sentenceOf } from '../shared/going.mjs';
 import { written } from '../shared/i18n.mjs';
 import { changesOf, kindFor, languagesOf, languagesSaid, linesOf, LISTING, openOf, pictureIn, pictureProblems, picturesSaid, problemsIn, textProblems, tidy, troubleWith } from '../shared/listing.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
+import { enter } from './enter.mjs';
 import { jpeg, png } from './pictures.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -185,7 +186,7 @@ if (fs.existsSync(${JSON.stringify(path.join(box, 'fails'))})) { console.error('
   agent = new Agent({ config: { url: `http://127.0.0.1:${port}`, token: TOKEN, tunnel: false, language: 'en', projects: [path.join(box, 'dev')] }, base, env: { ...process.env, PATH: `${path.join(box, 'tools')}:${process.env.PATH}` }, log: () => {} });
   await agent.start();
   await until(() => agent.connected, 'the agent');
-  web = (await call('POST', '/api/enter', { json: { code: (await call('POST', '/mac/code', { token: TOKEN })).body.code } })).body.token;
+  web = await enter(`http://127.0.0.1:${port}`, TOKEN);
 });
 
 after(async () => {

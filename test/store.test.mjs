@@ -72,17 +72,23 @@ test('an app that the Mac no longer has leaves the panel, and its history stays'
   store.close();
 });
 
-test('sessions expire when they are not used, and the backup of the database opens on its own', async () => {
+test('of a session only its print is kept, with when it was used, and the backup of the database opens on its own', async () => {
   const dir = folder();
   let now = 1_000_000;
   const store = new Store(path.join(dir, 'panel.db'), { now: () => now });
-  store.addSession('secreto', 'iPhone');
-  assert.equal(store.session('secreto', 1000).device, 'iPhone');
-  assert.equal(store.session('otro', 1000), null);
+  const id = store.addSession('secreto', 'iPhone', { how: 'password' });
+  assert.deepEqual(store.session('secreto'), { id, seenAt: 1_000_000 });
+  assert.equal(store.session('otro'), null);
+  assert.equal(JSON.stringify(store.db.prepare('SELECT * FROM sessions').all()).includes('secreto'), false);
   store.setSetting('x', '1');
   await store.copyTo(path.join(dir, 'copy.db'));
+  // It isn't written at each thing that is asked, only now and then.
   now += 5000;
-  assert.equal(store.session('secreto', 1000), null);
+  store.useSession(store.session('secreto'));
+  assert.equal(store.session('secreto').seenAt, 1_000_000);
+  now += 60_000;
+  store.useSession(store.session('secreto'));
+  assert.equal(store.session('secreto').seenAt, 1_065_000);
   store.close();
   const copy = new Store(path.join(dir, 'copy.db'));
   assert.equal(copy.setting('x'), '1');

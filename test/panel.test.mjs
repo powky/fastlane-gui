@@ -15,6 +15,7 @@ import { lanesOf } from '../agent/detect.mjs';
 import { hashPassword, isOldHash } from '../server/auth.mjs';
 import { createPanel } from '../server/panel.mjs';
 import { sha256 } from '../server/store.mjs';
+import { enter, PASSWORD } from './enter.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -22,7 +23,6 @@ const TOKEN = 'mac-token-for-the-tests-0123456789';
 const box = fs.mkdtempSync(path.join(os.tmpdir(), 'fastlane-gui-'));
 const project = path.join(box, 'dev/demo');
 const base = path.join(box, 'mac');
-const PASSWORD = 'a long password for tests';
 
 let panel, server, socket, port, agent, web;
 let filesClosed = false;
@@ -119,20 +119,12 @@ after(async () => {
   fs.rmSync(box, { recursive: true, force: true });
 });
 
-test('without a session nothing shows, and the password is created signing in from the Mac', async () => {
+test('the first thing is the password, and without a session nothing shows', async () => {
+  web = await enter(url(''), TOKEN);
+  assert.equal((await call('GET', '/api/state')).status, 200);
   assert.equal((await call('GET', '/api/state', { token: null })).status, 401);
   assert.equal((await call('GET', '/api/state', { token: 'x'.repeat(43) })).status, 401);
-  assert.equal((await call('POST', '/api/login', { token: null, json: { password: PASSWORD } })).status, 409);
-  assert.equal((await call('POST', '/mac/code', { token: null })).status, 401);
-  const { code } = (await call('POST', '/mac/code', { token: TOKEN })).body;
-  web = (await call('POST', '/api/enter', { token: null, json: { code } })).body.token;
-  assert.equal((await call('POST', '/api/enter', { token: null, json: { code } })).status, 401, 'the code works once');
-  assert.equal((await call('GET', '/api/state')).status, 200);
   assert.equal((await call('POST', '/mac/code')).status, 403, "a session doesn't do what the Mac does");
-  assert.equal((await call('POST', '/api/password', { json: { next: 'corta' } })).status, 400);
-  assert.equal((await call('POST', '/api/password', { json: { next: PASSWORD } })).status, 200);
-  assert.equal((await call('POST', '/api/password', { json: { next: 'another long password' } })).status, 403, 'changing it asks for the current one');
-  assert.equal((await call('POST', '/api/login', { token: null, json: { password: PASSWORD } })).status, 200);
 });
 
 test('the page gets every piece that it asks for', async () => {
@@ -167,9 +159,13 @@ test('of the password only a print is kept, and an old one gets stronger when so
 test('who signs in with the password of before while it changes does not stay in', async () => {
   const next = 'another long password';
   const tries = Array.from({ length: 4 }, () => call('POST', '/api/login', { token: null, json: { password: PASSWORD } }));
-  assert.equal((await call('POST', '/api/password', { json: { current: PASSWORD, next } })).status, 200);
+  // The page that changes it goes on with another token.
+  const changed = await call('POST', '/api/password', { json: { current: PASSWORD, next } });
+  assert.equal(changed.status, 200);
+  web = changed.body.token;
   for (const { body } of await Promise.all(tries)) if (body.token) assert.equal((await call('GET', '/api/state', { token: body.token })).status, 401);
-  assert.equal((await call('POST', '/api/password', { json: { current: next, next: PASSWORD } })).status, 200);
+  web = (await call('POST', '/api/password', { json: { current: next, next: PASSWORD } })).body.token;
+  assert.equal((await call('GET', '/api/state')).status, 200);
 });
 
 test('the wrong password many times makes you wait', async () => {
@@ -202,7 +198,7 @@ test("another site can't use the panel", async () => {
 
 test("an address that can't be read doesn't bring the panel down", async () => {
   const get = (route) => new Promise((resolve, reject) => http.get({ port, host: '127.0.0.1', path: route }, (res) => (res.resume(), resolve(res.statusCode))).on('error', reject));
-  for (const [route, status] of [['//', 404], ['///x', 404], ['//api/state', 404], ['/%E0%A4%A', 404], ['/icons/%', 404]]) assert.equal(await get(route), status, route);
+  for (const [route, status] of [['//', 404], ['///x', 404], ['//api/state', 404], ['/%E0%A4%A', 404], ['/js/%', 404]]) assert.equal(await get(route), status, route);
   const badName = await fetch(url('/api/runs/20261223000000-aaaa/files/%E0%A4%A'), { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } });
   assert.equal(badName.status, 400);
   assert.equal((await call('GET', '/api/session', { token: null })).status, 200);
@@ -219,7 +215,8 @@ test('the app arrives with its versions and its keys, without any secret value',
   assert.doesNotMatch(JSON.stringify(body), /super-secret/);
   await until(async () => (await call('GET', '/api/state')).body.apps[0].icon, 'the icon');
   const icon = (await call('GET', '/api/state')).body.apps[0].icon;
-  assert.equal((await call('GET', icon, { token: null })).headers.get('content-type'), 'image/png');
+  assert.equal((await call('GET', icon)).headers.get('content-type'), 'image/png');
+  assert.equal((await call('GET', icon, { token: null })).status, 401, 'it is yours too');
 });
 
 test('publishing: steps, output, versions and the file it leaves', async () => {

@@ -15,6 +15,7 @@
 //   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
 //   DEMO_LAN=container as one in Docker, which is open to the network and doesn't know its own address
 //   DEMO_REMOTE=1      its way in from anywhere is open to the devices of its owner. With `public`, to anybody
+//   DEMO_START=1       nobody created the password yet: it says the link that does it
 //
 // Roast is made with Flutter, which this Mac doesn't have: installing it from the page is part of the demo.
 // The account of Roast doesn't get into Google Play any more: «Check it», in its Configure, says so.
@@ -32,7 +33,7 @@ Object.defineProperty(process, 'platform', { value: 'darwin' });
 const box = fs.mkdtempSync(path.join(os.homedir(), '.fastlane-gui-demo-'));
 process.env.HOME = box;
 const { Agent } = await import('../agent/main.mjs');
-const { hashPassword } = await import('../server/auth.mjs');
+const { hashPassword, recoveryPrint } = await import('../server/auth.mjs');
 const { createPanel } = await import('../server/panel.mjs');
 const { sha256 } = await import('../server/store.mjs');
 const { phasesOf, PhaseTracker, PRESETS, troubleIn } = await import('../shared/phases.mjs');
@@ -432,7 +433,11 @@ const open = process.env.DEMO_LAN !== '0';
 const container = process.env.DEMO_LAN === 'container';
 const panel = createPanel({ data: path.join(box, 'server'), web: path.join(ROOT, 'web'), shared: path.join(ROOT, 'shared'), reach: () => ({ lan: open, addresses: open && !container ? [`http://192.168.1.20:${PORT}`] : [], container }) });
 panel.store.setToken('mac', sha256(TOKEN));
-panel.store.setSetting('password', await hashPassword('demo demo demo'));
+if (!process.env.DEMO_START) {
+  panel.store.setSetting('password', await hashPassword('demo demo demo'));
+  panel.store.setSetting('password-at', String(Date.now() - 26 * 24 * 3600e3));
+  panel.store.setSetting('recovery', JSON.stringify({ print: recoveryPrint('DEMO0-DEMO1-DEMO2-DEMO3-DEMO4').toString('base64url'), at: Date.now() - 26 * 24 * 3600e3 }));
+}
 
 const HOUR = 3600e3;
 const past = (hours, appId, actionId, status, minutes, { version, android, ios, inputs = {}, branch = null, commit = null, output = null, summary = null, files = [] }) => {
@@ -504,7 +509,10 @@ if (process.env.DEMO_ASLEEP) {
   await agent.stop();
   while (panel.agent.online) await new Promise((resolve) => setTimeout(resolve, 200));
 }
-console.log(`The demo is at http://localhost:${PORT}, and its password is: demo demo demo`);
+if (process.env.DEMO_START) {
+  const { code } = await (await fetch(`http://127.0.0.1:${PORT}/mac/code`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })).json();
+  console.log(`The demo is at http://localhost:${PORT}, and its password is created at: http://localhost:${PORT}/#/start/${code}`);
+} else console.log(`The demo is at http://localhost:${PORT}, and its password is: demo demo demo`);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     fs.rmSync(box, { recursive: true, force: true });
