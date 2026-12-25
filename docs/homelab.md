@@ -94,14 +94,45 @@ fastlane-gui allow
 If nobody is going to open the page, or there is no systemd, as in a container or a CI runner, install it with
 `--headless` instead of `--lan`: [everything is done with commands](../README.md#only-with-commands).
 
-## Your own domain, with HTTPS
+## From anywhere
 
-The panel speaks plain HTTP. That is enough at home, but anybody on the same wifi could read it. With a reverse proxy it
-goes encrypted. Tell the panel the name you are going to use, because it doesn't answer to names it doesn't know:
+From the Mac, and it is done on the server:
 
 ```bash
-./install.sh --host releases.example.com
+fastlane-gui remote
 ```
+
+It asks how, with [Tailscale or with a domain of yours](../README.md#from-anywhere), says who will be able to knock, and
+does the rest by ssh. The port of the panel stays closed (`--local`): only the tunnel gets to it. This is what it leaves
+on the server:
+
+| | What | Where |
+| --- | --- | --- |
+| **Tailscale that is there already** | A door of its own: 443 or, if it is taken, 8443 or 10000 | `tailscale serve status` |
+| **Tailscale of the panel**, on a server that has only Docker | The container `fastlane-gui-tailscale`, and its volume with the session. It has no privileges and a network of its own: of the server it only sees a door of the panel | `docker logs fastlane-gui-tailscale` |
+| **Cloudflare** | The service `fastlane-gui-tunnel`, or a container with that name if there is no systemd | `~/.config/fastlane-gui/cloudflare` |
+
+If the panel is open to your network (`--lan`) and that server has Tailscale, your devices also get in by its address
+there, like `http://100.101.102.103:4970`, as if they were at home. Closing the way in from the page closes that one too.
+
+On Linux, Tailscale only obeys root. The first time it asks to run `sudo tailscale set --operator=$USER` there, with your
+password of the server, which goes straight to `sudo`.
+
+`fastlane-gui remote off` takes it all down, except what lets you open it again without signing in: the volume of
+Tailscale, the folder of Cloudflare, and the name in its DNS. To delete that too, `docker volume rm
+fastlane-gui-tailscale`, `rm -r ~/.config/fastlane-gui/cloudflare`, and the record and the tunnel in the page of
+Cloudflare.
+
+### A proxy of your own
+
+If you already have a reverse proxy, the panel only has to know by which name people come, because it doesn't answer to
+names it doesn't know. For a name of the Internet:
+
+```bash
+fastlane-gui remote domain releases.example.com --proxy
+```
+
+And for one of your network, like `releases.lan`: `./install.sh --host releases.lan`.
 
 [Caddy](https://caddyserver.com) needs nothing else:
 
@@ -118,6 +149,7 @@ location / {
     proxy_pass http://127.0.0.1:4970;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
     proxy_http_version 1.1;
     proxy_buffering off;
     proxy_read_timeout 1h;
@@ -125,11 +157,12 @@ location / {
 ```
 
 With the proxy on the same server you don't need `--lan`: the panel can stay closed (`--local`) and let only the proxy
-in.
+in. **`X-Forwarded-For` matters**: it is how the panel tells whoever comes from the street from your Mac, which also comes
+from that same computer. Caddy and Traefik write it by themselves.
 
-**Don't open it to the whole Internet.** Behind it there is a computer that builds and signs your apps. To get in from
-outside use a VPN like [Tailscale](https://tailscale.com) or WireGuard. With Tailscale, `tailscale serve --bg 4970` on
-the server even gives you HTTPS: put the name that it prints in `--host`.
+**Never open the port of the panel in your router.** It speaks plain HTTP, and behind it there is a computer that builds
+and signs your apps. [What there is between the street and the panel](../README.md#security) is worth a look before you
+open it to everybody.
 
 ## Building away from home
 
@@ -150,6 +183,7 @@ It tries the direct way first, and goes back to it on its own.
 | See the panel's log | `journalctl --user -u fastlane-gui` or `docker logs fastlane-gui`, on the server |
 | Keep it on without signing in to the server | `sudo loginctl enable-linger $USER`, on the server |
 | Forget the password | `fastlane-gui reset-password`, on the Mac |
+| Update the tunnel of Cloudflare, if it was downloaded from GitHub | `~/.local/bin/cloudflared update`, on the server |
 
 **Backups.** Every night the panel makes a copy of its database, in `~/.local/share/fastlane-gui/backups`, and the Mac
 keeps the last 7. To go back to one, stop the panel, delete `panel.db-wal` and `panel.db-shm`, put the copy in place as

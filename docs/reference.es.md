@@ -34,6 +34,9 @@ error, el panel dice cuál sin perder la app.
 }
 ```
 
+Con `"autoApprove": true`, lo que [les llega a todos](../README.es.md#dejar-que-tu-ia-vaya-sola) sale de esta app sin
+esperar el sí de una persona. Lo escribe `fastlane-gui auto-approve`.
+
 ### Una acción
 
 Con **`recipe`** es una de las listas para usar: `google-play`, `testflight`, `android-build`, `ios-build`,
@@ -118,6 +121,7 @@ arrancar: `fastlane-gui agent restart`.
 
 | Campo | Qué es |
 | --- | --- |
+| `remote` | La entrada desde cualquier parte que está abierta. La escribe `fastlane-gui remote`: no la cambies a mano |
 | `language` | `en` o `es`. También `fastlane-gui language es` |
 | `projects` | Las carpetas donde busca proyectos. También `fastlane-gui projects add ~/code` |
 | `server`, `jump`, `port`, `lan`, `hosts`, `docker`, `headless` | Lo que le dijiste a `install.sh` |

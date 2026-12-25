@@ -28,6 +28,11 @@ when you install it, and every command is the same with the page and without it.
    `fastlane-gui approve <id> --json` gives `facts` and `moved`, to tell the person what goes out. It ends with 3 and
    approves nothing. A job can come back to wait after the yes, when the code changed before it started, or its store
    got another version: `note` says why.
+
+   A person can let an app go without that yes: `approval` is `auto` in `actions --json`. Then **your command is the
+   yes**, so run it only for what they asked you to publish, and look first at what goes out: `git status`, `notes` and
+   `stores`. If the code or the version changes before it starts, it fails and nothing goes out: look again, and ask
+   again. Never turn that on for them, nor suggest it because something is waiting.
 4. **Don't answer for the person** what the machine asks on its screen or with `fastlane-gui allow`, and don't accept
    the licenses of the Android SDK for them.
 5. **Don't change their project to make a build pass** without telling them what and why.
@@ -60,7 +65,7 @@ when you install it, and every command is the same with the page and without it.
 | `75` | There is no connection with the panel |
 | `130` | It was cancelled |
 
-Four things are for the person, in a terminal of theirs. Ask for them, and wait:
+Six things are for the person, in a terminal of theirs. Ask for them, and wait:
 
 | What | They run |
 | --- | --- |
@@ -68,6 +73,8 @@ Four things are for the person, in a terminal of theirs. Ask for them, and wait:
 | Publishing something that reaches everyone | `fastlane-gui approve <id>` |
 | The licenses of the Android SDK | `fastlane-gui doctor --fix` |
 | Opening the page to a phone: the network and its password | `fastlane-gui phone` |
+| Opening it to the street, with Tailscale or with a domain | `fastlane-gui remote` |
+| Letting an app publish to everyone without asking them | `fastlane-gui auto-approve <app> on`. Turning it `off` is for anybody |
 
 ## Setting it up
 
@@ -219,6 +226,10 @@ no session, they open it in a terminal of theirs. You can also write them yourse
 phone` in a terminal of theirs. `fastlane-gui phone --json` tells you how it is, and in `next` what is left. In Docker,
 `--host <address>` says the address of the server.
 
+To get in from anywhere, they run `fastlane-gui remote`, which asks them how. Recommend `remote tailscale`, where only
+their devices get in. With `--public` or with a domain, anybody who finds the address sees the page where they sign in:
+say it. `fastlane-gui remote --json` tells you how it is, and `fastlane-gui remote off` closes it.
+
 ## What's new in a version
 
 The text that the store shows with a version. It belongs to the version and not to a build: once it is written, every
@@ -270,6 +281,7 @@ fastlane-gui listing my-app --export <folder>                              # the
 | Get the file | `fastlane-gui files <id> <folder>` |
 | Give an APK to the person's phone | They run `fastlane-gui files <id> --qr`. With `--json` it is the address, which works for 10 minutes |
 | Cancel it | `fastlane-gui cancel <id>` |
+| Know which apps publish to everyone without asking | `fastlane-gui auto-approve --json` |
 | Take an app out | `fastlane-gui remove my-app` |
 | Update fastlane-gui | `fastlane-gui update` |
 
@@ -328,13 +340,15 @@ test/      the tests, and a demo with made-up apps
   `DEMO_FIRST=1` is the first day, with one app and no accounts. `DEMO_LAN=0` is a panel closed to the network, and
   `DEMO_LAN=container` one in Docker. `DEMO_MOVED=1` changes the folder after something was asked,
   `DEMO_SOLD=1` is an App Store without a version to edit, and `DEMO_REVIEW=1` has versions that a store is reviewing or
-  turned down.
+  turned down. `DEMO_REMOTE=1` has its way in from outside open, and `DEMO_REMOTE=public` open to everybody.
 - **Every text people read is written in English in the code and has its Spanish in `shared/es.mjs`.** A test fails when
   one is missing; `node test/texts.mjs` lists them. The lanes say both with `say(english, spanish)`.
 - Commands, options, files and folders are named in English.
 - **What the page can do, the command can do**, and it answers with `--json`. `test/command.test.mjs` goes through it.
 - The panel can never send a command to the agent, only the name of an action. Whatever comes from the panel is checked
   again in the agent. `test/security.test.mjs` has the attacks that were tried.
+- A tunnel brings the street to loopback, which is where the Mac comes from too. `originOf` in `server/origin.mjs` is the
+  only one that says which is which: ask it, and never the address of a socket or the name in `Host`.
 - `shared/lacks.mjs` says what stops an action, and `shared/going.mjs` the sentence and the facts of what goes out. The
   page, the server and the command use the same ones.
 - `shared/outcome.mjs` says what came out of a job, and `shared/troubles.mjs` why it failed: the page and the command use

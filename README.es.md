@@ -86,8 +86,8 @@ cd fastlane-gui
 - **No empieza lo que va a fallar.** Si a tu Mac le falta un programa que esa compilación necesita, el botón lo instala.
 - **La lleva el resto del camino.** La versión que tus testers probaron pasa [a todo el
   mundo](#de-tus-testers-a-todo-el-mundo) en Google Play, o a la revisión de la App Store, sin volver a compilarla.
-  Siempre espera el sí de una persona, que antes lee su versión, su commit, lo que no tiene commit y lo que cambió desde
-  que se pidió.
+  Espera el sí de una persona, que antes lee su versión, su commit, lo que no tiene commit y lo que cambió desde que se
+  pidió.
 - **Enseña dónde está cada versión.** Qué tienen tus testers, qué está revisando Apple y qué tiene todo el mundo, en cada
   tienda. El siguiente paso es [un botón en su lugar](#de-tus-testers-a-todo-el-mundo).
 - **Redacta las novedades** de cada versión [con tus commits](#las-novedades-salen-de-tus-commits) y la IA que ya usas, y
@@ -106,7 +106,10 @@ cd fastlane-gui
 - **Guarda todo**: la salida, la versión, el commit y el archivo de cada publicación, en una base SQLite que se copia
   cada día.
 - **Aguanta los cortes.** Si se cae la red o se reinicia el panel, la compilación sigue y todo se pone al día después.
-- **Funciona sin la página.** Todo se puede hacer con comandos: tú, un script o tu IA.
+- **Funciona sin la página.** Todo se puede hacer con comandos: tú, un script o tu IA. Si quieres, [una app puede ir
+  sola](#dejar-que-tu-ia-vaya-sola), sin preguntarte.
+- **Se abre [desde cualquier parte](#desde-cualquier-parte)**, con Tailscale o con un dominio tuyo, con HTTPS y sin abrir
+  un puerto en tu router.
 - **Habla español e inglés**, en la computadora y en el teléfono.
 
 <table>
@@ -309,7 +312,7 @@ curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | ba
 ```
 
 Funciona con systemd o con Docker. **[La guía del homelab](docs/homelab.es.md)** lo tiene todo: Docker, solo Linux para
-Android, tu propio dominio con HTTPS, Tailscale, las copias de seguridad y cómo mudarlo a otro server.
+Android, un proxy tuyo, lo que cada túnel deja ahí, las copias de seguridad y cómo mudarlo a otro server.
 
 ## Los secretos que necesita
 
@@ -417,13 +420,40 @@ fastlane-gui phone off    # vuelve a entrar solo tu Mac
 
 Te pregunta antes de abrir nada. **Ajustes → Desde el teléfono** enseña el mismo código, o lo que falta todavía.
 
-- El teléfono tiene que estar en la misma red. Para entrar desde fuera, usa una VPN o [un nombre
-  tuyo](docs/homelab.es.md#tu-propio-dominio-con-https).
+- El teléfono tiene que estar en la misma red. Para entrar desde fuera de ella hay [otro
+  camino](#desde-cualquier-parte).
 - Si el panel vive en Docker y no puede saber la dirección de su server, dila una vez: `fastlane-gui phone --host
   192.168.1.20`.
 - Sin HTTPS, el navegador de un teléfono no deja que una página te avise con la pantalla apagada.
 - Junto a un APK hay un código que lo descarga en un teléfono Android. Desde una terminal: `fastlane-gui files <id> --qr`.
   Sirve 10 minutos, para quien lo tenga.
+
+## Desde cualquier parte
+
+Es opcional, y empieza cerrado. Un comando lo abre, con HTTPS y sin abrir un puerto en tu router:
+
+```bash
+fastlane-gui remote                              # cómo está, y elegir cómo
+fastlane-gui remote tailscale                    # solo tus aparatos
+fastlane-gui remote domain panel.example.com     # cualquier navegador, con un dominio tuyo
+fastlane-gui remote off                          # nadie entra ya desde fuera
+```
+
+| | Quién llega | Qué hace falta |
+| --- | --- | --- |
+| **Tailscale** | Solo tus aparatos. Es lo más seguro | [Tailscale](https://tailscale.com/download), gratis para uso personal, en tu teléfono y en la computadora del panel. Un server con Docker y sin Tailscale recibe uno propio en un contenedor |
+| **Tailscale, `--public`** | Cualquier navegador, con una dirección de Tailscale | Lo mismo, sin la app en el teléfono |
+| **Un dominio tuyo** | Cualquier navegador | El dominio en [Cloudflare](https://dash.cloudflare.com), donde basta el plan gratis. Crea un túnel, pone el nombre en su DNS y lo deja corriendo |
+| **Un dominio, `--proxy`** | Quien deje pasar tu proxy | [Caddy, nginx](docs/homelab.es.md#un-proxy-tuyo) u otro que ya tengas |
+
+Te pregunta antes de abrir nada, en la máquina donde lo corres, y te dice quién va a poder tocar la puerta. No toca lo que
+esa máquina ya dé por Tailscale, ni la cuenta de Cloudflare que ya uses ahí. Si hay algo con ese nombre en tu DNS, se
+detiene y te lo dice.
+
+**Con una dirección que cualquiera puede abrir, tu contraseña es lo único que hay de por medio.** Que sea larga, y no la
+uses para nada más. El panel hace esperar a quien falla, uno por uno y a todos juntos, y **Ajustes → Desde cualquier
+parte** la cierra al momento desde cualquier aparato: quien entró por ahí queda fuera. [Qué más hay de por
+medio](#seguridad).
 
 ## Solo con comandos
 
@@ -455,7 +485,30 @@ No hay puerto ni servicio: el comando arranca lo que necesita, y tras media hora
 funciona donde no hay systemd, como un contenedor o un runner de CI. `./install.sh --page` trae la página de vuelta.
 
 Lo que llega a todo el mundo sigue necesitando el sí de una persona, en la página o en el teclado: `fastlane-gui approve`,
-que enseña lo mismo que la página antes de preguntar.
+que enseña lo mismo que la página antes de preguntar. A menos que digas otra cosa:
+
+### Dejar que tu IA vaya sola
+
+Si quieres que tu IA publique sin esperarte, enciéndelo en esa app. Todas empiezan preguntando:
+
+```bash
+fastlane-gui auto-approve                 # cuáles van solas
+fastlane-gui auto-approve mi-app on       # lo enciende una persona, en una terminal; o `all`
+fastlane-gui auto-approve mi-app off      # vuelve a preguntarte
+```
+
+También está en **Ajustes → Lo que les llega a todos**, y en **Configurar** en cada app.
+
+- Lo que pide una IA o una terminal sale en cuanto lo pide: un lanzamiento a producción, una actualización OTA, la revisión
+  o un cambio en su ficha de la tienda.
+- Lo que sale es lo que se pidió. Si el código o la versión cambian antes de que empiece, no sale nada, y lo dice, para que
+  quien lo pidió lo mire y lo pida otra vez. En una carpeta sin git solo se puede comparar su versión.
+- Si la tienda no puede decir qué versión saldría, esa te espera a ti.
+- Lo que ya te esperaba te sigue esperando. Si lo apagas, lo que no había empezado también te espera.
+- En su página dice que nadie lo permitió, y a quien tenga el panel abierto se le avisa cuando sale.
+
+Lo que tu Mac pregunta en su propia pantalla sigue siendo cosa tuya: un comando escrito a mano, una carpeta fuera de las
+tuyas, las ramas de un servidor y las licencias del SDK de Android.
 
 Para actualizarlo todo, `fastlane-gui update`. Para quitarlo, `./install.sh --uninstall`: deja tus datos en
 `~/.fastlane-gui`.
@@ -483,11 +536,18 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
 - **Lo que se puede instalar es una lista cerrada.** El panel puede pedir Java o CocoaPods por su nombre, nunca un paquete
   que él elija, y nadie acepta por ti las licencias del SDK de Android.
 - **Empieza cerrado a la red.** Solo le responde a tu Mac, hasta que lo abras con `fastlane-gui phone` o lo instales con
-  `--lan`.
-- **Lo que llega a todo el mundo siempre necesita a una persona.** Una acción marcada para todos que se pida con un comando
-  espera tu sí, en la página o en el teclado. El sí es al código que tenías delante, o a la versión de la tienda: justo
-  antes de empezar, tu Mac vuelve a mirar, y con otro commit, otros archivos sin commit u otra versión allí, espera otro
-  sí. Solo una persona le quita esa marca a una acción. Es un freno contra descuidos, no contra quien ya controle tu Mac.
+  `--lan`. La entrada [desde cualquier parte](#desde-cualquier-parte) es otra, y la abre una persona en su teclado.
+- **Quien llega desde fuera nunca es la Mac.** Ni siquiera con su token: es alguien que tiene que entrar con la contraseña.
+  El panel solo le contesta al nombre que tú le diste, solo con HTTPS, y les pide a los buscadores que no lo listen.
+- **Cerrado es cerrado.** Lo primero que deja de contestar es el panel, le pase lo que le pase al túnel, y quien estaba
+  dentro queda fuera, con lo que estuviera bajando. Si el túnel no se puede quitar, lo dice en vez de darlo por hecho.
+- **Adivinar la contraseña desde fuera no lleva a ninguna parte.** Cinco malas hacen esperar a una dirección, el doble cada
+  vez, y cincuenta hacen esperar a todos los de fuera. La Mac y tu red siguen entrando, y también quien ya estaba dentro.
+- **Lo que llega a todo el mundo necesita a una persona, a menos que digas otra cosa.** Una acción marcada para todos que se
+  pida con un comando espera tu sí, en la página o en el teclado. El sí es al código que tenías delante, o a la versión de
+  la tienda: justo antes de empezar, tu Mac vuelve a mirar, y con otro commit, otros archivos sin commit u otra versión
+  allí, espera otro sí. Solo una persona le quita esa marca a una acción, o deja que [una app vaya
+  sola](#dejar-que-tu-ia-vaya-sola). Es un freno contra descuidos, no contra quien ya controle tu Mac.
 - **La Mac se conecta de adentro hacia afuera**, por ssh, y no abre ningún puerto a la red. El agente y el comando hablan
   con el panel por un archivo que solo tú puedes abrir.
 - **Las sesiones** van en un encabezado y no en una cookie, porque las cookies se comparten entre todos los puertos de una
@@ -496,8 +556,10 @@ Un panel que lanza comandos en tu Mac merece cuidado. Así está hecho:
 Lo que tienes que saber:
 
 - **En tu red va sin HTTPS.** Entre la Mac y el server todo va por ssh, pero lo que abre el teléfono viaja sin cifrar por
-  el wifi, a menos que le pongas delante [un proxy inverso](docs/homelab.es.md#tu-propio-dominio-con-https). **No lo abras
-  a Internet:** para entrar desde fuera usa una VPN.
+  el wifi. La entrada [desde cualquier parte](#desde-cualquier-parte) va con HTTPS, también en casa.
+- **Hay una sola contraseña, y sin segundo paso.** Quien la tenga puede hacer desde fuera lo que tú haces en la página, como
+  publicar una app que ya está ahí. Si eso es demasiado para una contraseña, usa Tailscale sin `--public`, donde a la puerta
+  solo llegas tú. **Nunca abras el puerto del panel en tu router.**
 - **El server es de confianza.** Quien pueda correr programas ahí con tu usuario puede lanzar las acciones que ya existen,
   aunque no inventar otras ni leer tus llaves.
 - **Si compartes tu Mac con otras cuentas**, una de ellas podría ocupar el puerto del panel mientras está apagado y
@@ -555,6 +617,11 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
   etiquetadas: encontró el commit de cada versión que tenía la gente.
 - **La página** en Chrome, desde 320px de ancho hasta una computadora, con el dedo y con el teclado, y sus pantallas
   principales en Safari en un iPhone simulado.
+- **La entrada desde cualquier parte**, con un navegador que llegó con HTTPS a través de un Caddy de verdad: entrar, ver una
+  compilación línea por línea y cerrarla. El comando de Tailscale corrió contra el de verdad, en una red privada sin la
+  cuenta de nadie: lo puso en un contenedor, la abrió y la cerró, y otro aparato de esa red no llegó a nada más del server.
+  Sus certificados, `--public` y todo lo de Cloudflare corrieron contra unos de mentira, hechos con su documentación y su
+  código.
 - Las pruebas pasan en Linux y en macOS, con Node 24 y 26.
 
 **Sin probar todavía con algo real:**
@@ -564,6 +631,7 @@ no se puede romper, y [AGENTS.md](AGENTS.md#working-on-the-code) tiene las regla
 - TestFlight y el IPA firmado, que piden una cuenta de Apple de pago.
 - Llevar una versión a todo el mundo, cambiar su ficha en la tienda, y dónde está cada versión. El fastlane de verdad
   corrió contra tiendas imitadas con la documentación de Google y de Apple.
+- Abrir el panel con una cuenta de Tailscale o con un dominio de verdad en Cloudflare. Si lo haces, cuéntame cómo te fue.
 - Una IA explicando un fallo, y el código de un APK con un teléfono de verdad.
 - Kotlin Multiplatform, Tuist y Carthage, que sí reconoce.
 - Instalar el SDK de Android con `doctor --fix`.

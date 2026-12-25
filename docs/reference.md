@@ -34,6 +34,9 @@ save it, and if it has a mistake, the panel says which one without losing the ap
 }
 ```
 
+With `"autoApprove": true`, what [reaches everyone](../README.md#letting-your-ai-go-alone) goes out of this app without
+waiting for the yes of a person. `fastlane-gui auto-approve` writes it.
+
 ### An action
 
 With **`recipe`** it is one of the ready-made ones: `google-play`, `testflight`, `android-build`, `ios-build`,
@@ -117,6 +120,7 @@ starts: `fastlane-gui agent restart`.
 
 | Field | What it is |
 | --- | --- |
+| `remote` | The way in from anywhere that is open. `fastlane-gui remote` writes it: don't change it by hand |
 | `language` | `en` or `es`. Also `fastlane-gui language es` |
 | `projects` | The folders where it looks for projects. Also `fastlane-gui projects add ~/code` |
 | `server`, `jump`, `port`, `lan`, `hosts`, `docker`, `headless` | What you told `install.sh` |

@@ -86,8 +86,8 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 - **Doesn't start what would fail.** When your Mac lacks a program that a build needs, the button installs it instead.
 - **Takes it the rest of the way.** The version that your testers tried goes [to
   everyone](#from-your-testers-to-everyone) on Google Play, or to the review of the App Store, without building it again.
-  It always waits for the yes of a person, who first reads its version, its commit, what is in no commit, and what changed
-  since it was asked.
+  It waits for the yes of a person, who first reads its version, its commit, what is in no commit, and what changed since
+  it was asked.
 - **Shows where each version is.** What your testers have, what Apple is reviewing and what everybody has, in each store.
   The next step is [a button in its place](#from-your-testers-to-everyone).
 - **Writes what's new** in each version [from your commits](#whats-new-written-from-your-commits), with the AI that you
@@ -108,7 +108,10 @@ configuration in `~/.fastlane-gui`, and a background service that macOS or syste
 - **Keeps everything**: the output, the version, the commit and the file of each release, in a SQLite database that is
   backed up every day.
 - **Survives cuts.** If the network falls or the panel restarts, the build goes on and everything catches up later.
-- **Works without the page.** Everything can be done with commands, by you, by a script or by your AI.
+- **Works without the page.** Everything can be done with commands, by you, by a script or by your AI. If you want, [an
+  app can go alone](#letting-your-ai-go-alone), without asking you.
+- **Opens [from anywhere](#from-anywhere)**, with Tailscale or with a domain of yours, with HTTPS and without opening a
+  port in your router.
 - **Speaks English and Spanish**, on a computer and on a phone.
 
 <table>
@@ -312,7 +315,7 @@ curl -fsSL https://raw.githubusercontent.com/powky/fastlane-gui/main/get.sh | ba
 ```
 
 It works with systemd or with Docker. **[The homelab guide](docs/homelab.md)** has all of it: Docker, only Linux for
-Android, your own domain with HTTPS, Tailscale, backups and moving to another server.
+Android, a proxy of your own, what each tunnel leaves there, backups and moving to another server.
 
 ## The secrets it needs
 
@@ -418,13 +421,39 @@ fastlane-gui phone off    # only your Mac gets in again
 
 It asks you before opening anything. **Settings → From your phone** shows the same code, or what is still missing.
 
-- The phone has to be on the same network. To get in from outside, use a VPN or [a name of your
-  own](docs/homelab.md#your-own-domain-with-https).
+- The phone has to be on the same network. To get in from outside of it, there is [another way](#from-anywhere).
 - If the panel lives in Docker and can't find out the address of its server, say it once: `fastlane-gui phone --host
   192.168.1.20`.
 - Without HTTPS, the browser of a phone doesn't let a page tell you anything with the screen off.
 - Next to an APK there is a code that downloads it on an Android phone. From a terminal: `fastlane-gui files <id> --qr`.
   It works for 10 minutes, for whoever has it.
+
+## From anywhere
+
+It is optional, and it starts closed. One command opens it, with HTTPS and without opening a port in your router:
+
+```bash
+fastlane-gui remote                              # how it is, and choosing how
+fastlane-gui remote tailscale                    # only your devices
+fastlane-gui remote domain panel.example.com     # any browser, with a domain of yours
+fastlane-gui remote off                          # nobody gets in from outside any more
+```
+
+| | Who gets there | What it takes |
+| --- | --- | --- |
+| **Tailscale** | Only your devices. It is the safest | [Tailscale](https://tailscale.com/download), free for personal use, on your phone and on the computer of the panel. A server with Docker and without Tailscale gets one of its own in a container |
+| **Tailscale, `--public`** | Any browser, with an address of Tailscale | The same, without the app on the phone |
+| **A domain of yours** | Any browser | The domain in [Cloudflare](https://dash.cloudflare.com), where the free plan is enough. It makes a tunnel, puts the name in its DNS, and leaves it running |
+| **A domain, `--proxy`** | Whoever your proxy lets through | [Caddy, nginx](docs/homelab.md#a-proxy-of-your-own) or another one that you already have |
+
+It asks you before it opens anything, on the machine where you run it, and it says who will be able to knock. It doesn't
+touch what that machine already has by Tailscale, nor the account of Cloudflare that you may already use there. If there
+is something with that name in your DNS, it stops and tells you.
+
+**With an address that anybody can open, your password is all that there is in between.** Make it long, and don't use it
+for anything else. The panel makes whoever fails wait, one by one and all of them together, and **Settings → From
+anywhere** closes it at once from any device: whoever got in by there is out. [What else there is in
+between](#security).
 
 ## Only with commands
 
@@ -456,7 +485,30 @@ There is no port and no service: the command starts what it needs, and after hal
 also works where there is no systemd, like a container or a CI runner. `./install.sh --page` brings the page back.
 
 What reaches everyone still needs the yes of a person, in the page or at the keyboard: `fastlane-gui approve`, which shows
-the same as the page before asking.
+the same as the page before asking. Unless you say otherwise:
+
+### Letting your AI go alone
+
+If you want your AI to publish without waiting for you, turn it on for that app. Each one starts asking:
+
+```bash
+fastlane-gui auto-approve                 # which ones go alone
+fastlane-gui auto-approve my-app on       # a person turns it on, in a terminal; or `all`
+fastlane-gui auto-approve my-app off      # it asks you again
+```
+
+It is also in **Settings → What reaches everyone**, and in **Configure** in each app.
+
+- What an AI or a terminal asks for goes out as soon as it is asked: a release to production, an update over the air, the
+  review, or a change in its page in the store.
+- What goes out is what was asked for. If the code or the version changes before it starts, nothing goes out, and it says
+  so, for whoever asked to look at it and ask again. In a folder without git, only its version can be compared.
+- If the store can't say which version would go out, that one waits for you.
+- What was already waiting for you goes on waiting. If you turn it off, what hadn't started waits for you too.
+- In its page it says that nobody allowed it, and whoever has the panel open is told when it leaves.
+
+What your Mac asks on its own screen still needs you: a command written by hand, a folder outside of yours, the branches
+of a server, and the licenses of the Android SDK.
 
 To update everything, `fastlane-gui update`. To remove it, `./install.sh --uninstall`: it leaves your data in
 `~/.fastlane-gui`.
@@ -483,12 +535,18 @@ A panel that launches commands on your Mac deserves care. This is how it is made
 - **Installing programs is a closed list.** The panel can ask for Java or CocoaPods by name, never for a package of its
   choosing, and nobody accepts the licenses of the Android SDK for you.
 - **It starts closed to the network.** It only answers to your Mac until you open it with `fastlane-gui phone`, or install
-  it with `--lan`.
-- **What reaches everyone always needs a person.** An action marked for everyone and asked from a command waits for your
-  yes, in the page or at the keyboard. The yes is to the code that you had in front, or to the version of the store: right
-  before it starts your Mac looks again, and with another commit, other files without one, or another version there, it
-  waits for another yes. Only a person takes that mark away from an action. It is a brake against slips, not against
-  whoever already controls your Mac.
+  it with `--lan`. The way [from anywhere](#from-anywhere) is another one, and is opened by a person at the keyboard.
+- **Who comes from outside is never the Mac.** Not even with its token: they are somebody who has to sign in. The panel
+  only answers to the name that you gave it, only with HTTPS, and asks search engines not to list it.
+- **Closed is closed.** The panel stops answering first, whatever happens to the tunnel, and whoever was in is out, with
+  what they were downloading. If the tunnel can't be taken down, it says so instead of telling you that it is done.
+- **Guessing the password from outside gets nowhere.** Five wrong ones make an address wait, twice as long each time, and
+  fifty make everybody outside wait. The Mac and your network go on getting in, and so does whoever was in already.
+- **What reaches everyone needs a person, unless you say otherwise.** An action marked for everyone and asked from a
+  command waits for your yes, in the page or at the keyboard. The yes is to the code that you had in front, or to the
+  version of the store: right before it starts your Mac looks again, and with another commit, other files without one, or
+  another version there, it waits for another yes. Only a person takes that mark away from an action, or lets [an app go
+  alone](#letting-your-ai-go-alone). It is a brake against slips, not against whoever already controls your Mac.
 - **The Mac connects from the inside out**, by ssh, and opens no port to the network. The agent and the command talk to
   the panel through a file that only you can open.
 - **Sessions** go in a header and not in a cookie, because cookies are shared between all the ports of an address. They
@@ -497,8 +555,10 @@ A panel that launches commands on your Mac deserves care. This is how it is made
 What you have to know:
 
 - **On your network it goes without HTTPS.** Between the Mac and the server everything goes by ssh, but what your phone
-  opens travels unencrypted over the wifi, unless you put [a reverse proxy](docs/homelab.md#your-own-domain-with-https)
-  in front. **Don't open it to the Internet:** to get in from outside use a VPN.
+  opens travels unencrypted over the wifi. The way [from anywhere](#from-anywhere) goes with HTTPS, at home too.
+- **There is one password, and no second step.** Whoever has it can do from outside what you can do from the page, like
+  publishing an app that is already there. If that is too much for a password, use Tailscale without `--public`, where
+  nobody but you gets to the door. **Never open the port of the panel in your router.**
 - **The server is trusted.** Whoever can run programs there with your user can launch the actions that already exist, but
   not make up others or read your keys.
 - **If you share your Mac with other accounts**, one of them could take the port of the panel while it is off and show you
@@ -557,6 +617,10 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
   it found the commit of each version that people had.
 - **The page** in Chrome, from 320px wide to a desktop, with a finger and with the keyboard, and its main screens in Safari
   on a simulated iPhone.
+- **The way in from anywhere**, with a browser that came by HTTPS through a real Caddy: signing in, a build line by line,
+  and closing it. The command for Tailscale ran against the real one, in a private network without anybody's account: it
+  put it in a container, opened it and closed it, and another device of that network got to nothing else of the server.
+  Its certificates, `--public` and all of Cloudflare ran against pretend ones, made from their documentation and code.
 - The tests pass on Linux and macOS, with Node 24 and 26.
 
 **Not tried yet with a real one:**
@@ -566,6 +630,7 @@ for and what it can't break, and [AGENTS.md](AGENTS.md#working-on-the-code) has 
 - TestFlight and the signed IPA, which need a paid Apple account.
 - Taking a version to everyone, changing its page in the store, and where each version is. The real fastlane ran against
   stores that were imitated from the documentation of Google and Apple.
+- Opening the panel with an account of Tailscale, or with a real domain in Cloudflare. If you do it, tell me how it went.
 - An AI explaining a failure, and the code of an APK with a real phone.
 - Kotlin Multiplatform, Tuist and Carthage, which it recognizes.
 - Installing the Android SDK with `doctor --fix`.
