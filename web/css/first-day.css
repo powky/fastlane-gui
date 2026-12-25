@@ -36,6 +36,18 @@
 .folds .how > p { max-width: 68ch; }
 .folds ul { display: flex; flex-direction: column; gap: 6px; max-width: 68ch; padding-left: 18px; }
 
+/* From anywhere: who gets in goes first, because it is what somebody decides by. */
+.one-way { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.one-way > p { max-width: 68ch; }
+.one-way .few-steps { gap: 12px; }
+.one-way .few-steps a { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.one-way .few-steps input { display: block; max-width: 340px; margin: 6px 0 2px; }
+@media (hover: hover) { .one-way .few-steps a:hover { text-decoration-color: currentColor; } }
+.said.good .ic { color: var(--good); }
+.said.mind .ic { color: var(--wait); }
+.one-way .how > :not(summary) { margin: 6px 0 10px; }
+.one-way .how .copy-line { width: fit-content; }
+
 /* Something to take somewhere else as it is. */
 .copy-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; max-width: 100%; padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--fill); }
 .copy-line code { min-width: 0; font-size: 0.8125rem; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
@@ -99,6 +111,7 @@
 .last .buttons { margin-left: auto; }
 
 @media (max-width: 780px) {
+  .one-way .few-steps input { max-width: none; }
   .ways-in > li { padding: 14px; gap: 12px; }
   .way-in { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .way-about { width: 100%; }

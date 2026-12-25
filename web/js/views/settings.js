@@ -1,5 +1,5 @@
-// The Mac that builds, the AI that writes, the store accounts, getting in from a phone, who is signed in, and how the
-// panel looks.
+// The Mac that builds, the AI that writes, what reaches everyone, the store accounts, getting in from a phone or from
+// anywhere, who is signed in, and how the panel looks.
 
 import { when } from '../../shared/format.mjs';
 import { language, LANGUAGES, locale } from '../../shared/i18n.mjs';
@@ -12,6 +12,7 @@ import { openDialog } from '../sheet.js';
 import { S } from '../state.js';
 import { accountGuide } from './needs.js';
 import { phoneSection } from './phone.js';
+import { remoteSection } from './remote.js';
 
 export function applyTheme(theme = remembered('theme', 'system')) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
@@ -41,10 +42,11 @@ function bringUp(part, page) {
   });
 }
 
-/** `place` is the section that somebody came for: phone, approval or accounts. */
+/** `place` is the section that somebody came for: phone, remote, approval or accounts. */
 export function settingsView([place] = []) {
   const mac = h('section', { class: 'section' });
   const phone = phoneSection({ onPassword: () => load() });
+  const remote = remoteSection();
   const approval = h('section', { class: 'section' });
   const devices = h('section', { class: 'section' });
   const accounts = h('section', { class: 'section' });
@@ -61,6 +63,7 @@ export function settingsView([place] = []) {
     approval,
     accounts,
     phone.el,
+    remote.el,
     devices,
     h('section', { class: 'section' }, h('h2', {}, 'Appearance'), h('div', { class: 'card form' },
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Theme'), segmented([{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], remembered('theme', 'system'), (theme) => {
@@ -194,7 +197,7 @@ export function settingsView([place] = []) {
         devices,
         h('h2', {}, "Where it's open"),
         h('div', { class: 'card list' }, sessions.map((session) =>
-          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, raw(session.device.replace(' on ', ' · '))), h('span', { class: 'sub' }, session.current ? 'this device' : `used ${when(session.seenAt)}`)),
+          h('div', { class: 'row' }, h('span', { class: 'main' }, h('span', { class: 'strong' }, raw(session.device.replace(' on ', ' · '))), h('span', { class: 'sub' }, session.current ? 'this device' : `used ${when(session.seenAt)}`, session.place === 'outside' && [' · ', 'it came in from outside'])),
             session.current
               ? button('Sign out', { kind: 'ghost', small: true, onclick: async () => {
                   await api.post('/api/logout').catch(() => {});
@@ -215,17 +218,18 @@ export function settingsView([place] = []) {
   drawMac();
   drawTools();
   drawAi();
+  drawApproval();
   drawAccounts();
   load();
-  const wanted = { phone: phone.el, approval, accounts }[place];
+  const wanted = { phone: phone.el, remote: remote.el, approval, accounts }[place];
   if (wanted) bringUp(wanted, el);
   return { el, title: 'Settings', update(change) {
     if (change.type === 'agent' || change.type === 'all') drawMac();
     // It was opened to the network, somebody got in, or the password is another one: said here at once.
-    if (change.type === 'door' || change.type === 'all') phone.draw();
+    if (change.type === 'door' || change.type === 'all') [phone, remote].forEach((one) => one.draw());
     if (change.type === 'door') load();
     if (change.type === 'accounts' && !adding) drawAccounts();
     if (change.type === 'ai' || change.type === 'all') drawAi();
-    if (['app', 'apps', 'all'].includes(change.type)) drawTools();
+    if (['app', 'apps', 'all'].includes(change.type)) [drawTools, drawApproval].forEach((draw) => draw());
   } };
 }

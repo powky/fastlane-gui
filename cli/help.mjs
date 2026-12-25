@@ -97,6 +97,10 @@ The page
   fastlane-gui phone                    open it from a phone: it opens it to your network, asks for a password, and shows a code
         phone off                         only this machine gets in again
         --host <address>                  its address, when it can't be found out: a server with Docker, or a name of yours
+  fastlane-gui remote                   get in from anywhere, with HTTPS: how it is, and choosing how
+        remote tailscale                  only your devices, with the Tailscale app; --public, any browser
+        remote domain <name>              with a domain of yours in Cloudflare; --proxy if you have a proxy already
+        remote off                        close it, and take its tunnel down
   fastlane-gui password                 the password to sign in from other devices; reset-password removes it
   fastlane-gui devices [close <id>|all] who is signed in
 
@@ -206,6 +210,10 @@ La página
   fastlane-gui phone                    abrirla desde el teléfono: la abre a tu red, pide una contraseña y enseña un código
         phone off                         vuelve a entrar solo esta máquina
         --host <dirección>                su dirección, cuando no se puede saber: un server con Docker, o un nombre tuyo
+  fastlane-gui remote                   entrar desde cualquier parte, con HTTPS: cómo está, y elegir cómo
+        remote tailscale                  solo tus aparatos, con la app de Tailscale; --public, cualquier navegador
+        remote domain <nombre>            con un dominio tuyo en Cloudflare; --proxy si ya tienes un proxy
+        remote off                        la cierra y quita su túnel
   fastlane-gui password                 la contraseña para entrar desde otros aparatos; reset-password la quita
   fastlane-gui devices [close <id>|all] quién está dentro
 

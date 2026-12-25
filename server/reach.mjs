@@ -8,7 +8,8 @@ const AT_HOME = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 const ONLY_HERE = /^(127\.|::1$|\[::1\]$|([\w-]+\.)*localhost$)/;
 const NUMBERS = /^\d{1,3}(\.\d{1,3}){3}$/;
 /** Names that only exist inside of a network. Nobody gives a certificate for one of these. */
-const IN_HOUSE = /^[\w-]+$|\.(local|lan|home|internal|localdomain|home\.arpa)$/;
+const IN_HOUSE = /^[\w-]+$|\.(local|lan|home|internal|localdomain|localhost|home\.arpa)$/;
+export const isInHouse = (name) => NUMBERS.test(name) || IN_HOUSE.test(name);
 
 /** «http://192.168.1.20:4970»…, the ones of a home network first. */
 export function addressesOf(port, interfaces = os.networkInterfaces()) {
@@ -17,7 +18,7 @@ export function addressesOf(port, interfaces = os.networkInterfaces()) {
 }
 
 /** A name of the Internet has a reverse proxy in front, which is what `--host` is for: people get in by its door. */
-const addressOf = (name, port) => (NUMBERS.test(name) || IN_HOUSE.test(name) ? `http://${name}:${port}` : `https://${name}`);
+const addressOf = (name, port) => (isInHouse(name) ? `http://${name}:${port}` : `https://${name}`);
 
 /**
  * What is known from here: { lan, addresses, container }, with the addresses that somebody gave it first. `host` is where

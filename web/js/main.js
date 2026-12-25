@@ -162,6 +162,7 @@ async function enter() {
     }
     view.update?.(change);
     if (change.type === 'run') announce(change);
+    if (change.type === 'door' && change.came) toast(`${change.came.replace(' on ', ' · ')} signed in from outside`);
     if (change.type !== 'phases') drawShell();
   });
   connect();

@@ -67,7 +67,15 @@ export class LoginCodes {
   }
 }
 
-/** After five wrong tries an address waits a minute, and twice as long with each one after that, up to an hour. */
+/** How many wrong tries go by before an address has to wait. */
+const FREE = 5;
+/** All of the ones that come from outside count together too: whoever has a thousand addresses doesn't get a thousand times more. */
+export const STREET = 'everybody';
+/** The same for the ones that a proxy says that are at home. In some containers anybody of the network can say that they are one. */
+export const HOUSE = 'household';
+const FREE_TOGETHER = 50;
+
+/** After some wrong tries an address waits a minute, and twice as long with each one after that, up to an hour. */
 export class Attempts {
   constructor(now = Date.now) {
     this.now = now;
@@ -86,10 +94,13 @@ export class Attempts {
   }
 
   fail(address) {
-    if (this.failed.size > 5000) this.failed.clear();
     const count = (this.failed.get(address)?.count ?? 0) + 1;
-    const pause = count < 5 ? 0 : Math.min(3600e3, 60e3 * 2 ** (count - 5));
+    const free = [STREET, HOUSE].includes(address) ? FREE_TOGETHER : FREE;
+    const pause = count < free ? 0 : Math.min(3600e3, 60e3 * 2 ** (count - free));
+    // The ones that have been quiet for the longest go first when there are too many. Forgetting them all would let everybody start over.
+    this.failed.delete(address);
     this.failed.set(address, { count, last: this.now(), until: this.now() + pause });
+    if (this.failed.size > 5000) this.failed.delete(this.failed.keys().next().value);
   }
 
   succeed(address) {

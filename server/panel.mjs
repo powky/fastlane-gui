@@ -2,7 +2,8 @@
 //
 // The Mac always connects from its side, through an ssh tunnel, and only from there can it use /agent and /mac: those
 // routes ask for its token and for a loopback connection. People use /api with a session from their password (or from
-// `fastlane-gui open`), sent in a header: there are no cookies, so no other site can act with it.
+// `fastlane-gui open`), sent in a header: there are no cookies, so no other site can act with it. What comes from outside,
+// through a tunnel or a proxy, is only ever somebody with a session (origin.mjs).
 // The panel asks the Mac for actions by name. The commands are on the Mac (shared/definition.mjs).
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -20,9 +21,12 @@ import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { isBrake } from '../shared/recipes.mjs';
 import { inputsNow, isStep, talksTo, whatGoes } from '../shared/stores.mjs';
 import { MOVED } from '../shared/troubles.mjs';
-import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
-import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
+import { Attempts, checkPassword, deviceName, hashPassword, HOUSE, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE, STREET } from './auth.mjs';
+import { HttpError, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
+import { originOf } from './origin.mjs';
+import { isInHouse } from './reach.mjs';
+import { remoteFrom } from './remote.mjs';
 import { Store } from './store.mjs';
 import { StoreAnswers } from './stores.mjs';
 
@@ -40,6 +44,10 @@ const SLOW = 120_000;
 const WRITING = 175_000;
 /** What the Mac said last can be a minute old. One that doesn't say it again in this time is like one that is offline. */
 const FRESH = 10_000;
+/** Each password that is checked takes 32MB and a while of a processor: from outside, only a couple at a time. */
+const MOST_CHECKING = 2;
+/** And the ones of nobody known that are halfway: with more, they would take all the places of the door from who is at home. */
+const MOST_STRANGERS = 60;
 const PLATFORMS = ['android', 'ios', 'both'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -48,6 +56,7 @@ const PAGE_HEADERS = {
   'Content-Security-Policy':
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow',
   'Cache-Control': 'no-cache',
 };
 const SHARED = new Set(['addons.mjs', 'definition.mjs', 'es.mjs', 'format.mjs', 'going.mjs', 'i18n.mjs', 'lacks.mjs', 'listing.mjs', 'notes.mjs', 'outcome.mjs', 'phases.mjs', 'qr.mjs', 'recipes.mjs', 'steps.mjs', 'stores.mjs', 'tasks.mjs', 'troubles.mjs']);
@@ -130,10 +139,10 @@ class AgentLink {
 
 /**
  * `hosts` are names of your own for the panel, for when it sits behind a reverse proxy. `reach` says whether it answers to
- * other devices of the network, and at which addresses: { lan, addresses, container }. See reach.mjs. `moment` is how long
- * after publishing something its store is asked, in ms.
+ * other devices of the network, and at which addresses: { lan, addresses, container }. See reach.mjs. `gateway` is where the
+ * tunnels of its server come from, in a container. `moment` is how long after publishing something its store is asked, in ms.
  */
-export function createPanel({ data, web, shared, hosts = [], reach = () => ({ lan: false, addresses: [] }), now = Date.now, moment, log = (line) => console.error(line) }) {
+export function createPanel({ data, web, shared, hosts = [], reach = () => ({ lan: false, addresses: [] }), gateway = null, now = Date.now, moment, log = (line) => console.error(line) }) {
   const files = path.join(data, 'artifacts');
   const backups = path.join(data, 'backups');
   for (const dir of [files, backups]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -147,6 +156,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   const browsers = new Streams();
   const macs = new Streams();
   const tickets = new Map();
+  /** What is being downloaded, and the session of who does it. */
+  const downloads = new Map();
   const agent = new AgentLink(() => browsers.send({ type: 'agent', agent: agent.view() }));
   const lastSeen = store.setting('agent');
   if (lastSeen) Object.assign(agent, JSON.parse(lastSeen));
@@ -238,7 +249,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     active: store.active(),
     recent: store.history({ limit: 30 }),
     hasPassword: store.setting('password') !== null,
-    reach: reach(),
+    reach: reachNow(),
   });
 
   function announceApp(id) {
@@ -567,8 +578,45 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
   }
 
-  /** The password, or who is in, changed: Settings says how to get in from a phone, and it has to be true at once. */
-  const tellDoor = () => browsers.send({ type: 'door', hasPassword: store.setting('password') !== null, reach: reach() });
+  // ── the way in from outside ───────────────────────────────────────────────
+
+  /** { kind, address, name, public, at, closed }, as the command said it last, or null when it never was opened. */
+  let remote = JSON.parse(store.setting('remote') ?? 'null');
+  /** When somebody came by it for the last time, which is how the page knows that it works. */
+  let cameAt = null;
+
+  function setRemote(next) {
+    remote = next;
+    cameAt = null;
+    if (next) store.setSetting('remote', JSON.stringify(next));
+    else store.dropSetting('remote');
+    tellDoor();
+  }
+
+  function came() {
+    const before = cameAt;
+    cameAt = now();
+    if (before === null || cameAt - before > 60_000) tellDoor();
+  }
+
+  /** How people get here: by the network, and from outside. */
+  const reachNow = () => ({ ...reach(), ...(remote ? { remote: { kind: remote.kind, address: remote.address, public: remote.public, at: remote.at, closed: remote.closed === true, seenAt: cameAt } } : {}) });
+
+  /**
+   * It stops answering by that name at once, and whoever got in by it is out. The tunnel is on another program, that only the
+   * command can take down: from here it goes nowhere.
+   */
+  function closeRemote() {
+    if (!remote || remote.closed) return { ok: true };
+    setRemote({ ...remote, closed: true });
+    return closeSessions(() => store.dropSessionsFrom('outside'));
+  }
+
+  /**
+   * The password, or who is in, changed: Settings says how to get in from a phone, and it has to be true at once. `came` is a
+   * device that just signed in from outside: whoever has the page open knows it at that moment, and can close the way.
+   */
+  const tellDoor = (came = null) => browsers.send({ type: 'door', hasPassword: store.setting('password') !== null, reach: reachNow(), ...(came ? { came } : {}) });
 
   async function setPassword(next) {
     if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new HttpError(400, `Use at least ${MIN_PASSWORD} characters`);
@@ -763,26 +811,37 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
   /** [method, path, who, handler]. who: anyone, user (a session or the Mac), web (a session) or mac. */
   const routes = [
     ['GET', '/api/session', 'anyone', ({ who }) => ({ ok: who !== null, hasPassword: store.setting('password') !== null })],
-    ['POST', '/api/login', 'anyone', async ({ req }) => {
+    ['POST', '/api/login', 'anyone', async ({ req, from: { passed, outside, address } }) => {
       const stored = store.setting('password');
       if (!stored) throw new HttpError(409, 'There is no password yet. Create it from your Mac with: fastlane-gui open');
-      const { password } = await readJson(req, 4096);
-      const address = req.socket.remoteAddress ?? '';
+      // A password is a few letters: whoever takes longer to send it only wants the place.
+      const { password } = await readJson(req, 4096, 10_000);
       const wait = attempts.wait(address);
       if (wait) throw new HttpError(429, tooMany(wait));
+      // Of the ones that something else brings, their address is only what that says: together they have a limit too.
+      const together = outside ? STREET : passed ? HOUSE : null;
+      const all = together ? attempts.wait(together) : 0;
+      if (all) throw new HttpError(429, outside ? `Too many wrong tries from outside: wait ${howLong(all)}. At home, or on the Mac, you can get in now` : tooMany(all));
+      if (outside && checking >= MOST_CHECKING) throw new HttpError(429, 'Others are signing in right now: try again in a moment');
       // Counted before checking it: many guesses sent at once don't get past the limit.
       attempts.fail(address);
-      if (typeof password !== 'string' || password.length > 200 || !(await checkPassword(password, stored))) throw new HttpError(401, "That isn't the password");
+      if (typeof password !== 'string' || password.length > 200 || !(await isRight(password, stored, outside))) {
+        if (together) attempts.fail(together);
+        throw new HttpError(401, "That isn't the password");
+      }
       const again = isOldHash(stored) ? await hashPassword(password) : null;
       // Checking it takes a moment, and in that moment it could be changed: the old one no longer opens anything.
       if (store.setting('password') !== stored) throw new HttpError(401, "That isn't the password");
       if (again) store.setSetting('password', again);
       attempts.succeed(address);
-      const session = openSession(req);
-      tellDoor();
+      // The way in that they came by can have been closed in that moment too.
+      comesFrom(req);
+      const session = openSession(req, outside);
+      tellDoor(outside ? deviceName(req.headers['user-agent']) : null);
       return session;
     }],
-    ['POST', '/api/enter', 'anyone', async ({ req }) => {
+    ['POST', '/api/enter', 'anyone', async ({ req, from }) => {
+      if (from.passed && from.outside) throw new HttpError(403, 'That link only works on the computer that it was opened on');
       const { code } = await readJson(req, 4096);
       if (typeof code !== 'string' || !codes.use(code)) throw new HttpError(401, 'That link was already used or expired. Open another one with: fastlane-gui open');
       return openSession(req);
@@ -802,8 +861,9 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       await setPassword(next);
       return closeSessions(() => store.dropOtherSessions(who.session));
     }],
-    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies(), reach: reach() })],
+    ['GET', '/api/sessions', 'user', ({ who }) => ({ sessions: store.sessions().map((s) => ({ ...s, current: s.id === who.session })), backups: copies(), reach: reachNow() })],
     ['DELETE', '/api/sessions/(\\d+)', 'user', ({ params: [id] }) => closeSessions(() => store.dropSession(Number(id)))],
+    ['DELETE', '/api/remote', 'user', closeRemote],
 
     ['GET', '/api/state', 'user', state],
     ['GET', '/api/events', 'user', ({ req, res, who }) => {
@@ -878,12 +938,12 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
 
     ['GET', '/api/projects', 'user', () => agent.ask('scan')],
     ['POST', '/api/projects/inspect', 'user', async ({ req }) => agent.ask('inspect', { folder: (await readJson(req)).folder }, SLOW)],
-    ['POST', '/api/projects/choose', 'user', ({ req }) => {
-      onlyAtTheMac(req);
+    ['POST', '/api/projects/choose', 'user', ({ req, from }) => {
+      onlyAtTheMac(req, from);
       return agent.ask('choose-folder', {}, SLOW);
     }],
-    ['POST', '/api/files/choose', 'user', async ({ req }) => {
-      onlyAtTheMac(req);
+    ['POST', '/api/files/choose', 'user', async ({ req, from }) => {
+      onlyAtTheMac(req, from);
       const { what, app } = await readJson(req, 4096);
       return agent.ask('choose-file', { file: { what, app } }, SLOW);
     }],
@@ -943,8 +1003,17 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       return first ? { ok: true } : closeSessions(() => store.dropOtherSessions(null));
     }],
     ['POST', '/mac/reset-password', 'mac', () => {
-      store.db.exec("DELETE FROM settings WHERE key = 'password'");
+      store.dropSetting('password');
       return closeSessions(() => store.dropOtherSessions(null));
+    }],
+    // Opening it to the street is for a person at the Mac. The page can only close it.
+    ['POST', '/mac/remote', 'mac', async ({ req }) => {
+      const wanted = await readJson(req, 4096);
+      if (wanted.kind !== null && wanted.person !== true) throw new HttpError(403, 'A person has to open it, in a terminal: fastlane-gui remote');
+      const next = wanted.kind === null ? null : { ...remoteFrom(wanted), at: now() };
+      setRemote(next);
+      if (!next) closeSessions(() => store.dropSessionsFrom('outside'));
+      return { reach: reachNow() };
     }],
 
     ['POST', '/agent/hello', 'mac', async ({ req }) => hello(await readJson(req, 4 * 1024 * 1024))],
@@ -1016,41 +1085,59 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }],
   ].map(([method, route, who, handler]) => ({ method, route: new RegExp(`^${route}$`), who, handler }));
 
-  function openSession(req) {
+  function openSession(req, outside = false) {
     const token = newToken();
-    store.addSession(token, deviceName(req.headers['user-agent']));
+    store.addSession(token, deviceName(req.headers['user-agent']), outside ? 'outside' : null);
     return { token };
   }
 
-  const nameOf = (req) => String(req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+  /** The requests from outside of nobody known that are halfway, and the passwords from there that are being checked. */
+  let strangers = 0;
+  let checking = 0;
+  async function isRight(password, stored, outside) {
+    if (!outside) return checkPassword(password, stored);
+    checking++;
+    try {
+      return await checkPassword(password, stored);
+    } finally {
+      checking--;
+    }
+  }
+
+  const isAddress = (host) => /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|([\w-]+\.)*localhost)$/.test(host);
+  /** By which name they came. Some tunnels and proxies change the usual one for ours, and write what it was in another place. */
+  function nameOf({ headers }) {
+    const [host, before] = [headers.host, String(headers['x-forwarded-host'] ?? '').split(',').at(-1)].map((name) => String(name ?? '').trim().replace(/:\d+$/, '').toLowerCase());
+    return isAddress(host) && before ? before : host;
+  }
 
   /**
    * A window opens on the screen of the Mac: only who has it in front can ask for it. The Mac comes through its socket or
    * from this same computer. So does a proxy that lets others in, but it says so, or comes by another name.
    */
-  function onlyAtTheMac(req) {
-    const near = req.socket.fromSocket || isLoopback(req.socket.remoteAddress);
-    const passed = req.headers['x-forwarded-for'] || req.headers.forwarded || !/^(([\w-]+\.)*localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(nameOf(req));
-    if (!near || passed) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
+  function onlyAtTheMac(req, { near }) {
+    if (!near || !/^(([\w-]+\.)*localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(nameOf(req))) throw new HttpError(403, 'Open the panel on your Mac to choose it there');
   }
 
-  const tooMany = (wait) => `Too many tries: wait ${wait < 60 ? `${wait}s` : `${Math.ceil(wait / 60)}min`}`;
+  const howLong = (wait) => (wait < 60 ? `${wait}s` : `${Math.ceil(wait / 60)}min`);
+  const tooMany = (wait) => `Too many tries: wait ${howLong(wait)}`;
 
-  /** Closes sessions, and with them what they still had open: their streams and their download links. */
+  /** Closes sessions, and with them what they still had open: their streams, their downloads and the links to them. */
   function closeSessions(drop) {
     const ok = drop() !== false;
     const alive = new Set(store.sessions().map((session) => session.id));
     browsers.keepOnly(alive);
     for (const [ticket, { session }] of tickets) if (session !== null && !alive.has(session)) tickets.delete(ticket);
+    for (const [res, session] of downloads) if (!alive.has(session)) res.destroy();
     return { ok };
   }
 
   /** Who is asking: { kind: 'mac' }, { kind: 'web', session } or null. */
-  function identify(req) {
+  function identify(req, { near }) {
     const token = /^Bearer ([\w-]{20,100})$/.exec(req.headers.authorization ?? '')?.[1];
     if (!token) return null;
-    // The Mac comes from this same computer: through its socket, or at the end of its tunnel.
-    if ((req.socket.fromSocket || isLoopback(req.socket.remoteAddress)) && store.tokenName(token)) return { kind: 'mac' };
+    // The Mac comes from this same computer: through its socket, or at the end of its tunnel. Nobody from outside is the Mac.
+    if (near && store.tokenName(token)) return { kind: 'mac' };
     const session = store.session(token, SESSION_IDLE);
     return session ? { kind: 'web', session: session.id } : null;
   }
@@ -1090,24 +1177,73 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     }
   }
 
-  async function handle(req, res) {
-    // Only by an address, a .localhost name or one of yours: a site that points its own domain here gets nothing.
+  /**
+   * Where a request comes from, if it gets an answer at all: { near, passed, outside, address, byRemote }. At home, only by an
+   * address, a .localhost name or one of yours: a site that points its own domain here gets nothing. A tunnel lets through
+   * whatever name the other side says, so from the street it has to be one that its owner gave.
+   */
+  function comesFrom(req) {
     const host = nameOf(req);
-    if (!/^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\]|([\w-]+\.)*localhost)$/.test(host) && !hosts.includes(host)) throw new HttpError(421, 'Address not allowed. If it is yours, tell the installer: ./install.sh --host');
+    const byRemote = remote !== null && host === remote.name;
+    const from = { ...originOf(req, { gateway, byName: byRemote }), byRemote };
+    const yours = hosts.includes(host);
+    if (from.outside && remote) {
+      // Closed, only another name of yours on the Internet goes on: it has a proxy of its own. By Tailscale it doesn't, as
+      // there they say whatever name they want. And what comes by a Funnel can be anybody: if that isn't what a person said
+      // yes to, it is one that was left from before.
+      const byFunnel = req.headers['tailscale-funnel-request'] !== undefined;
+      const isAnother = from.passed && !from.tailnet && !byRemote && yours && !isInHouse(host);
+      if (remote.closed ? !isAnother || byFunnel : byFunnel && !remote.public) throw new HttpError(421, 'This way in is closed. It is opened again on the Mac, with: fastlane-gui remote');
+    }
+    const isHere = isAddress(host) && !(from.passed && from.outside);
+    // By the door that is for a tunnel of ours, its own name is the only one.
+    if (!byRemote && (req.socket.fromStreet || !(yours || isHere))) throw new HttpError(421, 'Address not allowed. If it is yours, tell the installer: ./install.sh --host');
+    return from;
+  }
+
+  async function handle(req, res) {
+    // Once it got its answer, what a tunnel brought doesn't keep a place: neither what somebody never ends to send, nor what
+    // they never end to read. Of the ones at home, only the first. The Mac is let to finish.
+    const { near, passed } = originOf(req, { gateway });
+    const brings = req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0;
+    if (passed || (brings && !near)) res.setHeader('Connection', 'close');
+    const from = comesFrom(req);
+    const { byRemote } = from;
+    if (byRemote) res.setHeader('Connection', 'close');
     // Joined, not resolved: in «//x» the x is part of the path, not another host.
     if (!URL.canParse(`http://panel${req.url}`)) throw new HttpError(400, 'Invalid address');
     const url = new URL(`http://panel${req.url}`);
     const route = url.pathname;
 
+    if (byRemote) {
+      // On the street, a password in the clear is a password of everybody. Some tunnels take http too, and the one that has
+      // its own door here doesn't always say it.
+      const proto = req.headers['x-forwarded-proto'];
+      if (proto === 'http' || (req.socket.fromStreet && proto !== 'https')) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(403, 'Only with HTTPS');
+        res.writeHead(308, { Location: `${remote.address}${route}${url.search}`, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      // A browser keeps this for the whole name, with all its ports. In Tailscale it is the one of the machine, and behind a
+      // proxy it can be: whatever else there is on them would stop opening. This one was made for the panel.
+      if (remote.kind === 'cloudflare') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      came();
+    }
+
     const match = routes.map((r) => ({ ...r, found: r.route.exec(route) })).filter((r) => r.found);
     if (match.length) {
       const chosen = match.find((r) => r.method === req.method);
       if (!chosen) throw new HttpError(405, 'Method not allowed');
-      const who = identify(req);
+      const who = identify(req, from);
+      if (from.outside && who === null) {
+        if (strangers >= MOST_STRANGERS) throw new HttpError(429, 'Others are signing in right now: try again in a moment');
+        strangers++;
+        res.once('close', () => strangers--);
+      }
       const allowed = chosen.who === 'anyone' || (chosen.who === 'user' ? who !== null : who?.kind === chosen.who);
       if (!allowed) throw new HttpError(who ? 403 : 401, chosen.who === 'web' && who ? 'This is done from the panel' : 'Sign in first');
       const params = chosen.found.slice(1).map(decode);
-      const result = await chosen.handler({ req, res, url, params, who });
+      const result = await chosen.handler({ req, res, url, params, who, from });
       if (!res.headersSent) send(res, 200, result ?? { ok: true });
       return;
     }
@@ -1123,6 +1259,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     if (download) {
       const ticket = tickets.get(download[1]);
       if (!ticket || ticket.ends < now()) throw new HttpError(410, 'This link expired. Go back to the panel and download it again.');
+      if (ticket.session !== null) {
+        downloads.set(res, ticket.session);
+        res.once('close', () => downloads.delete(res));
+      }
       return sendFile(req, res, filePath(ticket.run, ticket.name), ticket.name);
     }
     return page(req, res, route);
@@ -1140,7 +1280,8 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     backUp,
     handle(req, res) {
       handle(req, res).catch((error) => {
-        if (!(error instanceof HttpError)) log(`${req.method} ${req.url.split('?')[0].slice(0, 200)}: ${error.stack}`);
+        // Somebody who leaves halfway isn't a problem of the panel, and who does it on purpose would fill its log.
+        if (!(error instanceof HttpError) && error.code !== 'ECONNRESET') log(`${req.method} ${req.url.split('?')[0].slice(0, 200)}: ${error.stack}`);
         if (res.headersSent) return res.destroy();
         req.resume();
         send(res, error.status ?? 500, { error: error instanceof HttpError ? error.message : 'Something failed in the panel', ...error.extra });

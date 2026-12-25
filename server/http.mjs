@@ -14,12 +14,12 @@ export function send(res, status, body, headers = {}) {
   res.end(data);
 }
 
-/** A whole body of up to `max` bytes. One that doesn't finish arriving in a minute is cut off. */
-export async function readBytes(req, max) {
+/** A whole body of up to `max` bytes. One that doesn't finish arriving in a minute, or in what `patience` says, is cut off. */
+export async function readBytes(req, max, patience = 60_000) {
   if (Number(req.headers['content-length']) > max) throw new HttpError(413, 'It is too big');
   const chunks = [];
   let size = 0;
-  const late = setTimeout(() => req.destroy(new HttpError(408, 'It took too long to arrive')), 60_000);
+  const late = setTimeout(() => req.destroy(new HttpError(408, 'It took too long to arrive')), patience);
   try {
     for await (const chunk of req) {
       size += chunk.length;
@@ -32,9 +32,9 @@ export async function readBytes(req, max) {
   return Buffer.concat(chunks);
 }
 
-export async function readJson(req, max = 512 * 1024) {
+export async function readJson(req, max = 512 * 1024, patience) {
   if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'JSON only');
-  const data = await readBytes(req, max);
+  const data = await readBytes(req, max, patience);
   let value;
   try {
     value = data.length ? JSON.parse(data.toString('utf8')) : {};

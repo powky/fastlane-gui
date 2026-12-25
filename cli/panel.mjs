@@ -27,12 +27,12 @@ export const client = config && new Client(config);
 /** Where something is in the page, or null when there is no page. */
 export const link = (route = '') => (config?.headless ? null : `http://fastlane.localhost:${config?.port ?? 4970}${route}`);
 
-/** Changes the configuration of this machine, and the agent starts again with it. */
-export function saveConfig(changes) {
+/** Changes the configuration of this machine, and the agent starts again with it, unless it is nothing to it. */
+export function saveConfig(changes, { restart = true } = {}) {
   const file = path.join(BASE, 'config.json');
   writeFile(file, `${JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...changes }, null, 2)}\n`);
   Object.assign(config, changes);
-  if (service.isInstalled() && service.running()) service.restart();
+  if (restart && service.isInstalled() && service.running()) service.restart();
 }
 
 const reaches = () => client.get('/api/session', { timeout: 4000 }).then((answer) => answer.ok, (error) => (error.status ? Promise.reject(error) : null));

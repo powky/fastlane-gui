@@ -429,11 +429,11 @@ test('a window opens on the Mac only for who has it in front, also behind the pr
     const [block] = /```nginx[\s\S]*?```/.exec(fs.readFileSync(path.join(ROOT, guide), 'utf8'));
     const told = Object.fromEntries([...block.matchAll(/proxy_set_header (\S+) (\S+);/g)].map(([, name, value]) => [name.toLowerCase(), value]));
     const proxy = await serve((req, res) => {
-      const values = { $host: req.headers.host.replace(/:\d+$/, ''), $remote_addr: '203.0.113.7' };
+      const values = { $host: req.headers.host.replace(/:\d+$/, ''), $remote_addr: '203.0.113.7', $scheme: 'https' };
       const headers = { ...req.headers, ...Object.fromEntries(Object.entries(told).map(([name, value]) => [name, values[value]])) };
       req.pipe(http.request({ host: url.hostname, port: url.port, method: req.method, path: req.url, headers }, (answered) => answered.pipe(res.writeHead(answered.statusCode, answered.headers))));
     });
-    assert.equal(await choose(proxy, { Host: 'localhost' }), 403, guide);
+    assert.equal(await choose(proxy, { Host: 'localhost' }), 421, guide);
   }
   assert.deepEqual(windows, []);
   assert.equal(await choose(address, { Host: 'localhost' }), 200);

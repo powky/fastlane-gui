@@ -3,7 +3,7 @@
 // person, on their Mac, with one command that does it all.
 
 import { api } from '../api.js';
-import { button, guide, h, icon, raw, secretInput, swap, toast, write } from '../dom.js';
+import { button, h, icon, raw, secretInput, swap, toast, write } from '../dom.js';
 import { isLocal } from '../here.js';
 import { qrCode } from '../qr.js';
 import { S } from '../state.js';
@@ -97,8 +97,7 @@ export function phoneSection({ onPassword = () => {} } = {}) {
           h('li', {}, 'The address can change when your router gives another one. The one that is here is always the good one.'))),
         S.reach.lan && h('details', { class: 'how' }, h('summary', {}, 'Close it, or get in from outside', icon('down', 'chevron')),
           h('p', {}, 'To close it, on your Mac:'), copyLine('fastlane-gui phone off'),
-          h('p', {}, 'To get in from somewhere else, and with HTTPS, put a name of your own or a VPN in front of it. Never open it to the whole Internet: behind it there is a computer that signs your apps.'),
-          h('a', { class: 'btn ghost small', href: guide({ en: 'in-your-homelab', es: 'en-tu-homelab' }), target: '_blank', rel: 'noreferrer' }, 'See the guide', icon('link')))));
+          h('p', {}, 'To get in from anywhere, and with HTTPS, look right below, in “From anywhere”.'))));
   }
 
   /** This device already came in by that address: there is nothing to do but to know it. */
@@ -126,13 +125,24 @@ export function phoneSection({ onPassword = () => {} } = {}) {
         : h('p', {}, "Your Mac isn't on any network now. When it is, its address will be here.")));
   }
 
+  /** With the way from anywhere open, a phone doesn't need the one of the network: it gets in at home too. */
+  function elsewhere({ address }) {
+    return h('div', { class: 'card form' },
+      h('p', { class: 'said' }, icon('check'), h('span', { class: 'strong' }, 'Your phone already gets in, at home too, by the address of “From anywhere”')),
+      h('p', { class: 'mono' }, raw(address)),
+      h('div', { class: 'folds' }, change()));
+  }
+
   function draw() {
+    const { remote } = S.reach;
+    const anywhere = remote && !remote.closed && isLocal() && !S.reach.lan && S.hasPassword ? remote : null;
     const address = addressNow();
-    const now = JSON.stringify([S.hasPassword, S.reach, address]);
+    // When somebody came by there is of the other section.
+    const now = JSON.stringify([S.hasPassword, { ...S.reach, remote: remote && { ...remote, seenAt: null } }, address]);
     // Only when something changed: somebody can be in the middle of writing a password.
     if (now === shown && el.childNodes.length) return;
     shown = now;
-    swap(el, h('h2', {}, 'From your phone'), !S.hasPassword || !address ? steps() : isLocal() ? ready(address) : inside(address));
+    swap(el, h('h2', {}, 'From your phone'), anywhere ? elsewhere(anywhere) : !S.hasPassword || !address ? steps() : isLocal() ? ready(address) : inside(address));
   }
 
   draw();

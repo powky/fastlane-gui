@@ -43,6 +43,7 @@ Instala fastlane-gui o lo actualiza. La base, tus apps, tus cuentas y lo que est
   --lan              abre el panel a la red de donde vive, para entrar desde el teléfono
   --local            lo contrario: solo se entra desde esta máquina
   --host nombre      un nombre tuyo para el panel, detrás de un proxy inverso; varios, separados por comas; none los quita
+                     para entrar desde cualquier parte, con Tailscale o con un dominio: fastlane-gui remote
   --headless         solo el comando: sin página, sin puerto y sin servicio; arranca solo cuando hace falta (--page lo contrario)
   --language en|es   el idioma del comando, de la salida y con el que abre el panel
   --yes              instala lo que haga falta sin preguntar
@@ -62,6 +63,7 @@ Installs fastlane-gui or updates it. The database, your apps, your accounts and 
   --lan              opens the panel to the network it lives in, to get in from your phone
   --local            the opposite: only this machine gets in
   --host name        a name of your own for the panel, behind a reverse proxy; several, separated by commas; none removes them
+                     to get in from anywhere, with Tailscale or with a domain: fastlane-gui remote
   --headless         only the command: no page, no port and no service; it starts by itself when needed (--page for the opposite)
   --language en|es   the language of the command, of the output, and the one the panel opens in
   --yes              installs what it takes without asking
@@ -141,6 +143,8 @@ drop() { # what stays running under this name, on this machine
 rest() { if [ -x "$HOME/.local/bin/fastlane-gui" ] && [ -f "$BASE/background.pid" ]; then "$HOME/.local/bin/fastlane-gui" agent stop >/dev/null 2>&1 || true; fi; }
 
 if [ -n "${UNINSTALL:-}" ]; then
+  # Without the command nobody could close the way in from outside any more.
+  if [ -x "$HOME/.local/bin/fastlane-gui" ] && grep -q '"remote": *{' "$CONFIG" 2>/dev/null; then "$HOME/.local/bin/fastlane-gui" remote off || true; fi
   rest
   drop "$AGENT"
   drop "$PANEL"
@@ -183,6 +187,11 @@ if [ "$OS" = Linux ] && [ ! -f "$CONFIG" ] && [ -f "$UNITS/fastlane-gui.service"
   die "This server already has the panel that another machine builds for. To build here instead, remove it first: docs/homelab.md" "Este server ya tiene el panel de otra máquina que compila. Para compilar aquí, quítalo primero: docs/homelab.es.md"
 fi
 mkdir -p "$BASE" && chmod 700 "$BASE"
+# The way in from outside is of the panel that there is now. Without a page, or on another server, nobody could close it later.
+if [ -x "$HOME/.local/bin/fastlane-gui" ] && grep -q '"remote": *{' "$CONFIG" 2>/dev/null; then
+  BEFORE=$(sed -n 's/.*"server": *"\([^"]*\)".*/\1/p' "$CONFIG" | head -1)
+  if [ "$HEADLESS" = 1 ] || { [ -n "$SERVER" ] && [ "$SERVER" != "$BEFORE" ]; }; then "$HOME/.local/bin/fastlane-gui" remote off || true; fi
+fi
 # The token of this machine is made up here. It never shows, and the panel only keeps its hash.
 [ "$HEADLESS" = 1 ] || rest
 HASH=$(SERVER=$SERVER JUMP=$JUMP PORT=$PORT LAN=$LAN DOCKER=$DOCKER HOSTS=$HOSTS HEADLESS=$HEADLESS SPEAK=$SPEAK SOURCE=$SOURCE "$NODE" - "$CONFIG" <<'JS'
@@ -338,6 +347,8 @@ case ":$PATH:" in
     # shellcheck disable=SC2016
     echo '    export PATH="$HOME/.local/bin:$PATH"';;
 esac
+TO=$("$NODE" -p "String(JSON.parse(require('fs').readFileSync('$CONFIG','utf8')).remote?.to ?? '')")
+if [ -n "$TO" ] && [ "$TO" != "$PORT" ]; then say "! The way in from outside still goes to port $TO. To fix it: fastlane-gui remote" "! La entrada desde fuera todavía va al puerto $TO. Para arreglarlo: fastlane-gui remote"; fi
 echo
 "$COMMAND" doctor || true
 echo

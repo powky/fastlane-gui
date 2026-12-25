@@ -14,6 +14,7 @@
 //   DEMO_FIRST=1       the first day: one app that only gets built, and no account in any store
 //   DEMO_LAN=0         as a panel that only answers to its own computer: without a code for the phone
 //   DEMO_LAN=container as one in Docker, which is open to the network and doesn't know its own address
+//   DEMO_REMOTE=1      its way in from anywhere is open to the devices of its owner. With `public`, to anybody
 //
 // Roast is made with Flutter, which this Mac doesn't have: installing it from the page is part of the demo.
 // The account of Roast doesn't get into Google Play any more: «Check it», in its Configure, says so.
@@ -492,6 +493,10 @@ if (process.env.DEMO_MOVED) {
   for (const args of [['add', 'map.txt'], ['commit', '-q', '-m', say('fix(map): wrong names in two parks', 'fix(mapa): nombres mal puestos en dos parques')]]) execFileSync('git', ['-C', path.join(box, 'dev/trail'), '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args]);
   write('dev/trail/change-2.txt', '');
   await agent.sync();
+}
+if (process.env.DEMO_REMOTE) {
+  const about = process.env.DEMO_REMOTE === 'public' ? { kind: 'cloudflare', address: 'https://panel.example.com' } : { kind: 'tailscale', address: 'https://my-mac.tail1234.ts.net' };
+  await fetch(`http://127.0.0.1:${PORT}/mac/remote`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...about, person: true }) });
 }
 // Somebody already looked at each app, so the list knows what is going on in the stores.
 await Promise.all(definitions.map(({ id }) => fetch(`http://127.0.0.1:${PORT}/api/apps/${id}/stores`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` } })));

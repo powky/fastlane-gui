@@ -92,7 +92,7 @@ function onMessage(message) {
     tell({ type: 'agent' });
   } else if (message.type === 'door') {
     Object.assign(S, { hasPassword: message.hasPassword, reach: message.reach });
-    tell({ type: 'door' });
+    tell({ type: 'door', came: message.came ?? null });
   }
 }
 

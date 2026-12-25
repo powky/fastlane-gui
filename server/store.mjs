@@ -117,6 +117,8 @@ const MIGRATIONS = [
   );
   CREATE TABLE run_listings (run TEXT PRIMARY KEY REFERENCES runs (id) ON DELETE CASCADE, plan TEXT NOT NULL);
   `,
+  // Where each session was opened from: `outside`, by a tunnel or a proxy, or nothing.
+  'ALTER TABLE sessions ADD COLUMN place TEXT;',
 ];
 
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -195,6 +197,10 @@ export class Store {
     this.sql('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value);
   }
 
+  dropSetting(key) {
+    this.sql('DELETE FROM settings WHERE key = ?').run(key);
+  }
+
   setToken(name, hash) {
     this.sql('INSERT INTO tokens (name, hash, created_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET hash = excluded.hash, created_at = excluded.created_at').run(name, hash, this.now());
   }
@@ -203,9 +209,10 @@ export class Store {
     return this.sql('SELECT name FROM tokens WHERE hash = ?').get(sha256(token))?.name ?? null;
   }
 
-  addSession(token, device) {
+  /** `place` is `outside` for one that came through a tunnel or a proxy. */
+  addSession(token, device, place = null) {
     const now = this.now();
-    return Number(this.sql('INSERT INTO sessions (hash, device, created_at, seen_at) VALUES (?, ?, ?, ?)').run(sha256(token), device, now, now).lastInsertRowid);
+    return Number(this.sql('INSERT INTO sessions (hash, device, created_at, seen_at, place) VALUES (?, ?, ?, ?, ?)').run(sha256(token), device, now, now, place).lastInsertRowid);
   }
 
   /** The session of a token, unless it went unused for longer than `idle`. */
@@ -222,7 +229,7 @@ export class Store {
   }
 
   sessions() {
-    return this.sql('SELECT id, device, created_at, seen_at FROM sessions ORDER BY seen_at DESC').all().map((s) => ({ id: s.id, device: s.device, createdAt: s.created_at, seenAt: s.seen_at }));
+    return this.sql('SELECT id, device, created_at, seen_at, place FROM sessions ORDER BY seen_at DESC').all().map((s) => ({ id: s.id, device: s.device, createdAt: s.created_at, seenAt: s.seen_at, place: s.place }));
   }
 
   dropSession(id) {
@@ -231,6 +238,10 @@ export class Store {
 
   dropOtherSessions(id) {
     this.sql('DELETE FROM sessions WHERE id <> ?').run(id ?? -1);
+  }
+
+  dropSessionsFrom(place) {
+    this.sql('DELETE FROM sessions WHERE place = ?').run(place);
   }
 
   // ── apps ──────────────────────────────────────────────────────────────────

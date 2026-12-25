@@ -78,7 +78,7 @@ export const SETUP = {
     if (!isPerson()) fail('A person has to write the password, in a terminal: fastlane-gui password', 2);
     await askPassword();
     const { reach = {} } = await loadState();
-    if (!reach.lan && !reach.addresses?.length) say(dim(t('The panel only answers to your Mac for now. To open it from your phone: fastlane-gui phone')));
+    if (!reach.lan && !reach.addresses?.length && (!reach.remote || reach.remote.closed)) say(dim(t('The panel only answers to your Mac for now. To open it from your phone: fastlane-gui phone')));
   },
 
   async 'reset-password'() {
@@ -97,6 +97,6 @@ export const SETUP = {
     }
     if (json) return answer(sessions.map(({ current, ...one }) => one));
     if (!sessions.length) return say(t('Nobody is signed in'));
-    for (const one of sessions) say(`${bold(String(one.id))}  ${one.device}  ${dim(t(`used ${when(one.seenAt)}`))}`);
+    for (const one of sessions) say(`${bold(String(one.id))}  ${one.device}  ${dim([t(`used ${when(one.seenAt)}`), one.place === 'outside' && t('it came in from outside')].filter(Boolean).join(', '))}`);
   },
 };

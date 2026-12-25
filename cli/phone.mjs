@@ -25,9 +25,12 @@ function install(...options) {
   if (status !== 0) fail('install.sh failed: what it wrote says why', status ?? 1);
 }
 
-/** Whether the panel answers there. macOS can keep the programs of Homebrew off the local network, but not its own curl. */
-function answers(address) {
-  const { stdout } = spawnSync(MAC ? '/usr/bin/curl' : 'curl', ['-s', '-m', '4', '--noproxy', '*', `${address}/api/session`], { encoding: 'utf8' });
+/**
+ * Whether the panel answers there. macOS can keep the programs of Homebrew off the local network, but not its own curl. A
+ * `public` name is looked for outside of this Mac: asked too early, it would remember for half an hour that there is none.
+ */
+export function answers(address, { patience = 4, public: outside = false } = {}) {
+  const { stdout } = spawnSync(MAC ? '/usr/bin/curl' : 'curl', ['-s', '-m', String(patience), '--noproxy', '*', ...(outside ? ['--doh-url', 'https://cloudflare-dns.com/dns-query'] : []), `${address}/api/session`], { encoding: 'utf8' });
   return /"hasPassword":(true|false)/.test(stdout ?? '');
 }
 
@@ -42,12 +45,16 @@ async function addressOfServer() {
   return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address ?? '') && answers(`http://${address}:${config.port}`) ? address : null;
 }
 
-/** How it is now. `open` is that another device finds it: by the network, or by a name with a proxy in front. */
+/**
+ * How it is now. `open` is that another device finds it: by the network, or by a name with a proxy in front. `anywhere` is the
+ * address of the other way in, the one of `fastlane-gui remote`, when it is open.
+ */
 async function look() {
   const { hasPassword, reach: known = {} } = await loadState();
   const addresses = known.addresses ?? [];
   const open = Boolean(known.lan) || addresses.length > 0;
-  return { open, password: hasPassword, addresses, container: Boolean(known.container), ...(known.names ? { names: known.names } : {}), ready: hasPassword && addresses.length > 0 };
+  const anywhere = known.remote && !known.remote.closed ? known.remote.address : null;
+  return { open, password: hasPassword, addresses, container: Boolean(known.container), ...(known.names ? { names: known.names } : {}), ...(anywhere ? { anywhere } : {}), ready: hasPassword && addresses.length > 0 };
 }
 
 /** «http://192.168.1.20:4970/», «releases.example.com»… → what the panel is told: only the name, in front of the ones it has. */
@@ -77,6 +84,7 @@ export const PHONE = {
         await reach();
       }
       const now = await look();
+      if (now.anywhere && !now.open) return answer(now, `${yellow('!')} ${t(`Closed to the network. From anywhere it is still open, at ${now.anywhere}. To close that too: fastlane-gui remote off`)}`);
       return answer(now, now.open ? `${yellow('!')} ${t(`Closed to the network. It is still at ${now.addresses.join(', ')}, by the proxy that you put in front`)}` : `${MARK.ok} ${t('Closed: only your Mac gets in. The password stays, for the next time.')}`);
     }
 
@@ -91,6 +99,7 @@ export const PHONE = {
     say(bold(t('To open it from your phone')));
     say(`  ${now.open ? MARK.ok : MARK.queued} ${t(now.open ? 'It answers to other devices' : 'For now it only answers to your Mac')}`);
     say(`  ${now.password ? MARK.ok : MARK.queued} ${t(now.password ? 'It has a password' : "It doesn't have a password yet")}`);
+    if (now.anywhere) say(`  ${MARK.ok} ${t(`From anywhere, and at home too, it already gets in at ${now.anywhere}`)}`);
     if (now.names) say(dim(`  ${t(`If a proxy of yours already lets people in by ${now.names.join(', ')}, open it there: from here it can't be seen.`)}`));
     if (!isPerson()) return next ? fail(next, 2) : say(`  ${MARK.ok} ${now.addresses.join(', ')}`);
 
@@ -124,6 +133,7 @@ export const PHONE = {
     const plain = !address.startsWith('https:');
     say(`\n${t(plain ? "It asks for the password, and it has to be on the same network. Without HTTPS, the browser of a phone doesn't let a page tell you anything with the screen off." : 'It asks for the password.')}`);
     if (plain && !answers(address)) say(`${yellow('!')} ${t(config.server || !MAC ? "I couldn't check that address from here. If your phone doesn't open it either, look at the firewall of that computer" : "I couldn't check that address from here. If your phone doesn't open it either, look at System Settings → Network → Firewall: it has to let node in")}`);
+    if (plain) say(dim(`${t('To get in from anywhere, and with HTTPS')}: fastlane-gui remote`));
     say(dim(`${t('To close it')}: fastlane-gui phone off`));
   },
 };

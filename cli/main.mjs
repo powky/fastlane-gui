@@ -16,6 +16,7 @@ import { LISTINGS } from './listing.mjs';
 import { NOTES } from './notes.mjs';
 import { broken, client, config, link, listed, loadState, reach, saveConfig } from './panel.mjs';
 import { PHONE } from './phone.mjs';
+import { REMOTE } from './remote.mjs';
 import { line, RUNS } from './runs.mjs';
 import * as service from './service.mjs';
 import { SETUP } from './setup.mjs';
@@ -47,6 +48,7 @@ const COMMANDS = {
     }
     if (state.recent.length) say(`\n${bold(t('Latest'))}\n${state.recent.slice(0, 5).map((run) => `  ${line(run)}`).join('\n')}`);
     if (link()) say(`\nPanel: ${link()}`);
+    if (state.reach.remote && !state.reach.remote.closed) say(`${t('From anywhere')}: ${state.reach.remote.address}`);
   },
 
   async open() {
@@ -72,6 +74,7 @@ const COMMANDS = {
   ...APPS,
   ...SETUP,
   ...PHONE,
+  ...REMOTE,
 };
 
 /** The ones that don't need the panel. */

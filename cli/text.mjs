@@ -46,6 +46,16 @@ export async function yes(question, usual = true) {
   }
 }
 
+/** Something that a person writes, as it is. */
+export async function ask(question) {
+  const lines = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await lines.question(`${t(question)} `)).trim();
+  } finally {
+    lines.close();
+  }
+}
+
 /** Something that shouldn't stay on the screen, like a password. */
 export async function hidden(question) {
   const lines = createInterface({ input: process.stdin, output: new Writable({ write: (chunk, encoding, done) => done() }), terminal: true });
