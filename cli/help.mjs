@@ -15,6 +15,7 @@ See and run
   fastlane-gui follow <id> [--for <seconds>]   follow one that is already going
   fastlane-gui again <id>               run it again as it was asked; what you add changes only that
   fastlane-gui approve <id>             read what goes out in one that reaches everyone, and say yes to it
+  fastlane-gui auto-approve [<app>|all on|off]   which apps do it without waiting for that yes; at first, none
   fastlane-gui cancel <id>              cancel it, or take it out of the queue
   fastlane-gui logs <id> [lines]        the end of its output (80 lines)
   fastlane-gui files <id> [folder]      download the APK, the AAB or the IPA it left
@@ -123,6 +124,7 @@ Ver y correr
   fastlane-gui follow <id> [--for <segundos>]   sigue uno que ya está en marcha
   fastlane-gui again <id>               lo corre otra vez como se pidió; lo que agregues cambia solo eso
   fastlane-gui approve <id>             lee qué sale en uno que les llega a todos, y le da el sí
+  fastlane-gui auto-approve [<app>|all on|off]   qué apps lo hacen sin esperar ese sí; al principio, ninguna
   fastlane-gui cancel <id>              lo cancela o lo saca de la cola
   fastlane-gui logs <id> [líneas]       el final de su salida (80 líneas)
   fastlane-gui files <id> [carpeta]     baja el APK, el AAB o el IPA que dejó

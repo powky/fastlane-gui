@@ -375,8 +375,10 @@ export class Agent {
       // Google Play takes one draft of each app: the one that is only looking ends before this one can open its own.
       await this.drafts.get(app.packages?.android)?.catch(() => {});
       if (action.recipe && this.toolbox.changed) await this.look();
-      // The panel may not know yet that somebody said that it reaches everyone.
-      if (action.audience === 'everyone' && asked.audience !== 'everyone') return await this.giveBack(asked.id, tracked);
+      // The panel may not know yet that somebody said that it reaches everyone, or that this app asks for a yes again.
+      const auto = asked.asked?.auto === true;
+      const asksAgain = () => auto && this.apps.get(app.id)?.autoApprove !== true;
+      if ((action.audience === 'everyone' && asked.audience !== 'everyone') || asksAgain()) return await this.giveBack(asked.id, tracked);
       // What somebody said yes to, when it reaches everyone: the code that goes out has to be still that one. What came to
       // its server is seen before it starts, and not while it is being built. Without the server, it is what this Mac had.
       const agreed = action.audience === 'everyone' ? asked.asked?.agreed?.git ?? null : null;
@@ -390,7 +392,10 @@ export class Agent {
       const plan = await planRun({
         app, action, given: asked.inputs, dir: tracked.dir, base: this.base, env: this.env, queue: this.config.queue, accounts: this.accounts, toolbox: this.toolbox, reader: this.reader, last: this.last(app.id), freeCheckout: (id) => this.freeCheckout(id), listing, exact: Boolean(agreed), goes,
       });
-      if (!isStill(agreed, plan.git ?? headFromFiles(expand(app.folder)))) return await this.giveBack(asked.id, tracked);
+      // Nobody looks at what goes out by itself: its version has to be the same one too, which without git is all that is known.
+      const version = auto ? asked.asked.agreed?.versions?.version : null;
+      const isSame = isStill(agreed, plan.git ?? headFromFiles(expand(app.folder)), { exact: auto }) && (version == null || version === plan.before.version);
+      if (asksAgain() || !isSame) return await this.giveBack(asked.id, tracked);
       if (plan.own) this.remember(app.id, { ran: true }, app.folder);
       this.log(`${asked.id} starts: ${app.name}, ${action.label}`);
       tracked.begin({ run: asked, app, action, ...plan });
@@ -908,13 +913,38 @@ export class Agent {
   }
 
   async edit(id, changes, ends, person) {
+    const asked = this.apps.get(id);
+    if (!asked) throw new DefinitionError('That app is gone');
+    const folder = expand(asked.folder);
+    // What can't be is said before anybody is asked about the rest.
+    this.edited(asked, changes, { person });
+    // All that takes a while goes first: reading the project, and a question on the screen of this Mac.
+    const project = await this.reader.project(folder, { again: Boolean(changes.reread) }).catch(() => null);
+    const more = { recipes: changes.recipes ?? [], tasks: changes.tasks ?? [], commands: changes.commands ?? [] };
+    const added = more.tasks.length || more.recipes.length || more.commands.length
+      ? await this.actionsFrom(project, more, { name: changes.name === undefined ? asked.name : String(changes.name).trim(), folder, person }, asked.actions.map((a) => a.id), ends) : null;
+    // From here on nothing waits, and it starts from how the app is now: what somebody else changed meanwhile stays, like
+    // that it doesn't go out by itself any more.
     const app = this.apps.get(id);
-    if (!app) throw new DefinitionError('That app is gone');
+    if (app?.folder !== asked.folder) throw new DefinitionError('That app is gone');
+    if (changes.reread && !project) throw new DefinitionError("Couldn't read that project");
+    const { next, kept } = this.edited(app, changes, { person, project, added });
+    this.keepForEveryone(folder, app.actions, this.apps.save(next).actions);
+    await this.sync();
+    return { id, ...(kept.length ? { kept } : {}) };
+  }
+
+  /** An app with its changes, and which actions still reach everyone although somebody said otherwise: { next, kept }. */
+  edited(app, changes, { person, project = null, added = null }) {
     const next = structuredClone(app);
     const kept = [];
     if (changes.name !== undefined) next.name = String(changes.name).trim();
     if (changes.packages) next.packages = clean({ ...next.packages, ...changes.packages });
     if (changes.addons) next.addons = { ...next.addons, ...changes.addons };
+    if (changes.autoApprove !== undefined) {
+      if (changes.autoApprove === true && !person) throw new DefinitionError('Only a person can say that: in the panel, or in a terminal with fastlane-gui auto-approve');
+      next.autoApprove = changes.autoApprove === true;
+    }
     for (const change of changes.actions ?? []) {
       const action = next.actions.find((a) => a.id === change.id);
       if (!action) throw new DefinitionError(`The action “${change.id}” is gone`);
@@ -924,13 +954,11 @@ export class Agent {
       for (const field of ['label', 'description', 'group', 'audience', 'hidden']) if (change[field] !== undefined && !(field === 'audience' && (action.recipe || stays))) action[field] = change[field];
     }
     if (changes.remove) next.actions = next.actions.filter((a) => !changes.remove.includes(a.id));
-    const more = { recipes: changes.recipes ?? [], tasks: changes.tasks ?? [], commands: changes.commands ?? [] };
-    const project = await this.reader.project(expand(app.folder), { again: Boolean(changes.reread) }).catch(() => null);
-    if (changes.reread) this.reread(next, project);
-    if (more.tasks.length || more.recipes.length || more.commands.length) {
-      const added = await this.actionsFrom(project, more, { name: next.name, folder: expand(app.folder), person }, next.actions.map((a) => a.id), ends);
-      next.actions.push(...added.actions);
-      kept.push(...added.kept);
+    if (changes.reread && project) this.reread(next, project);
+    for (const action of added?.actions ?? []) {
+      const own = freeId(action.id, next.actions.map((a) => a.id));
+      if (added.kept.includes(action.id)) kept.push(own);
+      next.actions.push({ ...action, id: own });
     }
     const recipes = next.actions.filter((a) => a.recipe).map((a) => a.recipe);
     if (recipes.length) {
@@ -938,14 +966,11 @@ export class Agent {
       for (const [platform, source] of Object.entries(this.versionsFor(project, recipes))) if (source?.last && !next.versions[platform]) next.versions[platform] = source;
     }
     if (changes.order) next.actions.sort((a, b) => changes.order.indexOf(a.id) - changes.order.indexOf(b.id));
-    this.keepForEveryone(expand(app.folder), app.actions, this.apps.save(next).actions);
-    await this.sync();
-    return { id, ...(kept.length ? { kept } : {}) };
+    return { next, kept };
   }
 
   /** What an app is goes back to what its folder says now. How it is published stays as it was. */
   reread(app, project) {
-    if (!project) throw new DefinitionError("Couldn't read that project");
     app.packages = clean({ ...app.packages, ...clean(project.packages) });
     app.icon = project.icon ?? app.icon;
     // A lane that learned to take what's new since it was added.

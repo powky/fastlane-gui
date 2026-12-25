@@ -21,6 +21,7 @@ import { writtenElsewhere } from '../shared/notes.mjs';
 import { PRESETS } from '../shared/phases.mjs';
 import { RECIPES } from '../shared/recipes.mjs';
 import { talksTo } from '../shared/stores.mjs';
+import { failureOf, MOVED } from '../shared/troubles.mjs';
 import { programsIn } from './programs.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -543,6 +544,203 @@ test('what was asked for testers waits for a yes when it turns out to reach ever
     assert.deepEqual([(await finished(run.id)).status, (await now(run.id)).note], ['ok', null]);
   }
   delete agent.launch;
+});
+
+test('an app that a person lets out alone publishes what a terminal asks for, and only what it asked for', async () => {
+  for (const one of panel.store.active()) await call('POST', `/api/runs/${one.id}/cancel`, {});
+  const set = (autoApprove, token) => call('PATCH', '/api/apps/trail', { autoApprove }, token);
+  const inFile = () => JSON.parse(fs.readFileSync(path.join(base, 'apps/trail.json'), 'utf8')).autoApprove;
+  const approvalNow = async () => (await cli('actions', 'trail', '--json')).answer.find(({ id }) => id === 'ota').approval;
+
+  // Only a person says so, in the page or at the keyboard. An AI has the command, and can't do it by accident.
+  const alone = await set(true, TOKEN);
+  assert.deepEqual([alone.status, (await appNow('trail')).autoApprove, inFile()], [422, false, undefined]);
+  assert.match(alone.body.error, /Only a person can say that/);
+  const refused = await cli('auto-approve', 'trail', 'on', '--json');
+  assert.deepEqual([refused.code, refused.answer.error], [2, 'A person has to turn this on, in a terminal: fastlane-gui auto-approve trail on']);
+  const all = (await cli('auto-approve', '--json')).answer;
+  assert.deepEqual([all.some(({ app }) => app === 'trail'), all.some(({ autoApprove }) => autoApprove)], [true, false], 'they all start asking');
+  assert.equal(await approvalNow(), 'person');
+
+  // What was waiting for them goes on waiting: turning it on sends nothing.
+  const { run: old } = (await ask('trail', 'ota', {}, TOKEN)).body;
+  if (HAS_TERMINAL) {
+    assert.match((await atTerminal(['auto-approve', 'trail', 'on'], ['n'])).out, /goes out to everyone without waiting for you[\s\S]*It goes on asking you/);
+    assert.equal(inFile(), undefined);
+    assert.match((await atTerminal(['auto-approve', 'trail', 'on'], ['y'])).out, /trail {2}goes out to everyone without asking you/);
+  } else assert.equal((await set(true)).status, 200);
+  assert.deepEqual([(await appNow('trail')).autoApprove, inFile(), await approvalNow()], [true, true, 'auto']);
+  await wait(300);
+  assert.equal(panel.store.run(old.id).status, 'waiting');
+  await call('POST', `/api/runs/${old.id}/cancel`, {});
+
+  // It goes out with the code of that moment, and says that nobody looked at it.
+  commit('feat: routes');
+  const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
+  assert.deepEqual([run.asked.auto, run.asked.agreed.git.commit], [true, git(trail, 'rev-parse', 'HEAD')]);
+  assert.equal((await finished(run.id)).status, 'ok');
+  const direct = await cli('run', 'trail', 'ota', '--json');
+  assert.deepEqual([direct.code, direct.answer.status], [0, 'ok']);
+  assert.match((await cli('run', 'trail', 'ota')).out, /! It goes out without waiting for a yes/);
+  // From the page there is a person, who is still asked about what they had in front.
+  const { seen } = approvalOf(run, await appNow('trail'));
+  commit('feat: more routes');
+  assert.deepEqual((({ status, body }) => [status, body.changed])(await call('POST', '/api/runs', { app: 'trail', action: 'ota', seen })), [409, true]);
+
+  // Somebody goes on working while it waits its turn: half of that doesn't go out, and nobody has to come and say no.
+  agent.claim = async () => {};
+  const { run: late } = (await ask('trail', 'ota', {}, TOKEN)).body;
+  assert.equal(late.status, 'queued');
+  commit('wip: half done');
+  delete agent.claim;
+  await agent.claim();
+  const failed = await finished(late.id);
+  assert.deepEqual([failed.status, failed.error, failed.command], ['failed', MOVED, null]);
+  const { what, todo, known, passes } = failureOf(failed, await appNow('trail'));
+  assert.deepEqual([what, todo, known, passes], [MOVED, 'Look at how it is now, and ask for it again.', true, true]);
+
+  // They change their mind, also about the one that was already on its way.
+  agent.claim = async () => {};
+  const { run: third } = (await ask('trail', 'ota', {}, TOKEN)).body;
+  assert.deepEqual((await cli('auto-approve', 'trail', 'off', '--json')).answer, [{ app: 'trail', autoApprove: false }], 'and for that it takes nobody');
+  delete agent.claim;
+  await agent.claim();
+  const back = panel.store.run(third.id);
+  assert.deepEqual([back.status, back.asked.auto, back.asked.agreed, inFile()], ['waiting', undefined, undefined, undefined]);
+  assert.match(back.note, /this app waits for a yes again/);
+  await call('POST', `/api/runs/${third.id}/cancel`, {});
+  const { run: next } = (await ask('trail', 'ota', {}, TOKEN)).body;
+  assert.equal(next.status, 'waiting');
+  await call('POST', `/api/runs/${next.id}/cancel`, {});
+});
+
+test('turning it off is for real, whatever else is going on with that app at that moment', async () => {
+  const set = (autoApprove) => call('PATCH', '/api/apps/trail', { autoApprove }).then(({ status }) => assert.equal(status, 200));
+  const inFile = () => JSON.parse(fs.readFileSync(path.join(base, 'apps/trail.json'), 'utf8'));
+  const { confirm, claim } = agent;
+  const hold = () => (agent.claim = async () => {});
+  const go = () => ((agent.claim = claim), agent.claim());
+  const cancel = (id) => call('POST', `/api/runs/${id}/cancel`, {});
+  try {
+    // An AI adds a command, and this Mac asks a person about it. Meanwhile another one turns it off in the page.
+    await set(true);
+    let answer = null;
+    agent.confirm = () => new Promise((resolve) => (answer = resolve));
+    const edit = call('PATCH', '/api/apps/trail', { commands: [{ label: 'Lint', command: 'npm run lint', group: 'checks' }] }, TOKEN);
+    await until(() => answer, 'the question on the screen');
+    await set(false);
+    // And says of another action that it reaches everyone, and adds one with that same name.
+    assert.equal((await call('PATCH', '/api/apps/trail', { actions: [{ id: 'slow', audience: 'everyone' }] })).status, 200);
+    const mine = agent.apps.get('trail');
+    agent.apps.save({ ...mine, actions: [...mine.actions, { id: 'lint', group: 'checks', label: 'Mine', command: ['true'] }] });
+    answer(true);
+    assert.equal((await edit).status, 200);
+    assert.equal(inFile().autoApprove, undefined, 'what was halfway does not turn it on again');
+    assert.equal(inFile().actions.find(({ id }) => id === 'slow').audience, 'everyone', 'nor takes away what waits for a yes');
+    assert.deepEqual(inFile().actions.filter(({ group }) => group === 'checks').map(({ id, label }) => [id, label]), [['lint', 'Mine'], ['lint-2', 'Lint']]);
+    agent.confirm = confirm;
+    assert.equal((await call('PATCH', '/api/apps/trail', { actions: [{ id: 'slow', audience: null }], remove: ['lint', 'lint-2'] })).status, 200);
+    // Without any question either: reading the project takes a while.
+    let back = 0;
+    for (let i = 0; i < 12; i++) {
+      await set(true);
+      const slow = call('PATCH', '/api/apps/trail', { name: 'Trail', reread: true });
+      await wait(i);
+      await set(false);
+      await slow;
+      if (inFile().autoApprove) back++;
+    }
+    assert.equal(back, 0);
+
+    // It is off here, and the panel hasn't heard yet.
+    await set(true);
+    hold();
+    const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
+    assert.deepEqual([run.status, run.asked.auto], ['queued', true]);
+    agent.apps.save({ ...agent.apps.get('trail'), autoApprove: false });
+    await go();
+    assert.deepEqual([panel.store.run(run.id).status, panel.store.run(run.id).command], ['waiting', null]);
+    assert.match(panel.store.run(run.id).note, /this app waits for a yes again/);
+    await cancel(run.id);
+
+    // While this Mac gets ready to start it.
+    await set(true);
+    hold();
+    const { run: late } = (await ask('trail', 'ota', {}, TOKEN)).body;
+    const { project } = agent.reader;
+    agent.reader.project = async (...about) => {
+      agent.reader.project = project;
+      agent.apps.save({ ...agent.apps.get('trail'), autoApprove: false });
+      return project.apply(agent.reader, about);
+    };
+    await go();
+    assert.deepEqual([panel.store.run(late.id).status, panel.store.run(late.id).command], ['waiting', null]);
+    await cancel(late.id);
+  } finally {
+    Object.assign(agent, { confirm });
+    delete agent.claim;
+    await set(false);
+  }
+});
+
+test('what goes out by itself is exactly what was asked for, or nothing', async () => {
+  const set = (app, autoApprove) => call('PATCH', `/api/apps/${app}`, { autoApprove }).then(({ status }) => assert.equal(status, 200));
+  const { claim } = agent;
+  /** Asks for it, does something before the Mac gets to it, and says how it ended. */
+  const between = async (app, action, change) => {
+    agent.claim = async () => {};
+    const { run } = (await ask(app, action, {}, TOKEN)).body;
+    assert.deepEqual([run.status, run.asked.auto], ['queued', true]);
+    change();
+    agent.claim = claim;
+    await agent.claim();
+    const { status, error } = await finished(run.id);
+    return [status, error];
+  };
+  const loose = path.join(trail, 'screen.txt');
+  try {
+    // A file that is in no commit, and that somebody goes on writing.
+    await set('trail', true);
+    write(loose, 'the one that was asked for');
+    assert.deepEqual(await between('trail', 'ota', () => {}), ['ok', null]);
+    assert.deepEqual(await between('trail', 'ota', () => write(loose, 'half done, with DEBUG on')), ['failed', MOVED]);
+    // Whoever says yes to it in person saw which files there were: there, one that changes all the time isn't in the way.
+    await set('trail', false);
+    const { run } = (await ask('trail', 'ota', {}, TOKEN)).body;
+    agent.claim = async () => {};
+    assert.equal((await call('POST', `/api/runs/${run.id}/approve`)).status, 200);
+    write(loose, 'again');
+    agent.claim = claim;
+    await agent.claim();
+    assert.equal((await finished(run.id)).status, 'ok');
+
+    // Without git, its version is all that is known.
+    assert.equal((await call('PATCH', '/api/apps/orchard', { autoApprove: true, commands: [{ label: 'Everybody', command: 'true', group: 'ota', audience: 'everyone' }] })).status, 200);
+    const spec = path.join(orchard, 'pubspec.yaml');
+    const before = fs.readFileSync(spec, 'utf8');
+    assert.deepEqual(await between('orchard', 'everybody', () => {}), ['ok', null]);
+    assert.deepEqual(await between('orchard', 'everybody', () => write(spec, before.replace('1.8.1', '2.0.0'))), ['failed', MOVED]);
+    write(spec, before);
+
+    // Nobody could ask the store which version goes, and nobody is going to look at it: it waits for a person.
+    await set('trail', true);
+    panel.store.setSetting('stores:trail', 'null');
+    const { run: blind } = (await ask('trail', 'google-play-production', { rollout: '100' }, TOKEN)).body;
+    assert.deepEqual([blind.status, blind.asked.auto], ['waiting', undefined]);
+    assert.match(blind.note, /isn't known which version goes out/);
+    await call('POST', `/api/runs/${blind.id}/cancel`, {});
+    // What stops a release never waits.
+    agent.claim = async () => {};
+    const { run: brake } = (await ask('trail', 'google-play-rollout', { to: 'halt' }, TOKEN)).body;
+    assert.deepEqual([brake.status, brake.asked.auto], ['queued', true]);
+    await call('POST', `/api/runs/${brake.id}/cancel`, {});
+  } finally {
+    delete agent.claim;
+    fs.rmSync(loose, { force: true });
+    await set('trail', false);
+    await set('orchard', false);
+    await call('PATCH', '/api/apps/orchard', { remove: ['everybody'] });
+  }
 });
 
 test('of a branch, its commit and its version are known too, and a branch that is gone says so', async () => {

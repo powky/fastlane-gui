@@ -399,6 +399,7 @@ export function runView([id]) {
         run.startedAt && short('Started', when(run.startedAt)),
         over && run.startedAt && run.endedAt && short('Took', h('span', { class: 'num' }, duration(run.endedAt - run.startedAt))),
         run.status !== 'waiting' && asked.length > 0 && short('Requested', asked.map((one) => h('span', {}, one))),
+        run.status !== 'waiting' && run.asked?.auto && short('Allowed', h('span', {}, 'by itself: this app is set that way')),
         over && !app?.system && answersOf(run, action).map(([label, answer]) => short(label, answer)),
         git && fact('Code', h('span', { class: 'mono' }, raw(`${git.branch} · ${git.commit?.slice(0, 7)}`)), h('span', { class: 'sub' }, raw(git.subject)), git.changes > 0 && h('span', { class: 'wait' }, git.changes === 1 ? '1 uncommitted change' : `${git.changes} uncommitted changes`)),
         // While it waits for a yes, it is with what goes out.

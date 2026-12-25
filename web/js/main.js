@@ -25,7 +25,7 @@ const ROUTES = [
   [/^\/run\/([\w-]+)$/, runView, (id) => (!view?.app ? '#/' : appOf(view.app)?.system ? launchedFrom.get(id)?.href ?? view.up ?? '#/settings' : stepOf(id) ?? cameFrom.get(view.app) ?? `#/app/${view.app}`)],
   [/^\/add$/, addView, () => '#/'],
   [/^\/new\/(.+)$/, newView, () => '#/add'],
-  [/^\/settings(?:\/(phone|accounts))?$/, settingsView, () => '#/'],
+  [/^\/settings(?:\/(phone|remote|approval|accounts))?$/, settingsView, () => '#/'],
 ];
 
 const NAME = 'fastlane-gui';
@@ -130,6 +130,8 @@ const heading = new IntersectionObserver(([entry]) => bar.classList.toggle('scro
 
 /** What waits for a yes is said when it comes, wherever they are looking. The rest, when it ends. */
 function announce({ run, before }) {
+  // Nobody said yes to this one: whoever is looking has to know that it goes out, while it can still be stopped.
+  if (!before && run.asked?.auto && ['queued', 'running'].includes(run.status)) toast(raw(`${t(appOf(run.app)?.name ?? run.app)}: ${t(run.label)}. ${t('It goes out to everyone without waiting for you')}`));
   const asks = before?.status !== 'waiting' && run.status === 'waiting';
   if (!asks && (before?.status !== 'running' || run.status === 'running')) return;
   const text = `${t(appOf(run.app)?.name ?? run.app)}: ${t(run.label)}, ${t(STATUS[run.status]).toLowerCase()}${run.startedAt && run.endedAt ? `, ${duration(run.endedAt - run.startedAt)}` : ''}`;

@@ -252,7 +252,7 @@ function checkAddons(value) {
 /** The definition with every field present, or a DefinitionError that says what is wrong and where. */
 export function checkDefinition(given, presets = []) {
   const raw = Array.isArray(given?.actions) ? { ...given, actions: given.actions.map((action) => (RENAMED[action?.recipe] ? { ...action, recipe: RENAMED[action.recipe] } : action)) } : given;
-  object(raw, 'app', ['id', 'name', 'folder', 'icon', 'packages', 'links', 'versions', 'setup', 'keys', 'phases', 'actions', 'addons', 'carry', 'prepare', 'system']);
+  object(raw, 'app', ['id', 'name', 'folder', 'icon', 'packages', 'links', 'versions', 'setup', 'keys', 'phases', 'actions', 'addons', 'carry', 'prepare', 'system', 'autoApprove']);
   const packages = raw.packages == null ? {} : object(raw.packages, 'packages', ['android', 'ios']);
   const versions = raw.versions == null ? {} : object(raw.versions, 'versions', ['version', 'runtime', 'android', 'ios']);
   const phases = {};
@@ -284,6 +284,8 @@ export function checkDefinition(given, presets = []) {
     prepare: list(raw.prepare, 'prepare', 10, (command, at) => list(command, at, 40, (part, place) => text(part, place, { max: 400 }))),
     // This Mac itself, whose actions install what is missing. Only the agent makes it.
     system: raw.system === true,
+    // What an AI or a terminal asks for goes out to everyone without waiting for the yes of a person. Only a person says so.
+    autoApprove: raw.autoApprove === true,
     actions: unique(list(raw.actions, 'actions', 80, (item, at) => checkAction(item, at, { keys, phases, presets })), 'actions'),
   };
 }

@@ -43,7 +43,7 @@ const COMMANDS = {
       const v = app.versions;
       const codes = [v.android != null && `Android ${v.android}`, v.ios != null && `iOS ${v.ios}`].filter(Boolean).join(', ');
       const missing = [...app.keys.filter((k) => !k.ok).map((k) => t(k.label)), ...app.tools.filter((tool) => tool.missing).map((tool) => tool.label)];
-      say(`  ${bold(app.id)}  ${v.version ?? ''}${codes ? ` (${codes})` : ''}${missing.length ? `  ${yellow(t(`Missing ${missing.join(', ')}`))}` : ''}${app.problem ? `  ${t(app.problem)}` : ''}`);
+      say(`  ${bold(app.id)}  ${v.version ?? ''}${codes ? ` (${codes})` : ''}${missing.length ? `  ${yellow(t(`Missing ${missing.join(', ')}`))}` : ''}${app.problem ? `  ${t(app.problem)}` : ''}${app.autoApprove ? `  ${yellow(t('goes out to everyone without asking you'))}` : ''}`);
     }
     if (state.recent.length) say(`\n${bold(t('Latest'))}\n${state.recent.slice(0, 5).map((run) => `  ${line(run)}`).join('\n')}`);
     if (link()) say(`\nPanel: ${link()}`);

@@ -422,6 +422,42 @@ test('what got another version while it waited in the queue goes back to wait fo
   }
 });
 
+test('an app that goes out alone takes the version that its store has at that moment, or none', async () => {
+  const real = agent.askStore;
+  const alone = async (autoApprove) => assert.equal((await call('PATCH', '/api/apps/shop', { autoApprove })).status, 200);
+  try {
+    await alone(true);
+    has(170);
+    await call('POST', '/api/apps/shop/stores');
+    // What the panel knows is of a minute ago, and there is nobody to look at it before it goes.
+    has(171);
+    age(60);
+    asked();
+    const { code, answer } = await cli('run', 'shop', 'google-play-production', '--rollout', '10', '--json');
+    assert.deepEqual([code, answer.status, asked()?.settings.goes], [0, 'ok', { version: '2.3.0', build: 171 }]);
+    // To stop something nobody waits either.
+    assert.deepEqual([(await cli('run', 'shop', 'google-play-rollout', '--to', 'halt', '--json')).code, asked()?.rest], [0, ['to:halt']]);
+
+    // Another one gets to the testers while it is in the queue.
+    write(path.join(box, 'hold'), '');
+    const { run: first } = (await call('POST', '/api/runs', { app: 'shop', action: 'google-play-status' })).body;
+    await until(asked, 'the first one to get to its lane');
+    const { answer: queued } = await cli('run', 'shop', 'google-play-production', '--rollout', '25', '--detach', '--json');
+    assert.deepEqual([queued.status, queued.asked.auto], ['queued', true]);
+    has(172);
+    fs.rmSync(path.join(box, 'hold'));
+    await over(first.id);
+    const end = await over(queued.id);
+    assert.deepEqual([end.status, asked()], ['failed', null], 'nothing goes out, and nothing stays waiting for somebody who said that they would not come');
+    assert.match(end.error, /changed after it was asked/);
+  } finally {
+    fs.rmSync(path.join(box, 'hold'), { force: true });
+    agent.askStore = real;
+    agent.stores.clear();
+    await alone(false);
+  }
+});
+
 test('a version that moves on leaves the last number that the Mac knows as it was', async () => {
   const numbers = () => ['android', 'ios'].map((platform) => agent.last('shop')[platform]);
   assert.deepEqual(numbers(), [57, 61]);

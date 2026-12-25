@@ -5,6 +5,7 @@ import { when } from '../../shared/format.mjs';
 import { language, LANGUAGES, locale } from '../../shared/i18n.mjs';
 import { api, setSession } from '../api.js';
 import { askToRun } from '../ask.js';
+import { approvalRow } from '../auto.js';
 import { $, button, guide, h, icon, raw, remember, remembered, swap, toast } from '../dom.js';
 import { macLine, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
@@ -40,10 +41,11 @@ function bringUp(part, page) {
   });
 }
 
-/** `place` is the section that somebody came for: phone or accounts. */
+/** `place` is the section that somebody came for: phone, approval or accounts. */
 export function settingsView([place] = []) {
   const mac = h('section', { class: 'section' });
   const phone = phoneSection({ onPassword: () => load() });
+  const approval = h('section', { class: 'section' });
   const devices = h('section', { class: 'section' });
   const accounts = h('section', { class: 'section' });
   const tools = h('section', { class: 'section' });
@@ -56,6 +58,7 @@ export function settingsView([place] = []) {
     mac,
     tools,
     ai,
+    approval,
     accounts,
     phone.el,
     devices,
@@ -134,6 +137,21 @@ export function settingsView([place] = []) {
     );
   }
 
+  let approvals = null;
+  function drawApproval() {
+    approval.hidden = !S.apps.length;
+    // Only when it changed: the choice that somebody just made slides to its place.
+    const now = JSON.stringify(S.apps.map(({ id, name, icon: image, autoApprove, git }) => [id, name, image, autoApprove, Boolean(git)]));
+    if (now === approvals) return;
+    approvals = now;
+    swap(
+      approval,
+      h('h2', {}, 'What reaches everyone'),
+      h('p', { class: 'sub section-about' }, 'A release to production, an update over the air, or a change in the page of a store. From here, your button is already the yes. When your AI or a terminal asks for one, you choose, app by app:'),
+      h('div', { class: 'card list' }, S.apps.map((app) => approvalRow(app, { named: true }))),
+    );
+  }
+
   function drawAccounts() {
     const stop = () => {
       adding = null;
@@ -199,7 +217,7 @@ export function settingsView([place] = []) {
   drawAi();
   drawAccounts();
   load();
-  const wanted = { phone: phone.el, accounts }[place];
+  const wanted = { phone: phone.el, approval, accounts }[place];
   if (wanted) bringUp(wanted, el);
   return { el, title: 'Settings', update(change) {
     if (change.type === 'agent' || change.type === 'all') drawMac();

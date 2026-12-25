@@ -304,6 +304,7 @@ async function launch(app, action, given, { detach, log, limit }) {
   } else if (!json) {
     say(`${bold(nameOf(app.id))}: ${t(run.label)}${inputsOf(run) ? ` (${inputsOf(run)})` : ''}  ${dim(run.id)}${link() ? `\n${dim(link(`/#/run/${run.id}`))}` : ''}`);
     say(written(sentenceOf(app, action, run.inputs, { code: run.asked?.git, versions: run.asked?.versions })));
+    if (run.asked?.auto) say(yellow(`! ${t('It goes out without waiting for a yes: this app is set to approve by itself.')}`));
     showNotes(run);
     // It waits all the same, and whoever says yes to it sees it then.
     await showListing(run).catch(() => {});

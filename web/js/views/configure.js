@@ -5,6 +5,7 @@ import { ADDONS } from '../../shared/addons.mjs';
 import { GROUPS } from '../../shared/definition.mjs';
 import { t } from '../../shared/i18n.mjs';
 import { api } from '../api.js';
+import { approvalRow } from '../auto.js';
 import { button, h, icon, raw, swap, toast, write } from '../dom.js';
 import { appIcon, groupLine, LONG, platformTag, segmented } from '../parts.js';
 import { openDialog } from '../sheet.js';
@@ -278,10 +279,20 @@ export function configureView([id, place]) {
     );
   };
 
+  /** It is saved when it is chosen, and not with the rest: it isn't of how the app is, but of how much is let out alone. */
+  const approval = h('div', { class: 'card' });
+  let approved = null;
+  function drawApproval() {
+    if (app.autoApprove === approved) return;
+    approved = app.autoApprove;
+    swap(approval, approvalRow(app));
+  }
+
   drawConnect();
   drawNeeds();
   drawFacts();
   drawList();
+  drawApproval();
   const top = appTop(id, 'configure');
   const what = part('Your project', h('span', {}, app.kind && KINDS[app.kind] && [KINDS[app.kind], ' · '], raw(app.folder)), facts);
   // What it is was already said above: what can be changed goes first, unless something about it is missing.
@@ -292,6 +303,7 @@ export function configureView([id, place]) {
     ...(known ? [] : [what]),
     needsSection,
     part('Change its actions', 'What each one is called, where it goes and who gets it.', list, more),
+    part('What reaches everyone', 'When your AI or a terminal asks for it. From this page, your button is already the yes.', approval),
     ...(app.addons.length ? [part('Build faster', 'The ways that fit this app and your Mac. They change how it builds, never your project.', addonList())] : []),
     ...(known ? [what] : []),
     part(null, null, leave),
@@ -318,6 +330,7 @@ export function configureView([id, place]) {
       if (!['all', 'apps'].includes(change.type) || !appOf(id)) return;
       const before = app.actions.length;
       app = appOf(id);
+      drawApproval();
       // An action that was just added shows up in the list, unless somebody is changing the ones that are there.
       if (app.actions.length !== before && !changes.size && !removed.size) drawList();
     },

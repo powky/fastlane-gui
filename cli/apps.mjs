@@ -12,9 +12,9 @@ import { KINDS, NEEDS, RECIPES, recipesFor } from '../shared/recipes.mjs';
 import { optionsNow, refusalsOf } from '../shared/stores.mjs';
 import { choiceOf, reachOf, suggested } from '../shared/tasks.mjs';
 import { expand, tilde } from '../agent/config.mjs';
-import { apps, change, client, config, link, loadState, PATIENT, saveConfig, theApp } from './panel.mjs';
+import { apps, change, client, config, link, listed, loadState, PATIENT, saveConfig, theApp } from './panel.mjs';
 import { sayRefusal } from './stores.mjs';
-import { answer, bold, dim, fail, isPerson, json, listOf, MARK, only, parse, say, yellow } from './text.mjs';
+import { answer, bold, dim, fail, isPerson, json, listOf, MARK, only, parse, say, yellow, yes } from './text.mjs';
 
 const pathOf = (value) => tilde(path.resolve(expand(String(value))));
 const missingKeys = (app, keys = app.keys) => keys.filter((key) => !key.ok).map((key) => t(key.label));
@@ -227,7 +227,7 @@ export const APPS = {
     const lacking = (action) => Object.fromEntries(Object.entries(lacksOf(app, action)).map(([name, list]) => [name, list.map(({ id: one }) => one)]));
     /** What can be answered now: to stop a release that is stopped, nobody has to be told that there is a way. */
     const inputsOf = (action) => action.inputs.map(({ why, ...input }) => (input.type === 'choice' ? { ...input, options: optionsNow(input) } : input));
-    if (json) return answer(app.actions.map((action) => ({ ...action, inputs: inputsOf(action), missing: lacking(action), refused: refusalsOf(app.stores, action).map(({ title }) => t(title)) })));
+    if (json) return answer(app.actions.map((action) => ({ ...action, inputs: inputsOf(action), missing: lacking(action), refused: refusalsOf(app.stores, action).map(({ title }) => t(title)), ...(action.audience === 'everyone' ? { approval: app.autoApprove ? 'auto' : 'person' } : {}) })));
     for (const action of app.actions) {
       if (action.hidden) continue;
       const { keys, tools, maybe } = lacksOf(app, action);
@@ -248,6 +248,31 @@ export const APPS = {
         } else say(`    --${input.id} "${t(input.label)}"${input.required ? '' : dim(` (${t('optional')})`)}`);
       }
     }
+  },
+
+  /** Whether what reaches everyone goes out as soon as an AI or a terminal asks for it. Turning it on is for a person. */
+  async 'auto-approve'([id, value, ...more]) {
+    await loadState();
+    const chosen = !id || id === 'all' ? listed() : [theApp(id)];
+    const usage = 'fastlane-gui auto-approve <app>|all on|off';
+    if (more.length || (value !== undefined && !['on', 'off'].includes(value))) fail(usage, 2);
+    const on = value === 'on';
+    const others = value === undefined ? [] : chosen.filter((app) => app.autoApprove !== on);
+    if (on && others.length) {
+      if (!isPerson()) fail(`A person has to turn this on, in a terminal: fastlane-gui auto-approve ${id} on`, 2);
+      say(t(`From now on, what your AI or a terminal asks for in ${others.map((app) => app.name).join(', ')} goes out to everyone without waiting for you: releases to production, updates over the air, reviews, and changes in the page of the store.`));
+      say(dim(t('What was waiting for you goes on waiting. If the code or the version changes before it starts, nothing goes out, and it has to be asked for again.')));
+      const loose = others.filter((app) => !app.git).map((app) => app.name);
+      if (loose.length) say(yellow(`! ${t(`Of ${loose.join(', ')} only the version is looked at: without git, what else changes in the code can't be seen.`)}`));
+      if (!(await yes('Turn it on?', false))) return say(t('It goes on asking you'));
+    }
+    for (const app of others) await client.request('PATCH', `/api/apps/${app.id}`, { json: { autoApprove: on, person: isPerson() }, ...PATIENT });
+    if (others.length) await loadState();
+    const now = chosen.map(({ id: one }) => apps.get(one)).filter(Boolean);
+    if (json) return answer(now.map((app) => ({ app: app.id, autoApprove: app.autoApprove })));
+    if (!now.length) return say(t('None yet. Add the first one with: fastlane-gui add ~/dev/my-app'));
+    for (const app of now) say(`${app.autoApprove ? MARK.waiting : MARK.ok} ${bold(app.id)}  ${t(app.autoApprove ? 'goes out to everyone without asking you' : 'waits for your yes')}`);
+    if (value === undefined) say(dim(`\n${t('To change it')}: ${usage}`));
   },
 
   async addons([id, what, addon]) {

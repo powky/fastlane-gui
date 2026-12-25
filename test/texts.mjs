@@ -143,12 +143,14 @@ export function textsOf(root = ROOT) {
 /** Names, and words that are the same in both languages. */
 const SAME = new Set([
   'Android', 'Android {0}', 'App Store', 'App Store Connect', 'App: {0}', 'Apps', 'Bun', 'Bundler', 'Capacitor', 'Carthage', 'Cartfile', 'Chrome', 'Debug', 'Edge', 'Expo', 'Firefox', 'Flavor', 'Flutter', 'Gemfile',
-  'Google Play', 'Homebrew', 'Issuer ID', 'Java', 'Key ID', 'Kotlin Multiplatform', 'Linux', 'Mac', 'No', 'Node', 'Podfile', 'Pods', 'React Native', 'Release', 'Safari', 'Scheme', 'Team ID', 'Testers', 'Tuist', 'Windows', 'Xcode', 'Yarn',
+  'Google Play', 'Homebrew', 'Tailscale', 'Issuer ID', 'Java', 'Key ID', 'Kotlin Multiplatform', 'Linux', 'Mac', 'No', 'Node', 'Podfile', 'Pods', 'React Native', 'Release', 'Safari', 'Scheme', 'Team ID', 'Testers', 'Tuist', 'Windows', 'Xcode', 'Yarn',
   '18 Pro, 17, 16, 15, 14 Pro', '18 Pro Max, Air, 16 Plus', 'Pro, Air', '14 Plus, 13 Pro Max, 11', '8 Plus, 7 Plus', 'Pro, Air, mini', 'Pro (2017)', 'Pro (2017), Air (2019)', 'Pro (2016), Air 2', 'Ultra 4, Ultra',
   'Apple Watch Ultra', 'Apple Watch Series 10', 'Apple Watch Series 7', 'Apple Watch Series 4', 'Apple Watch Series 3', 'iMessage, {0}',
   'Claude Code', 'Codex', 'Gemini CLI', 'claude auth login', 'codex login', 'eas credentials -p android', 'Notification', 'fastlane-gui open', 'fastlane-gui reset-password', 'fastlane ios screenshots', 'iOS {0}', '\nPanel: {0}', 'closed {0}',
   // Commands, to run as they are.
   'npm install', 'pnpm install', 'yarn install', 'bun install', 'pod install', 'pod repo update', 'brew install openjdk@{0}', 'sudo xcodebuild -license', 'sudo xcode-select -s /Applications/Xcode.app', 'xcodebuild -downloadPlatform iOS',
+  // What other programs read: a header, a file of theirs, or the name that a machine gives itself.
+  'Darwin', 'Starting', 'noindex, nofollow', 'domain panel.example.com', 'domain panel.example.com --proxy', 'tunnel: {0}', 'credentials-file: {0}', '    service: http://127.0.0.1:{0}', '    reverse_proxy 127.0.0.1:{0}', 'journalctl --user -u {0}', 'docker logs {0}', 'docker rm -f {0}', 'systemctl --user disable --now {0}', 'launchctl bootout gui/{0}/{1}', 'Connection',
   // The keys of a keyboard.
   'Enter', 'Ctrl ↵', 'Meta+Enter Control+Enter',
 ]);

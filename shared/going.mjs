@@ -152,8 +152,12 @@ export function movedOf(asked, now) {
  */
 export const stampOf = (code) => (code ? [code.branch, code.commit, code.changes ?? '?', code.which ?? (code.files ?? []).join('\n')].join('\n') : '');
 
-/** Whether the code is still what somebody said yes to. What wasn't known then isn't compared. */
-export const isStill = (then, now) => !then?.commit || stampOf(then) === stampOf(then.changes === undefined && now ? { branch: now.branch, commit: now.commit } : now);
+/**
+ * Whether the code is still what somebody said yes to. What wasn't known then isn't compared. `exact` is for what nobody is
+ * going to look at: there, that a file was touched again counts too.
+ */
+export const isStill = (then, now, { exact = false } = {}) =>
+  !then?.commit || (stampOf(then) === stampOf(then.changes === undefined && now ? { branch: now.branch, commit: now.commit } : now) && !(exact && then.mark && then.mark !== now?.mark));
 
 /** What is run when an action is launched, as it is written in a terminal. In the page it already comes like that. */
 export const runsOf = (action) => [action.command].flat().join(' ');

@@ -269,11 +269,15 @@ export function troubleOf(text, { folder = null, group = null } = {}) {
 
 const NOTHING = { id: null, todo: null, ways: [], passes: false, inProject: false, detail: null };
 
+/** Of one that goes out without waiting for the yes of a person: there is nobody to look at what goes out instead. */
+export const MOVED = 'What goes out changed after it was asked, so nothing was done';
+
 /**
  * Something that never got to start says why in our own words. A program that went away while it was in the queue is
  * called by its name, as shared/lacks.mjs says it, and a key takes to the page where it is chosen.
  */
 function notStarted({ error }, app) {
+  if (error === MOVED) return { ...NOTHING, what: MOVED, todo: 'Look at how it is now, and ask for it again.', passes: true };
   const [, several, one] = /^Your Mac is missing (.+)$|^([^:“]+): (?:the project asks for |it has to be |are missing from )/.exec(error ?? '') ?? [];
   const absent = (several ?? one ?? '').split(', ').map((label) => app?.tools?.find((tool) => tool.label === label)?.id).filter(Boolean);
   const ways = absent.length ? [{ install: absent.length > 1 ? 'missing' : absent[0] }] : /^“.+” is missing/.test(error ?? '') ? [{ page: 'configure' }] : [];

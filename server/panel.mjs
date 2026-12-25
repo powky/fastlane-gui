@@ -19,6 +19,7 @@ import { LANGUAGES } from '../shared/i18n.mjs';
 import { installOf, lacksOf, reasonOf } from '../shared/lacks.mjs';
 import { isBrake } from '../shared/recipes.mjs';
 import { inputsNow, isStep, talksTo, whatGoes } from '../shared/stores.mjs';
+import { MOVED } from '../shared/troubles.mjs';
 import { Attempts, checkPassword, deviceName, hashPassword, isEasy, isOldHash, LoginCodes, MIN_PASSWORD, newToken, SESSION_IDLE } from './auth.mjs';
 import { HttpError, isLoopback, readBytes, readJson, send, Streams } from './http.mjs';
 import { createListings } from './listing.mjs';
@@ -180,6 +181,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       git: facts.git ?? null,
       setup: d.setup,
       system: d.system,
+      autoApprove: d.autoApprove === true,
       kind: d.setup?.kind ?? facts.kind ?? null,
       options: facts.options ?? {},
       tools: facts.tools ?? [],
@@ -290,19 +292,24 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     const same = store.active().find((r) => r.app === app.id && r.action === action.id && (!isBrake(action, values) || isBrake(action, r.inputs)));
     if (same) throw new HttpError(409, same.status === 'running' ? `“${action.label}” is already running` : `“${action.label}” is already in the queue`, { run: same.id });
     const plan = listings.planFor(app, action, seen?.listing);
-    // What reaches everyone always needs a person's yes: from the command it waits for it.
-    const waits = action.audience === 'everyone' && by !== 'web';
-    const run = store.addRun({
+    // What reaches everyone needs a person's yes: from the command it waits for it, unless a person said that this app doesn't.
+    const everyone = action.audience === 'everyone';
+    // Nobody is going to look at which version it is: when that isn't known, a person has to. What stops a release never waits.
+    const isKnown = !isStep(action) || isBrake(action, values) || goesOf(app, action, values) !== null;
+    const auto = everyone && by !== 'web' && goesByItself(app) && isKnown;
+    const waits = everyone && by !== 'web' && !auto;
+    const asked = store.addRun({
       id: newId(), app: app.id, action: action.id, label: action.label, group: action.group, platform: action.platform, audience: action.audience, place: action.where, inputs: values,
       status: waits ? 'waiting' : 'queued', requestedBy: by, requestedAt: now(), bumps: action.bumps,
       // Until it starts, this is all that is known of what goes out: whoever has to say yes needs it.
       asked: {
         versions: values.branch ? null : versions, git: takesCode(app.definition, action) ? codeOf({ git, options }, values) : null, missing: lacks.maybe.map(({ id }) => id), runs: runsOf(action), stores: talksTo(app.definition, action),
-        ...(plan?.version ? { open: plan.version.open } : {}), ...(action.audience === 'everyone' && !waits ? { agreed: agreedOn(app, action, values) } : {}),
+        ...(plan?.version ? { open: plan.version.open } : {}), ...(everyone && !waits ? { agreed: agreedOn(app, action, values) } : {}), ...(auto ? { auto } : {}),
         // While it waits, the store is asked again: what is old now would only say that it isn't that one any more.
         ...(waits && isStep(action) ? { goes: storeAnswers.isOld(app) ? null : goesOf(app, action, values) } : {}),
       },
     });
+    const run = isKnown || !waits || !goesByItself(app) ? asked : store.updateRun(asked.id, { note: "It isn't known which version goes out, as the store couldn't be asked. This one waits for you." });
     if (plan) store.setPlan(run.id, plan);
     announceRun(run);
     // Its answers are the ones that the next one starts from, on any device.
@@ -346,10 +353,17 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
     return takesCode(definition, action) ? { git: codeOf(facts, inputs) ?? asked?.git ?? null, versions: inputs.branch ? asked?.versions ?? null : facts.versions ?? null } : null;
   }
 
+  /** Whether what reaches everyone goes out of this app without waiting for a person, because a person said so. */
+  const goesByItself = (app) => app?.definition.autoApprove === true;
+
+  /** What went out by itself isn't what was asked for any more. Nobody is there to look at it: whoever asked has to ask again. */
+  const failMoved = (run) => endRun(run, { status: 'failed', error: MOVED });
+
   /** A job that was on its way waits for a yes, and says why. It is compared with what somebody said yes to, if they did. */
   function waitAgain(run) {
-    const { agreed, ...asked } = run.asked ?? {};
-    const note = run.audience === 'everyone' ? 'It changed between the yes and the moment to start, so nothing was done.' : 'Since it was asked, somebody said that it reaches everyone: now it needs a yes.';
+    const { agreed, auto, ...asked } = run.asked ?? {};
+    const note = auto && !goesByItself(store.app(run.app)) ? 'Since it was asked, somebody said that this app waits for a yes again.'
+      : run.audience === 'everyone' ? 'It changed between the yes and the moment to start, so nothing was done.' : 'Since it was asked, somebody said that it reaches everyone: now it needs a yes.';
     const again = announceRun(store.updateRun(run.id, { status: 'waiting', audience: 'everyone', startedAt: null, note, asked: { ...asked, ...agreed } }));
     askVersions(again).catch(() => {});
     // Whoever has to say yes again needs to know which version it is now.
@@ -413,6 +427,10 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const app = store.app(run.app);
       if (!app) {
         announceRun(store.updateRun(run.id, { status: 'failed', endedAt: now(), error: 'The app is no longer in the panel.' }));
+        continue;
+      }
+      if (run.asked?.auto && !goesByItself(app)) {
+        waitAgain(run);
         continue;
       }
       // Its file or its folder isn't right now: it keeps its place until it is, or until it expires.
@@ -805,9 +823,12 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
         return { run: await askVersions(run).catch(() => run) };
       };
       const id = String(body.app ?? '');
-      const everyone = store.app(id)?.definition.actions.find((a) => a.id === body.action)?.audience === 'everyone';
+      const action = store.app(id)?.definition.actions.find((a) => a.id === body.action);
+      const everyone = action?.audience === 'everyone';
       // A command often comes right after a commit, and it is about that one.
       if (who.kind !== 'web') await macNow();
+      // Nobody is going to look at which version it is before it goes out: it has to be the one of now.
+      if (who.kind !== 'web' && everyone && isStep(action) && goesByItself(store.app(id))) await storeAnswers.fresh(store.app(id));
       // In the page, the button of what reaches everyone is already the yes: it is to what was in front.
       const changed = who.kind === 'web' && everyone ? await changedSince({ app: id, action: body.action, inputs: body.inputs }, body.seen) : null;
       if (changed) throw new HttpError(409, changed, { changed: true });
@@ -963,6 +984,7 @@ export function createPanel({ data, web, shared, hosts = [], reach = () => ({ la
       const run = theRun(id);
       if (run.status !== 'running' || run.command) return { ok: false };
       if (run.cancelRequested) endRun(run, { status: 'cancelled' });
+      else if (run.asked?.auto && goesByItself(store.app(run.app))) failMoved(run);
       else waitAgain(run);
       return { ok: true };
     }],

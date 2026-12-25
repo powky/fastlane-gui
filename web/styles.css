@@ -145,6 +145,7 @@ p, li, dd, small, .sub { text-wrap: pretty; }
 .page-head .sub { overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
 .section { display: flex; flex-direction: column; gap: 12px; }
+.section > h2 + .section-about { max-width: 68ch; margin-top: -8px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; min-height: 34px; }
 
 .app-icon {
@@ -269,6 +270,11 @@ input[type='checkbox'] { width: 18px; height: 18px; margin: 1px 0 0; flex: none;
 .card.form { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
 .row { display: flex; align-items: center; gap: 14px; padding: 13px 18px; }
 .row + .row { border-top: 1px solid var(--line); }
+/* What reaches everyone, app by app: how it is now, and the choice. */
+.approval-row .wait { font-size: 0.8125rem; }
+.approval-row .segmented { flex: none; align-self: center; }
+.approval-row[inert] { opacity: 0.6; }
+.plain-list { display: flex; flex-direction: column; gap: 8px; max-width: 62ch; margin: 0; padding-left: 18px; }
 .row.tool { gap: 6px 14px; padding: 9px 18px; min-height: 44px; }
 .row.tool .main { flex: 1 0 auto; max-width: 100%; }
 .row.tool code { flex: 0 1 auto; color: var(--ink-3); text-align: right; overflow-wrap: anywhere; }
@@ -698,6 +704,9 @@ dialog[open]::backdrop { opacity: var(--seen, 1); }
   .news textarea { max-height: 44dvh; }
   .row { padding: 13px 14px; gap: 12px; }
   .row.app, .row.run { flex-wrap: wrap; }
+  .approval-row { flex-wrap: wrap; }
+  .approval-row .segmented { flex: 1 0 100%; }
+  .approval-row .segmented button { flex: 1; }
   .row.tool:has(code) { flex-wrap: wrap; }
   .row.tool code { flex-basis: 100%; text-align: left; }
   .row.tool .main { flex: 1; }
