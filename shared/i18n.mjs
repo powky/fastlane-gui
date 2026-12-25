@@ -20,10 +20,11 @@ function prepare(table) {
     const order = [];
     const source = from
       .split(/(\{\d\})/)
-      .map((part) => {
+      .map((part, i, all) => {
         if (!/^\{\d\}$/.test(part)) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         order.push(part[1]);
-        return '([\\s\\S]*?)';
+        // Right before a unit there is only a number: «used 5min ago» isn't one more «{0}min ago».
+        return /^[A-Za-z%]/.test(all[i + 1] ?? '') ? '(\\S*?)' : '([\\s\\S]*?)';
       })
       .join('');
     shapes.push({ re: new RegExp(`^${source}$`), order, to, weight: from.replace(/\{\d\}/g, '').length });

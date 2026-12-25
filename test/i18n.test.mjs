@@ -33,6 +33,8 @@ test('a text is translated whole, with its data inside, and what is not ours sta
   assert.equal(t("Can't find ~/keys/play.json on your Mac"), 'No encuentro ~/keys/play.json en tu Mac');
   assert.equal(t('My Saved App'), 'My Saved App');
   assert.equal(t('0.2.0 (3)'), '0.2.0 (3)');
+  // Both «used {0}» and «{0}min ago» look like it, and only one of them is what it says.
+  assert.deepEqual(['5min ago', 'used 5min ago', 'seen 12min ago', 'used just now'].map(t), ['hace 5min', 'usado hace 5min', 'visto hace 12min', 'usado hace un momento']);
   setLanguage('en');
   assert.equal(t('Add an app'), 'Add an app');
   setLanguage('fr');
