@@ -26,6 +26,20 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appl
 /** panel-2026-12-23.db → «23 de diciembre». */
 const dayOf = (name) => new Date(`${name.slice(6, 16)}T12:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 
+/** Goes to that part of the page, and stays on it while what is above is still arriving, until somebody moves the page. */
+function bringUp(part, page) {
+  const go = () => part.scrollIntoView({ block: 'start' });
+  const grows = new ResizeObserver(go);
+  const over = new AbortController();
+  over.signal.addEventListener('abort', () => grows.disconnect());
+  for (const what of ['pointerdown', 'wheel', 'keydown']) addEventListener(what, () => over.abort(), { signal: over.signal, passive: true });
+  setTimeout(() => over.abort(), 3000);
+  requestAnimationFrame(() => {
+    go();
+    if (!over.signal.aborted) grows.observe(page);
+  });
+}
+
 /** `place` is the section that somebody came for: phone or accounts. */
 export function settingsView([place] = []) {
   const mac = h('section', { class: 'section' });
@@ -186,7 +200,7 @@ export function settingsView([place] = []) {
   drawAccounts();
   load();
   const wanted = { phone: phone.el, accounts }[place];
-  if (wanted) requestAnimationFrame(() => wanted.scrollIntoView({ block: 'start' }));
+  if (wanted) bringUp(wanted, el);
   return { el, title: 'Settings', update(change) {
     if (change.type === 'agent' || change.type === 'all') drawMac();
     // It was opened to the network, somebody got in, or the password is another one: said here at once.

@@ -27,11 +27,22 @@ export function h(tag, props, ...children) {
   return el;
 }
 
+/** Whether they are on a keyboard. With a finger nobody needs to see where the focus went back to, and it looks chosen. */
+let byKey = false;
+addEventListener('keydown', () => (byKey = true), true);
+addEventListener('pointerdown', () => (byKey = false), true);
+
+/** The focus, back to a control that was drawn again. Of a choice, to the one that is chosen: it may have gone back. */
+export function giveBack(control) {
+  const chosen = control?.matches('[role="radio"]') ? $('[aria-checked="true"]', control.parentElement) : null;
+  (chosen ?? control)?.focus({ preventScroll: true, focusVisible: byKey || control.matches(':read-write') });
+}
+
 /** Replaces what is inside, and gives the focus back to the same control. */
 export function swap(el, ...children) {
   const key = el.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   el.replaceChildren(...children.flat(3).filter((child) => child != null && child !== false && child !== '').map((child) => (child instanceof Node ? child : t(String(child)))));
-  if (key) el.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  if (key) giveBack(el.querySelector(`[data-key="${CSS.escape(key)}"]`));
 }
 
 const stroke = (body, width = 1.7) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

@@ -298,11 +298,11 @@ export function historyList({ app = null, first = 10, titled = true } = {}) {
 }
 
 /** A choice between two or three things, side by side. What is chosen slides from one to another. */
-export function segmented(options, value, onChange, label) {
+export function segmented(options, value, onChange, label, key = 'seg') {
   const thumb = h('span', { class: 'thumb', 'aria-hidden': 'true' });
   const buttons = options.map((option) =>
     h('button', {
-      type: 'button', role: 'radio', data: { key: `seg-${option.value}` },
+      type: 'button', role: 'radio', data: { key: `${key}-${option.value}` },
       onclick: () => choose(option.value),
       onkeydown: (event) => {
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];

@@ -1,7 +1,7 @@
 // The question that opens over the page. On a computer it is a window; on a phone, a sheet that comes up from the bottom
 // and leaves by pulling it down. How it comes and goes is in the styles: here is what the finger does.
 
-import { $ } from './dom.js';
+import { $, giveBack } from './dom.js';
 
 const PHONE = matchMedia('(max-width: 780px)');
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -118,7 +118,7 @@ export function openDialog(content, onClose = null) {
     leave = null;
     // The page may have been drawn again underneath: whoever opened it goes back to the same button, even if it is a new one.
     const lost = document.activeElement === document.body || dialog.contains(document.activeElement);
-    if (from && lost) $(`[data-key="${CSS.escape(from)}"]`)?.focus({ preventScroll: true });
+    if (from && lost) giveBack($(`[data-key="${CSS.escape(from)}"]`));
   };
   dialog.showModal();
   // Not every browser looks at its `autofocus`.
